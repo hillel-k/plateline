@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
 import type { FixOption, Prescription } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
+import { Figure, hasFigure } from '@/components/Figure';
 import { EffortPicker, RepsStepper, rirToEffort } from '@/components/Bits';
 import { cn } from '@/lib/utils';
 import { ladderTable, lastTimeText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
@@ -157,6 +158,7 @@ export function Workout() {
         </div>
         <h1 className="mt-3 text-[2rem] font-bold leading-tight tracking-tight">{run.def.name}</h1>
         <p className="text-sm text-muted-foreground">{lastTimeText(run)}</p>
+        {hasFigure(run.def.id) && <div className="-ml-1 mt-2"><Figure id={run.def.id} /></div>}
 
         <div className="mt-5 flex items-end justify-between border-b pb-4">
           <div>
