@@ -150,7 +150,12 @@ export function Workout() {
       </header>
 
       <main className="flex-1 px-5 pb-4">
-        <h1 className="mt-2 text-[2rem] font-bold leading-tight tracking-tight">{run.def.name}</h1>
+        <div className="mt-2 flex gap-1.5" role="img" aria-label={`Exercise ${w.exIdx + 1} of ${w.runs.length}`}>
+          {w.runs.map((r, i) => (
+            <div key={r.def.id} className={cn('h-1 flex-1 rounded-full', i < w.exIdx ? 'bg-foreground/50' : i === w.exIdx ? 'bg-foreground' : 'bg-border')} />
+          ))}
+        </div>
+        <h1 className="mt-3 text-[2rem] font-bold leading-tight tracking-tight">{run.def.name}</h1>
         <p className="text-sm text-muted-foreground">{lastTimeText(run)}</p>
 
         <div className="mt-5 flex items-end justify-between border-b pb-4">
