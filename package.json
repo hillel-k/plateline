@@ -1,0 +1,9 @@
+{
+  "name": "plateline",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "npm test -w @plateline/engine",
+    "typecheck": "npm run typecheck -w @plateline/engine"
+  }
+}
