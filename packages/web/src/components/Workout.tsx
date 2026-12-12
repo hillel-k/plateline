@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
 import type { FixOption, Prescription } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
-import { RepsStepper, RirPicker } from '@/components/Bits';
+import { EffortPicker, RepsStepper, rirToEffort } from '@/components/Bits';
 import { cn } from '@/lib/utils';
 import { ladderTable, lastTimeText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
 import { DEMO_WORKOUT } from '@/lib/demo';
@@ -74,7 +74,7 @@ function FixPanel({ rx, onApply, onFree }: { rx: Extract<Prescription, { status:
     <section className="space-y-4 py-5">
       <div>
         <h2 className="text-xl font-semibold">No band fits</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{rx.explanation} Your bands jump in large steps here.</p>
+        <p className="mt-1 text-sm text-muted-foreground">{rx.explanation.replace(/(\d+) RIR/, (_, n) => `effort ${10 - Number(n)}`)} Your bands jump in large steps here.</p>
       </div>
       {primary && (
         <Button size="lg" className="h-auto w-full flex-col items-start gap-0 py-3" onClick={() => onApply(primary)}>
@@ -116,7 +116,6 @@ export function Workout() {
   const [workStart, setWorkStart] = useState(Date.now());
   const [changing, setChanging] = useState(false);
   const j = run.logged.length + 1;
-  const lastRow = run.logged[run.logged.length - 1];
   const free = run.forced !== null;
 
   const key = `${w.exIdx}|${j}|${rx.status}|${isOk(rx) ? `${rx.entry.ext}|${rx.reps}` : ''}|${run.forced?.ext ?? ''}|${run.lattice.length}`;
@@ -139,10 +138,6 @@ export function Workout() {
   const resting = !!w.restEndsAt && now < w.restEndsAt && !done;
   const restLeft = w.restEndsAt ? Math.max(0, Math.ceil((w.restEndsAt - now) / 1000)) : 0;
   const workSecs = Math.max(0, Math.floor((now - (w.restEndsAt && now >= w.restEndsAt ? w.restEndsAt : workStart)) / 1000));
-  const changed =
-    lastRow && isOk(rx) && lastRow.plannedReps !== null && (rx.reps !== lastRow.plannedReps || rx.entry.ext !== lastRow.plannedExt)
-      ? rx.entry.ext !== lastRow.plannedExt ? `Was ${lastRow.plannedLabel}` : `Was ${lastRow.plannedReps} reps`
-      : null;
   const setsLeft = run.def.sets - run.logged.length - (done ? 0 : 1);
   const showFix = rx.status === 'fix' && !free && !done;
   const planned = isOk(rx) && !free ? rx : null;
@@ -193,30 +188,28 @@ export function Workout() {
         ) : showFix ? (
           <FixPanel rx={rx as Extract<Prescription, { status: 'fix' }>} onApply={w.applyFix} onFree={() => { const a = (rx as Extract<Prescription, { status: 'fix' }>).options.find((o) => o.kind === 'accept_out_of_range'); if (a) w.applyFix(a); }} />
         ) : (
-          <section className="space-y-5 py-5">
+          <section className="space-y-6 py-5">
             <div>
-              <div className="flex items-baseline justify-between">
-                <span className="text-sm text-muted-foreground">{calibrating ? 'Pick your band' : 'This set'}</span>
+              <div className="flex items-start justify-between gap-3">
+                <div className="text-xl font-semibold leading-snug">
+                  {planned ? `Aim for ${planned.reps} reps at effort ${rirToEffort(planned.rir)}` : calibrating ? 'Do a set you could repeat about 12 times' : ''}
+                </div>
                 {planned && <Why run={run} rx={planned} />}
               </div>
-              <div className="mt-1 flex items-center justify-between gap-2">
-                <span className="text-3xl font-bold leading-tight">{entry.label}</span>
-                {(changing || calibrating) && (
-                  <span className="flex gap-2">
-                    <button className="flex size-11 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === 0} onClick={() => setLoadIdx(loadIdx - 1)} aria-label="Lighter band"><ChevronLeft className="size-5" /></button>
-                    <button className="flex size-11 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === run.lattice.length - 1} onClick={() => setLoadIdx(loadIdx + 1)} aria-label="Heavier band"><ChevronRight className="size-5" /></button>
-                  </span>
-                )}
+              <div className="mt-1 flex items-center justify-between text-sm text-muted-foreground">
+                <span>{entry.label}{calibrating ? '' : ' band'}</span>
+                {!calibrating && <button className="underline underline-offset-4" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : 'Change band'}</button>}
               </div>
-              <div className="mt-1 flex items-baseline justify-between text-muted-foreground">
-                <span>{planned ? `Aim for ${planned.reps} reps, ${planned.rir} in reserve` : calibrating ? 'About 12 reps is a good start' : ''}</span>
-                {!calibrating && <button className="text-sm underline underline-offset-4" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : 'Change'}</button>}
-              </div>
-              {changed && <div className="mt-1 text-sm text-muted-foreground">{changed}, updated from your last set</div>}
-              {planned?.status === 'expanded' && <div className="mt-1 text-sm text-muted-foreground">Range widened for this set</div>}
+              {(changing || calibrating) && (
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <button className="flex size-11 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === 0} onClick={() => setLoadIdx(loadIdx - 1)} aria-label="Lighter band"><ChevronLeft className="size-5" /></button>
+                  <span className="text-center font-medium">{entry.label}</span>
+                  <button className="flex size-11 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === run.lattice.length - 1} onClick={() => setLoadIdx(loadIdx + 1)} aria-label="Heavier band"><ChevronRight className="size-5" /></button>
+                </div>
+              )}
             </div>
             <RepsStepper value={reps} onChange={setReps} />
-            <RirPicker value={rir} onChange={setRir} target={planned ? planned.rir : null} />
+            <EffortPicker rir={rir} onChange={setRir} targetRir={planned ? planned.rir : null} />
           </section>
         )}
       </main>
@@ -229,13 +222,8 @@ export function Workout() {
         ) : (
           <div className="space-y-2">
             <Button size="lg" className="h-14 w-full text-base" disabled={rir === null} onClick={() => rir !== null && w.logSet(entry.ext, entry.label, reps, rir, false)}>
-              {rir === null ? 'Select reps left to log' : `Log set ${j}`}
+              {rir === null ? 'Rate effort to log' : `Log set ${j}`}
             </Button>
-            {planned && (
-              <button className="block w-full py-1 text-center text-sm text-muted-foreground underline underline-offset-4" onClick={() => w.logSet(planned.entry.ext, planned.entry.label, planned.reps, planned.rir, true)}>
-                Log as planned ({planned.reps} reps, {planned.rir} left)
-              </button>
-            )}
           </div>
         )}
       </div>

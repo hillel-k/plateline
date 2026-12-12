@@ -15,38 +15,40 @@ export function RepsStepper({ value, onChange }: { value: number; onChange: (v: 
   );
 }
 
-const RIR_HELP: Record<number, string> = {
-  0: 'Could not do another rep',
-  1: 'One more, barely',
-  2: 'Two more possible',
-  3: 'Three more, comfortable',
-  4: 'Four more, fairly easy',
-  5: 'Five more, easy',
-  6: 'Six or more, very easy',
-};
+const HELP = (rir: number) =>
+  rir === 0 ? 'All out, no reps left' : rir >= 6 ? 'Very easy, 6 or more left' : `About ${rir} more ${rir === 1 ? 'rep' : 'reps'} possible`;
 
-export function RirPicker({ value, onChange, target }: { value: number | null; onChange: (v: number | null) => void; target: number | null }) {
+/** Effort 0-10. Stored as reps-in-reserve internally: rir = clamp(10 - effort, 0, 6). */
+export const effortToRir = (e: number) => Math.min(6, Math.max(0, 10 - e));
+export const rirToEffort = (r: number) => 10 - r;
+
+const hue = (e: number) => Math.round(140 - e * 14);
+
+export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null; onChange: (rir: number | null) => void; targetRir: number | null }) {
+  const sel = rir === null ? null : rirToEffort(rir);
+  const tgt = targetRir === null ? null : rirToEffort(targetRir);
   return (
     <div>
-      <div className="mb-2 flex items-baseline justify-between text-sm text-muted-foreground">
-        <span>Reps you had left</span>
-        <span className="h-4">{value === null ? (target !== null ? `aimed for ${target}` : '') : RIR_HELP[value]}</span>
+      <div className="mb-3 flex items-baseline justify-between text-sm text-muted-foreground">
+        <span>Effort</span>
+        <span>{rir === null ? (tgt !== null ? `aimed for ${tgt}` : '') : HELP(rir)}</span>
       </div>
-      <div className="grid grid-cols-7 gap-1.5" role="radiogroup" aria-label="Reps left">
-        {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+      <div className="grid grid-cols-6 justify-items-center gap-y-2" role="radiogroup" aria-label="Effort from 0 to 10">
+        {Array.from({ length: 11 }, (_, e) => (
           <button
-            key={n}
+            key={e}
             role="radio"
-            aria-checked={value === n}
-            aria-label={`${n === 6 ? '6 or more' : n} reps left`}
-            onClick={() => onChange(value === n ? null : n)}
+            aria-checked={sel === e}
+            aria-label={`Effort ${e}`}
+            onClick={() => onChange(sel === e ? null : effortToRir(e))}
+            style={{ backgroundColor: `hsl(${hue(e)} 55% ${sel === null || sel === e ? 38 : 24}%)` }}
             className={cn(
-              'h-12 rounded-lg border text-lg font-medium active:bg-muted',
-              value === n && 'border-foreground bg-foreground text-background active:bg-foreground',
-              target === n && value !== n && 'border-foreground/50',
+              'flex size-12 items-center justify-center rounded-full text-lg font-semibold text-white transition-transform',
+              sel === e && 'scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background',
+              sel !== null && sel !== e && 'opacity-60',
             )}
           >
-            {n === 6 ? '6+' : n}
+            {e}
           </button>
         ))}
       </div>
