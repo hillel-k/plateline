@@ -6,6 +6,10 @@ no UI, no I/O, so the same code can run on the phone (offline), on a server, and
 Not affiliated with MacroFactor. See `docs/PLAN.md` for the design, the evidence labels
 (OFFICIAL / COMMUNITY / YOUR DESIGN) and the open questions.
 
+## Prototype (packages/web)
+
+Clickable logging-screen prototype on the real engine: `npm run build -w @plateline/web` then open `docs/prototype.html` (single file). Nothing is saved.
+
 ## Engine (`packages/engine`)
 
 | Module | What it does |

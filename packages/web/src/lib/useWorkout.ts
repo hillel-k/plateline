@@ -1,0 +1,171 @@
+import { useCallback, useMemo, useState } from 'react';
+import {
+  fatigued, observe, predictedReps, prescribe, PLAIN_LOAD, roundHalfDown,
+  type ExerciseState, type FixOption, type LatticeEntry, type LoggedSet, type Prescription, type Target,
+} from '@plateline/engine';
+import { DEMO_WORKOUT, type DemoExercise } from './demo';
+
+export interface LoggedRow {
+  j: number;
+  ext: number;
+  label: string;
+  reps: number;
+  rir: number;
+  /** what the app asked for (null for a calibration set) */
+  plannedReps: number | null;
+  plannedExt: number | null;
+  plannedLabel: string | null;
+  asPlanned: boolean;
+}
+
+export interface Run {
+  def: DemoExercise;
+  st: ExerciseState;
+  startE: number | null;
+  target: Target;
+  lattice: LatticeEntry[];
+  logged: LoggedRow[];
+  /** one-off choice from the fix card: log against this instead of a target */
+  forced: { ext: number; label: string; reps: number; note: string } | null;
+}
+
+export interface Snapshot {
+  exIdx: number;
+  runs: Run[];
+  rest: number | null;
+}
+
+const ctx = { model: PLAIN_LOAD, bodyweight: 0 };
+const initialRuns = (): Run[] =>
+  DEMO_WORKOUT.exercises.map((def) => ({
+    def,
+    st: def.start ?? ({} as ExerciseState),
+    startE: def.start?.e ?? null,
+    target: { ...def.target },
+    lattice: def.lattice,
+    logged: [],
+    forced: null,
+  }));
+
+// newState() is needed for first-time exercises; import lazily to keep the top of file readable
+import { newState } from '@plateline/engine';
+const freshRuns = (): Run[] => initialRuns().map((r) => (r.def.start ? r : { ...r, st: newState() }));
+
+export function prescriptionFor(run: Run): Prescription {
+  const j = run.logged.length + 1;
+  const last = run.logged[run.logged.length - 1];
+  return prescribe({
+    state: run.st,
+    day: 0,
+    lattice: run.lattice,
+    model: PLAIN_LOAD,
+    bodyweight: 0,
+    target: run.target,
+    workingIndex: j,
+    prevExt: last?.ext ?? null,
+    last: last && last.plannedReps !== null ? { reps: last.reps, rir: last.rir, prescribedReps: last.plannedReps, targetRir: run.target.rir } : null,
+    prefs: { weightMatch: run.def.weightMatch, expandRepRange: run.def.expandRepRange },
+  });
+}
+
+/** What the app would ask for next session, from the updated estimate. */
+export function nextTime(run: Run): string {
+  const p = prescribe({
+    state: run.st, day: 2, lattice: run.lattice, model: PLAIN_LOAD, bodyweight: 0,
+    target: run.target, workingIndex: 1, prefs: { weightMatch: run.def.weightMatch, expandRepRange: run.def.expandRepRange },
+  });
+  if (p.status === 'calibrate' || p.status === 'fix') return 'Pick a load you can control';
+  return `${p.entry.label} × ${p.reps}`;
+}
+
+export function lastTimeText(run: Run): string {
+  return run.logged.length ? run.logged.map((l) => l.reps).join(', ') + ' reps today' : run.def.lastTime;
+}
+
+/** Predicted reps for every option, for the "why" drawer. */
+export function ladderTable(run: Run): { label: string; ext: number; reps: number; inRange: boolean }[] {
+  if (!run.st.nObs) return [];
+  const j = run.logged.length + 1;
+  const eNow = run.st.e * (run.st.uDay !== null ? Math.exp(run.st.u) : 1);
+  const eSet = fatigued(eNow, run.st.f, j);
+  return run.lattice
+    .map((l) => {
+      const reps = roundHalfDown(predictedReps(eSet, l.ext, run.st.k, run.target.rir));
+      return { label: l.label, ext: l.ext, reps, inRange: reps >= run.target.repMin && reps <= run.target.repMax };
+    })
+    .filter((r) => r.reps >= 1 && r.reps <= 40);
+}
+
+export function useWorkout() {
+  const [exIdx, setExIdx] = useState(0);
+  const [runs, setRuns] = useState<Run[]>(freshRuns);
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+  const [undo, setUndo] = useState<Snapshot | null>(null);
+  const [finished, setFinished] = useState(false);
+
+  const run = runs[exIdx]!;
+  const rx = useMemo(() => prescriptionFor(run), [run]);
+  const done = run.logged.length >= run.def.sets;
+
+  const patch = useCallback((fn: (r: Run) => Run) => setRuns((rs) => rs.map((r, i) => (i === exIdx ? fn(r) : r))), [exIdx]);
+
+  const logSet = useCallback(
+    (ext: number, label: string, reps: number, rir: number, asPlanned: boolean) => {
+      setUndo({ exIdx, runs, rest: restEndsAt });
+      const j = run.logged.length + 1;
+      const set: LoggedSet = { seq: Date.now(), day: 0, ext, reps, rir, type: 'standard', workingIndex: j };
+      const planned = rx.status === 'ok' || rx.status === 'matched' || rx.status === 'expanded' ? rx : null;
+      patch((r) => ({
+        ...r,
+        st: observe(r.st, set, ctx).state,
+        forced: null,
+        logged: [
+          ...r.logged,
+          { j, ext, label, reps, rir, plannedReps: planned?.reps ?? null, plannedExt: planned?.entry.ext ?? null, plannedLabel: planned?.entry.label ?? null, asPlanned },
+        ],
+      }));
+      setRestEndsAt(j < run.def.sets ? Date.now() + 60_000 : null);
+    },
+    [exIdx, run, rx, patch, runs, restEndsAt],
+  );
+
+  const doUndo = useCallback(() => {
+    if (!undo) return;
+    setRuns(undo.runs);
+    setExIdx(undo.exIdx);
+    setRestEndsAt(undo.rest);
+    setUndo(null);
+  }, [undo]);
+
+  const applyFix = useCallback(
+    (o: FixOption) => {
+      patch((r) => {
+        if (o.kind === 'widen_range') return { ...r, target: { ...r.target, repMin: o.range[0], repMax: o.range[1] } };
+        if (o.kind === 'change_rir') return { ...r, target: { ...r.target, rir: o.rir } };
+        if (o.kind === 'add_increment') {
+          const lattice = [...r.lattice, { ext: o.ext, label: `New band ≈ ${o.ext} kg` }].sort((a, b) => a.ext - b.ext);
+          return { ...r, lattice };
+        }
+        return { ...r, forced: { ext: o.entry.ext, label: o.entry.label, reps: o.reps, note: 'Outside your range: logged without a target' } };
+      });
+    },
+    [patch],
+  );
+
+  const next = useCallback(() => {
+    setUndo(null);
+    setRestEndsAt(null);
+    if (exIdx + 1 >= runs.length) setFinished(true);
+    else setExIdx(exIdx + 1);
+  }, [exIdx, runs.length]);
+
+  const restart = useCallback(() => {
+    setRuns(freshRuns());
+    setExIdx(0);
+    setRestEndsAt(null);
+    setUndo(null);
+    setFinished(false);
+  }, []);
+
+  return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, logSet, doUndo, applyFix, next, restart };
+}
