@@ -107,7 +107,9 @@ describe('estimator', () => {
   });
   it('variance grows with time; long absences decay e by at most 10%', () => {
     const s = stateWith(100, { lastDay: 0, P: 0.001 });
-    expect(advanceTime(s, 7).P).toBeCloseTo(0.001 + 0.0004, 8);
+    // level noise + the trend's uncertainty accumulated over 7 days
+    expect(advanceTime(s, 7).P).toBeCloseTo(0.001 + 0.0004 + 49 * s.Pg, 8);
+    expect(advanceTime(s, 14).P).toBeGreaterThan(advanceTime(s, 7).P);
     expect(advanceTime(s, 14).e).toBe(100); // within grace
     expect(advanceTime(s, 56).e).toBeCloseTo(97, 6); // 28 days beyond grace
     expect(advanceTime(s, 5000).e).toBeCloseTo(90, 6); // capped

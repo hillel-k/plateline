@@ -2,11 +2,13 @@ import type { ExerciseState, LatticeEntry, LoadModel, Target } from './types';
 import { totalLoad } from './types';
 import { cfgOf, type EngineConfig } from './config';
 import { fatigued, loadForReps, predictedReps, r2, roundHalfDown } from './curve';
-import { hasHistory } from './estimator';
+import { advanceTime, hasHistory } from './estimator';
 import { explainPrescription, type ExplainContext } from './explain';
 
 export interface PrescribeInput {
   state: ExerciseState;
+  /** Today (same day counter as logged sets). When given, the strength estimate is projected to it. */
+  day?: number;
   lattice: LatticeEntry[];
   model: LoadModel;
   bodyweight: number;
@@ -77,8 +79,12 @@ function heaviest(cs: Cand[]): Cand | undefined {
   return cs.reduce<Cand | undefined>((b, c) => (!b || c.total > b.total ? c : b), undefined);
 }
 
-export function prescribe(inp: PrescribeInput): Prescription {
-  const cfg = cfgOf(inp.cfg);
+export function prescribe(raw: PrescribeInput): Prescription {
+  const cfg = cfgOf(raw.cfg);
+  const inp: PrescribeInput =
+    raw.day !== undefined && raw.state.nObs > 0
+      ? { ...raw, state: advanceTime(raw.state, raw.day, raw.cfg, cfg.trendWeight) }
+      : raw;
   const { target } = inp;
   const maxReps = inp.maxReps ?? cfg.maxReps;
   if (!hasHistory(inp.state)) {
@@ -87,7 +93,9 @@ export function prescribe(inp: PrescribeInput): Prescription {
       explanation: 'No history yet: pick a load, log reps and RIR for one set, and I will start recommending.',
     };
   }
-  const eSet = fatigued(inp.state.e, inp.state.f, inp.workingIndex);
+  const sameDay = inp.state.uDay !== null && (inp.day === undefined || inp.day === inp.state.uDay);
+  const eNow = inp.state.e * (sameDay ? Math.exp(inp.state.u) : 1);
+  const eSet = fatigued(eNow, inp.state.f, inp.workingIndex);
   const cs = candidates(inp, target.rir, eSet, maxReps);
   const wm = inp.prefs?.weightMatch ?? false;
   const prev = inp.prevExt ?? null;

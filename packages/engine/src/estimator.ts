@@ -5,7 +5,7 @@ import { impliedE } from './curve';
 
 export function newState(over?: Partial<EngineConfig>): ExerciseState {
   const c = cfgOf(over);
-  return { e: 0, P: c.P0, k: c.k, f: c.f, rirBias: 0, nObs: 0, lastDay: null };
+  return { e: 0, P: c.P0, k: c.k, f: c.f, rirBias: 0, nObs: 0, lastDay: null, g: 0, Pg: c.g0Var, Peg: 0, fP: c.fVar0, u: 0, Pu: c.dayVar, Pxu: 0, Pgu: 0, uDay: null, prev: null };
 }
 
 export function hasHistory(s: ExerciseState): boolean {
@@ -29,18 +29,30 @@ export function measurementNoise(
   return R;
 }
 
-/** Variance growth over time and a capped detraining allowance after long absences. */
-export function advanceTime(state: ExerciseState, day: number, over?: Partial<EngineConfig>): ExerciseState {
+const clampG = (g: number, c: EngineConfig): number => Math.min(c.gMax, Math.max(c.gMin, g));
+
+/**
+ * Move the state to `day`: the level follows the learned trend, uncertainty grows,
+ * and a long absence applies a capped detraining allowance and forgets the trend.
+ */
+export function advanceTime(state: ExerciseState, day: number, over?: Partial<EngineConfig>, trendWeight?: number): ExerciseState {
   const c = cfgOf(over);
   if (state.lastDay === null || day <= state.lastDay) return state;
-  const days = day - state.lastDay;
-  let e = state.e;
-  const beyond = days - c.absenceGraceDays;
+  const dt = day - state.lastDay;
+  const beyond = dt - c.absenceGraceDays;
   if (beyond > 0) {
-    const decay = Math.min(c.absenceMaxDecay, c.absenceDecayPer28Days * (beyond / 28));
-    e = e * (1 - decay);
+    const decay = Math.min(c.absenceDecayPer28Days > 0 ? c.absenceMaxDecay : 0, c.absenceDecayPer28Days * (beyond / 28));
+    return { ...state, e: state.e * (1 - decay), P: state.P + (c.Q * dt) / 7 + c.g0Var, g: 0, Pg: c.g0Var, Peg: 0 };
   }
-  return { ...state, e, P: state.P + (c.Q * days) / 7 };
+  const w = trendWeight ?? 1;
+  const g = clampG(state.g, c);
+  return {
+    ...state,
+    e: state.e * Math.exp(g * w * dt),
+    P: state.P + 2 * dt * state.Peg + dt * dt * state.Pg + (c.Q * dt) / 7,
+    Peg: state.Peg + dt * state.Pg,
+    Pg: state.Pg + c.qG * dt,
+  };
 }
 
 export interface ObserveResult {
@@ -73,22 +85,62 @@ export function observe(
   const state = advanceTime(prior, set.day, over);
   const rirEff =
     set.rir === null ? (set.type === 'failure' ? 0 : c.rirAssumedWhenMissing) : Math.max(set.rir, 0);
-  const obs = impliedE(total, set.reps, rirEff, state.k, state.rirBias) / Math.pow(1 - state.f, set.workingIndex - 1);
+  const raw = impliedE(total, set.reps, rirEff, state.k, state.rirBias);
+  const obs = raw / Math.pow(1 - state.f, set.workingIndex - 1);
+
+  // online per-set fatigue: compare with the previous working set of the same session
+  let f = state.f;
+  let fP = state.fP;
+  if (state.prev && state.prev.day === set.day && state.prev.j === set.workingIndex - 1 && !set.isDeload) {
+    const fHat = 1 - raw / state.prev.raw;
+    const Gf = fP / (fP + c.fObsVar);
+    f = Math.min(c.fMax, Math.max(c.fMin, f + Gf * (fHat - f)));
+    fP = (1 - Gf) * fP;
+  }
+  const prev = { day: set.day, j: set.workingIndex, raw };
 
   if (state.nObs === 0) {
-    return {
-      state: { ...state, e: obs, P: c.P0, nObs: 1, lastDay: set.day },
-      obs,
-    };
+    return { state: { ...state, e: obs, P: c.P0, nObs: 1, lastDay: set.day, uDay: set.day, u: 0, Pu: c.dayVar, Pxu: 0, Pgu: 0, prev }, obs };
   }
   const R = measurementNoise(set, (obs / total - 1) * state.k, c);
-  const G = state.P / (state.P + R);
-  const cap = state.P < c.matureP ? c.dropCapMature : c.dropCapImmature;
-  const delta = Math.max(-cap * state.e, Math.min(c.riseCap * state.e, G * (obs - state.e)));
+  // day-readiness offset: persists within a session, resets on a new day
+  const same = state.uDay === set.day;
+  const u = same ? state.u : 0;
+  const Pu = same ? state.Pu : c.dayVar;
+  const Pxu = same ? state.Pxu : 0;
+  const Pgu = same ? state.Pgu : 0;
+  const Px = state.P;
+  const Pxg = state.Peg;
+  const Pg = state.Pg;
+
+  const S = Px + Pu + 2 * Pxu + R;
+  const hx = Px + Pxu;
+  const hg = Pxg + Pgu;
+  const hu = Pxu + Pu;
+  const innov = Math.log(obs / state.e) - u;
+  const cap = Px < c.matureP ? c.dropCapMature : c.dropCapImmature;
+  const levelMove = Math.max(Math.log(1 - cap), Math.min(Math.log(1 + c.riseCap), (hx / S) * innov));
   return {
-    state: { ...state, e: state.e + delta, P: (1 - G) * state.P, nObs: state.nObs + 1, lastDay: set.day },
+    state: {
+      ...state,
+      e: state.e * Math.exp(levelMove),
+      P: Px - (hx * hx) / S,
+      Pg: Pg - (hg * hg) / S,
+      Peg: Pxg - (hx * hg) / S,
+      g: clampG(state.g + (hg / S) * innov, c),
+      u: Math.max(-c.uMax, Math.min(c.uMax, u + (hu / S) * innov)),
+      Pu: Pu - (hu * hu) / S,
+      Pxu: Pxu - (hx * hu) / S,
+      Pgu: Pgu - (hg * hu) / S,
+      uDay: set.day,
+      f,
+      fP,
+      nObs: state.nObs + 1,
+      lastDay: set.day,
+      prev,
+    },
     obs,
-    gain: G,
+    gain: hx / S,
   };
 }
 

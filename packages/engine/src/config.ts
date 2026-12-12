@@ -37,6 +37,19 @@ export interface EngineConfig {
   fMin: number;
   fMax: number;
   fitMinPairs: number;
+  /** Trend (local linear) model: prior sd of daily log growth, and its random-walk variance per day. */
+  g0Var: number;
+  qG: number;
+  gMin: number;
+  gMax: number;
+  /** Share of the learned trend used when projecting to today (1 = full). */
+  trendWeight: number;
+  /** Online per-set fatigue learning: prior variance and observation variance of a pairwise estimate. */
+  fVar0: number;
+  fObsVar: number;
+  /** Variance of day-to-day readiness (a session effect that does not persist). */
+  dayVar: number;
+  uMax: number;
   /** Volume weights (configurable convention, not a measurement). */
   primaryWeight: number;
   secondaryWeight: number;
@@ -48,7 +61,7 @@ export const DEFAULTS: EngineConfig = {
   f: 0.025,
   P0: 0.01,
   Q: 0.0004,
-  R0First: 0.0016,
+  R0First: 0.0012,
   R0Later: 0.0036,
   rirAssumedWhenMissing: 2,
   rirMissingNoiseMult: 4,
@@ -72,6 +85,15 @@ export const DEFAULTS: EngineConfig = {
   fMin: 0,
   fMax: 0.08,
   fitMinPairs: 8,
+  g0Var: 0.008 * 0.008,
+  qG: 0.0008 * 0.0008,
+  gMin: -0.005,
+  gMax: 0.012,
+  trendWeight: 1,
+  fVar0: 0.015 * 0.015,
+  fObsVar: 0.0009,
+  dayVar: 0.0008,
+  uMax: 0.15,
   primaryWeight: 1,
   secondaryWeight: 0.5,
   partialWeight: 0.5,

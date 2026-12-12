@@ -40,6 +40,20 @@ export interface ExerciseState {
   rirBias: number;
   nObs: number;
   lastDay: number | null;
+  /** Strength trend: log growth per day, with its variance and covariance with the level. */
+  g: number;
+  Pg: number;
+  Peg: number;
+  /** Variance of the fatigue estimate `f` (online learning). */
+  fP: number;
+  /** Today's readiness offset (log), its variance, and covariances with level and trend. Reset each session. */
+  u: number;
+  Pu: number;
+  Pxu: number;
+  Pgu: number;
+  uDay: number | null;
+  /** Previous observed set of the same session, for pairwise fatigue learning. */
+  prev: { day: number; j: number; raw: number } | null;
 }
 
 export interface LoggedSet {

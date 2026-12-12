@@ -11,7 +11,7 @@ Not affiliated with MacroFactor. See `docs/PLAN.md` for the design, the evidence
 | Module | What it does |
 |---|---|
 | `curve` | strength–endurance model `%1RM = 1/(1+r/k)`, per-set fatigue |
-| `estimator` | scalar Kalman update from logged sets; caps, noise by RIR/reps/deload, absence, fatigue learning, RIR-honesty drift |
+| `estimator` | Bayesian update from logged sets with a **strength trend**, a **same-day readiness offset** and **online fatigue learning**; caps, noise by RIR/reps/deload, absence, RIR-honesty drift |
 | `lattice` | loadable weights: plates (+ per-side breakdown), stacks, dumbbells, **band stacks**, bodyweight + added load |
 | `catalog` | equipment as data: `registerEquipmentKind`, gyms as selections, exercise→lattice resolution, "what would unlock the most exercises" |
 | `solver` | prescribe the next set: heaviest feasible load, Weight Match, Expand Rep Range, **fix state** with verified options |
@@ -28,8 +28,16 @@ presets and exercise resolution pick it up.
 
 ```
 npm install
-npm test          # 77 tests: unit, property (fast-check), golden scenarios
+npm test          # unit, property (fast-check), golden scenarios, robustness vs. simulated lifters
+npm run sim -w @plateline/engine   # prints the population comparison / sweeps (packages/engine/sim)
 npm run typecheck
 ```
 
 Every numeric default lives in `src/config.ts` and is tunable.
+
+## How good are the prescriptions?
+
+`test/robustness.test.ts` runs simulated lifters whose true physiology differs from the engine's model
+(other curve shapes, fatigue rates, daily readiness noise, noisy or biased RIR, real strength gains) and
+measures how close each set lands to its target RIR. Against the first version, sets landing 2+ reps too easy
+fell from 43% to 7%, and fast-improving lifters went from 84% to 9%. See `docs/PLAN.md`, Appendix D.

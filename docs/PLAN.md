@@ -252,7 +252,7 @@ On logging set `j`: compute `obs_1` and update `e` and `P` *immediately* (the se
 
 ### 4.6 RIR honesty drift (data-quality guard)
 
-Failure-adjacent sets (logged RIR ≤ 1) anchor the model. Sets logged at RIR ≥ 3 imply an `e` that should agree. If the implied `e` from RIR ≥ 3 sets is consistently higher than the anchored `e` (median over ≥ 6 sets, ≥ 3 sessions, by more than 6%), set `rir_bias` per user as the median difference in reps (cap ±2). Explanation text then says "You usually have ~1 rep more in the tank than you log". Opt-in toggle to apply it. Default off, but the Kalman noise (R × 2.5 at RIR ≥ 4) already limits how much bad RIRs can distort `e`.
+Failure-adjacent sets (logged RIR ≤ 1) anchor the model. Sets logged at RIR ≥ 3 imply an `e` that should agree. If the implied `e` from RIR ≥ 3 sets is consistently higher than the anchored `e` (median over ≥ 6 sets, ≥ 3 sessions, by at least 1 rep at the median), set `rir_bias` per user as the median difference in reps (cap ±2). Explanation text then says "You usually have ~1 rep more in the tank than you log". Opt-in toggle to apply it. Default off, but the Kalman noise (R × 2.5 at RIR ≥ 4) already limits how much bad RIRs can distort `e`.
 
 ### 4.7 Starting weight (no history)
 
@@ -788,3 +788,34 @@ I read the PDF text directly and recomputed its numbers. Its licence quotes and 
 - Its solver escapes that clamp reps (Appendix B.2).
 - Its 5+1 default block.
 - Its warm-up ramp (40% × 5, 60% × 3, 80% × 2) is fine and nearly as good as mine; I left mine (tunable).
+
+---
+
+## Appendix D: Robustness test and estimator v2 (supersedes §4.1 where they differ)
+
+**Why.** The first golden tests used simulated lifters built from the engine's own model, so they could not show whether it works on real people. `packages/engine/sim` now simulates lifters with a *different* truth: other curve shapes (Epley with k 22–40, Brzycki, an endurance-heavy curve), per-set fatigue 1–6% (including accelerating fatigue), daily readiness noise of 1–4%, noisy and biased RIR logs, and real strength gains of 0–3% per session. The metric is how close the set's **true** RIR lands to the target. An oracle that knows the true strength is the benchmark.
+
+**What it found (v1 estimator).** On average sets landed ~2 reps too easy, only 31% within ±1 RIR, and 45% were 2+ reps too easy. For a lifter gaining 2% per session, 87% of sets were 2+ reps too easy: the random-walk filter lagged real progress. A lifter who fatigues faster than the default got later sets 1–2 reps too hard, because per-set fatigue was never learned during use.
+
+**What changed (v2).**
+1. **Strength trend.** The state carries a daily log growth rate `g` (local linear trend), so the estimate moves with the lifter. `prescribe()` accepts today's `day` and projects to it. Clamped to −0.5%..+1.2% per day; forgotten after a long absence.
+2. **Session readiness offset `u`.** Today's surprise is split between lasting strength and a same-day offset that resets next session. This is what makes sets 2 and 3 follow how today actually feels.
+3. **Online fatigue learning.** `f` is updated from consecutive working sets of the same session (variance-weighted), starting from the 0.025 prior.
+4. Retuned: prior growth sd 0.8%/day, `R0First` 0.0012, `dayVar` 0.0008. Tuned on one lifter population and checked on a different one.
+
+**Result (270 simulated lifters, same seeds).**
+
+| | old | v2 | oracle (knows true strength, not today's readiness) |
+|---|---|---|---|
+| Sets within ±1 RIR on the lifter's own RIR scale | 45% | **79%** | 74% |
+| Sets within ±1 of true RIR, honest loggers | 35% | **74%** | 73% |
+| Sets 2+ reps too easy | 43% | **7%** | 2% |
+| Sets 2+ reps too hard | 0% | 0% | 0% |
+| Fast growers (2%/session): 2+ reps too easy | 84% | **9%** | 2% |
+| Band ladder (12–20 reps): load vs best available step | | 1.00 | |
+
+Set 1 is limited by day-to-day readiness (3% is about ±1.2 reps), which no estimator can see in advance; the engine matches the oracle there and beats it on sets 2–3 because it uses what set 1 showed.
+
+**Honest limits.** Simulated lifters are still simulated. Real RIR noise, real readiness variation and exercise-specific curves are unknown until real logs exist. Lifters who consistently over- or under-report RIR are served consistently on their own scale (true effort is off by that bias); only failure-anchored sets can correct it. The 15% kill criterion from the second reviewer (">15% outside ±1 RIR") is not achievable even for the oracle at 3% readiness noise (≥ 26% miss), so it is replaced by: within 10 points of the oracle, no more than 3% of sets 2+ reps too hard, and trend lifters not coasting. These are enforced by `test/robustness.test.ts`.
+
+**Still open.** Learning `k` per exercise (it self-corrects when calibrating near the working rep range, but not across very different rep ranges); realistic RIR-noise levels; real readiness noise; per-exercise growth priors (beginner vs advanced).
