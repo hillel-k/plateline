@@ -37,7 +37,7 @@ function Why({ run, rx }: { run: Run; rx: Ok }) {
   return (
     <Drawer>
       <DrawerTrigger asChild>
-        <button className="text-sm text-muted-foreground underline underline-offset-4">Why this</button>
+        <button className="shrink-0 pt-1 text-xs text-muted-foreground/70">Why this</button>
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
@@ -201,9 +201,9 @@ export function Workout() {
                 </div>
                 {planned && <Why run={run} rx={planned} />}
               </div>
-              <div className="mt-1 flex items-center justify-between text-sm text-muted-foreground">
+              <div className="mt-0.5 flex items-center justify-between text-sm text-muted-foreground">
                 <span>{entry.label}{calibrating ? '' : ' band'}</span>
-                {!calibrating && <button className="underline underline-offset-4" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : 'Change band'}</button>}
+                {!calibrating && <button className="text-xs text-muted-foreground/70" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : 'Change band'}</button>}
               </div>
               {(changing || calibrating) && (
                 <div className="mt-3 flex items-center justify-between gap-2">
