@@ -33,7 +33,7 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
         <span>Effort</span>
         <span>{rir === null ? (tgt !== null ? `aimed for ${tgt}` : '') : HELP(rir)}</span>
       </div>
-      <div className="grid grid-cols-6 justify-items-center gap-y-2" role="radiogroup" aria-label="Effort from 0 to 10">
+      <div className="grid grid-cols-11 gap-1" role="radiogroup" aria-label="Effort from 0 to 10">
         {Array.from({ length: 11 }, (_, e) => (
           <button
             key={e}
@@ -43,8 +43,8 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
             onClick={() => onChange(sel === e ? null : effortToRir(e))}
             style={{ backgroundColor: `hsl(${hue(e)} 55% ${sel === null || sel === e ? 38 : 24}%)` }}
             className={cn(
-              'flex size-12 items-center justify-center rounded-full text-lg font-semibold text-white transition-transform',
-              sel === e && 'scale-110 ring-2 ring-foreground ring-offset-2 ring-offset-background',
+              'flex aspect-square w-full items-center justify-center rounded-full text-sm font-semibold text-white transition-transform',
+              sel === e && 'scale-125 ring-2 ring-foreground ring-offset-1 ring-offset-background',
               sel !== null && sel !== e && 'opacity-60',
             )}
           >
