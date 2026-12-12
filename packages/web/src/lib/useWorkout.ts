@@ -79,7 +79,7 @@ export function nextTime(run: Run): string {
 }
 
 export function lastTimeText(run: Run): string {
-  return run.logged.length ? run.logged.map((l) => l.reps).join(', ') + ' reps today' : run.def.lastTime;
+  return run.def.lastTime;
 }
 
 /** Predicted reps for every option, for the "why" drawer. */
