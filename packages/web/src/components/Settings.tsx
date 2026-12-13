@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { askPermission, notify, remindersSupported } from '@/lib/reminders';
 import { Moon, Sun } from 'lucide-react';
@@ -82,13 +83,13 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
           </Row>
           <Row label="Body weight"><Stepper value={profile.bodyweight} min={30} unit="kg" label="Body weight" onChange={(n) => updateProfile({ bodyweight: n })} /></Row>
           <Row label="Training history">
-            <select value={profile.exp ?? ''} onChange={(e) => updateProfile({ exp: e.target.value as Experience })} className="rounded-lg border bg-background px-3 py-2 text-base" aria-label="Training history">
-              <option value="" disabled>Not set</option>
-              {EXPERIENCE.map(([id, l]) => <option key={id} value={id}>{l}</option>)}
-            </select>
+            <Select value={profile.exp ?? undefined} onValueChange={(v) => updateProfile({ exp: v as Experience })}>
+              <SelectTrigger aria-label="Training history"><SelectValue placeholder="Not set" /></SelectTrigger>
+              <SelectContent>{EXPERIENCE.map(([id, l]) => <SelectItem key={id} value={id}>{l}</SelectItem>)}</SelectContent>
+            </Select>
           </Row>
           <Row label="Equipment" hint={summaryLine(profile.sel)}>
-            <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={onEditGym}>Edit</button>
+            <Button variant="link" size="sm" onClick={onEditGym}>Edit</Button>
           </Row>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">Changing workouts per week or equipment rebuilds this week's program.</p>
@@ -153,13 +154,13 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
 
         <H>Data</H>
         <div className="divide-y border-y">
-          <Row label="Export" hint="Everything as a JSON file"><button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={exportData}>Download</button></Row>
+          <Row label="Export" hint="Everything as a JSON file"><Button variant="link" size="sm" onClick={exportData}>Download</Button></Row>
           <Row label="Account" hint={sync.user ? `${sync.user} · ${sync.status}` : 'Not signed in. Data is only on this device.'}>
-            {sync.user ? <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={sync.signOut}>Sign out</button> : <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={sync.openLogin}>Sign in</button>}
+            {sync.user ? <Button variant="link" size="sm" onClick={sync.signOut}>Sign out</Button> : <Button variant="link" size="sm" onClick={sync.openLogin}>Sign in</Button>}
           </Row>
           {sync.user && (
             <Row label="Passkey" hint={pk ?? (sync.passkeySupported ? 'Sign in with your fingerprint or screen lock' : 'Needs the https address')}>
-              {sync.passkeySupported && <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={() => void sync.addPasskey().then(setPk)}>Add</button>}
+              {sync.passkeySupported && <Button variant="link" size="sm" onClick={() => void sync.addPasskey().then(setPk)}>Add</Button>}
             </Row>
           )}
           <Row label="Import" hint="Restore from a downloaded backup"><label className="cursor-pointer py-2 pl-3 text-sm underline underline-offset-4">Choose file<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { importData(e.target.files?.[0]); e.target.value = ''; }} /></label></Row>
@@ -167,7 +168,7 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
           <Row label="Reset" hint={confirm ? 'Deletes your program, history and settings.' : 'Start again from the beginning'}>
             {confirm ? (
               <span className="flex gap-4 text-sm"><button className="py-2 font-semibold underline underline-offset-4" onClick={() => { resetProfile(); setConfirm(false); }}>Delete all</button><button className="py-2 text-muted-foreground" onClick={() => setConfirm(false)}>Cancel</button></span>
-            ) : <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={() => setConfirm(true)}>Reset</button>}
+            ) : <Button variant="link" size="sm" onClick={() => setConfirm(true)}>Reset</Button>}
           </Row>
         </div>
         <p className="mt-6 text-sm text-muted-foreground">Plateline prototype. Strength estimates are the app's own model, not a published formula.</p>

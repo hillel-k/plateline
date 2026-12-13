@@ -1,15 +1,17 @@
 import { Minus, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Switch as UiSwitch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
 export function RepsStepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  const btn = 'flex size-14 [@media(max-height:700px)]:size-12 items-center justify-center rounded-full border text-foreground active:bg-muted disabled:opacity-30';
+  const btn = 'size-14 [@media(max-height:700px)]:size-12 rounded-full';
   return (
     <div className="flex items-center justify-between">
       <span className="text-sm text-muted-foreground">Reps done</span>
       <div className="flex items-center gap-5">
-        <button className={btn} onClick={() => onChange(Math.max(0, value - 1))} aria-label="Fewer reps"><Minus className="size-5" /></button>
+        <Button variant="outline" size="icon" className={btn} onClick={() => onChange(Math.max(0, value - 1))} aria-label="Fewer reps"><Minus className="size-5" /></Button>
         <span className="w-10 text-center text-4xl font-semibold tabular-nums" aria-live="polite">{value}</span>
-        <button className={btn} onClick={() => onChange(value + 1)} aria-label="More reps"><Plus className="size-5" /></button>
+        <Button variant="outline" size="icon" className={btn} onClick={() => onChange(value + 1)} aria-label="More reps"><Plus className="size-5" /></Button>
       </div>
     </div>
   );
@@ -63,9 +65,5 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
 }
 
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={cn('relative h-8 w-14 shrink-0 rounded-full border transition-colors', on ? 'border-foreground bg-foreground' : 'border-muted-foreground/60')}>
-      <span className={cn('absolute top-1 size-5 rounded-full transition-all', on ? 'left-7 bg-background' : 'left-1 bg-muted-foreground')} />
-    </button>
-  );
+  return <UiSwitch checked={on} onCheckedChange={onChange} aria-label={label} />;
 }

@@ -49,12 +49,12 @@ function Round({ on, onClick, label }: { on: boolean; onClick: () => void; label
 }
 
 export function Stepper({ value, onChange, step = 1, min = 0, unit, label }: { value: number; onChange: (v: number) => void; step?: number; min?: number; unit: string; label: string }) {
-  const btn = 'flex size-11 items-center justify-center rounded-full border active:bg-muted disabled:opacity-30';
+  const btn = 'size-11 rounded-full';
   return (
     <div className="flex items-center gap-2">
-      <button className={btn} disabled={value - step < min} onClick={() => onChange(Math.round((value - step) * 100) / 100)} aria-label={`${label} down`}><Minus className="size-4" /></button>
+      <Button variant="outline" size="icon" className={btn} disabled={value - step < min} onClick={() => onChange(Math.round((value - step) * 100) / 100)} aria-label={`${label} down`}><Minus className="size-4" /></Button>
       <span className="w-16 text-center tabular-nums">{value} {unit}</span>
-      <button className={btn} onClick={() => onChange(Math.round((value + step) * 100) / 100)} aria-label={`${label} up`}><Plus className="size-4" /></button>
+      <Button variant="outline" size="icon" className={btn} onClick={() => onChange(Math.round((value + step) * 100) / 100)} aria-label={`${label} up`}><Plus className="size-4" /></Button>
     </div>
   );
 }
