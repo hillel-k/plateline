@@ -48,8 +48,8 @@ export const DEFAULT_PROFILE: Profile = {
   strength: {},
   recent: [],
   sample: false,
-  posture: false,
-  mobility: false,
+  posture: true,
+  mobility: true,
   cues: true,
 };
 

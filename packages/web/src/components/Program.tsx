@@ -61,7 +61,7 @@ export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMob
             })}
           </div>
           <p className="mt-3 text-sm text-muted-foreground">
-            This week: {c.sets} sets per exercise at effort {effortOf(c.rirBySet[0]!)}. Effort rises each week, then a lighter week resets it.
+            This week: up to {c.sets} sets per exercise at effort {effortOf(c.rirBySet[0]!)}. Effort rises each week, then a lighter week resets it.
           </p>
         </section>
 
@@ -94,7 +94,7 @@ export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMob
         </section>
 
         {plan.posture && (
-          <p className="mt-3 text-sm text-muted-foreground">Weekly hard sets: pulling {plan.program.balance.pull}, pushing {plan.program.balance.push}.</p>
+          <p className="mt-3 text-sm text-muted-foreground">Weekly hard sets: pushing {plan.program.balance.push}, pulling {plan.program.balance.pull}, shoulder-blade and back work {plan.program.balance.posture}.</p>
         )}
         {onMobility && (
           <button onClick={onMobility} className="mt-6 flex w-full items-baseline justify-between border-y py-4 text-left active:bg-muted/50">

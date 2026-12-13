@@ -26,7 +26,7 @@ export interface GeneratedProgram {
   gaps: string[];
   note?: string;
   /** Hard sets per week by direction, for the balance line. */
-  balance: { push: number; pull: number };
+  balance: { push: number; pull: number; posture: number };
 }
 export interface GenerateOptions {
   gym: Gym;
@@ -48,15 +48,16 @@ const SLOTS: Record<Kind, string[][]> = {
 };
 /** Extra slots when the posture emphasis is on. The first pattern rotates between sessions. */
 const POSTURE_SLOTS: Record<Kind, string[][]> = {
-  full: [['scap', 'back_ext']],
-  upper: [['scap', 'back_ext']],
-  lower: [['scap', 'rear_delt']],
-  push: [],
-  pull: [['scap', 'back_ext']],
-  legs: [],
+  full: [['scap'], ['back_ext']],
+  upper: [['scap'], ['back_ext']],
+  lower: [['back_ext', 'scap']],
+  push: [['scap']],
+  pull: [['scap'], ['back_ext']],
+  legs: [['back_ext']],
 };
 const PUSH = ['h_push', 'v_push', 'triceps'];
-const PULL = ['h_pull', 'v_pull', 'rear_delt', 'scap', 'back_ext', 'biceps'];
+const PULL = ['h_pull', 'v_pull', 'rear_delt', 'biceps'];
+const POSTURE_WORK = ['scap', 'back_ext', 'cuff'];
 const NAMES: Record<Kind, string> = { full: 'Full body', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs' };
 const CORE_PATTERNS: [string, string[]][] = [
   ['squatting', ['squat']], ['hinging', ['hinge', 'hip_extension']], ['pushing', ['h_push', 'v_push']], ['pulling', ['h_pull', 'v_pull']],
@@ -99,8 +100,9 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
     const inWorkout = new Set<string>();
     const groups = new Set<string>();
     const exs: GeneratedExercise[] = [];
-    const base = o.posture ? SLOTS[kind].map((sl) => (sl.includes('side_delt') && sl.includes('rear_delt') ? ['rear_delt'] : sl.includes('biceps') && sl.includes('triceps') ? ['triceps', 'biceps'] : sl)) : SLOTS[kind];
-    const slots = [...base, ...(o.posture ? POSTURE_SLOTS[kind] : [])].map((sl) => (sl.length === 2 && sl[0] === 'scap' && nth % 2 === 0 ? [sl[1]!, sl[0]!] : sl));
+    const base = o.posture ? SLOTS[kind].map((sl) => (sl.includes('side_delt') && sl.includes('rear_delt') ? ['rear_delt'] : sl.includes('biceps') && sl.includes('triceps') ? ['triceps'] : sl)) : SLOTS[kind];
+    const rot = (sl: string[]) => (sl.length === 2 && nth % 2 === 0 ? [sl[1]!, sl[0]!] : sl);
+    const slots = [...base, ...(o.posture ? POSTURE_SLOTS[kind].map(rot) : [])];
     for (const slot of slots) {
       const cands = pool
         .filter((e) => slot.includes(e.pattern) && !inWorkout.has(e.id) && !(e.progressionGroup && groups.has(e.progressionGroup)))
@@ -111,17 +113,19 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
       if (pick.progressionGroup) groups.add(pick.progressionGroup);
       used.set(pick.id, (used.get(pick.id) ?? 0) + 1);
       const [lo, hi] = pick.repRange ?? (pick.mechanic === 'compound' ? [8, 15] : [12, 20]);
-      exs.push({ exerciseId: pick.id, name: pick.name, sets: 3, repMin: lo, repMax: hi, rir });
+      const accessory = o.posture && ['rear_delt', 'scap', 'back_ext', 'cuff'].includes(pick.pattern);
+      exs.push({ exerciseId: pick.id, name: pick.name, sets: accessory ? 2 : 3, repMin: lo, repMax: hi, rir });
     }
     const total = kinds.filter((k) => k === kind).length;
     return { id: `w${wi + 1}`, name: total > 1 && kind === 'full' ? `${NAMES[kind]} ${String.fromCharCode(64 + nth)}` : NAMES[kind], kind, exercises: exs };
   });
-  const balance = { push: 0, pull: 0 };
+  const balance = { push: 0, pull: 0, posture: 0 };
   const byId = new Map(pool.map((e) => [e.id, e]));
   for (const w of workouts) for (const x of w.exercises) {
     const pat = byId.get(x.exerciseId)?.pattern ?? '';
     if (PUSH.includes(pat)) balance.push += x.sets;
     else if (PULL.includes(pat)) balance.pull += x.sets;
+    else if (POSTURE_WORK.includes(pat)) balance.posture += x.sets;
   }
   return { split: label, workouts, gaps, note, balance };
 }

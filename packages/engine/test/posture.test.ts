@@ -15,9 +15,20 @@ describe('posture emphasis', () => {
     const pats = (p: typeof on) => p.workouts.flatMap((w) => w.exercises.map((x) => SEED_EXERCISES.find((e) => e.id === x.exerciseId)!.pattern));
     expect(pats(on).some((p) => p === 'scap' || p === 'back_ext')).toBe(true);
     expect(pats(off).some((p) => p === 'scap' || p === 'back_ext')).toBe(false);
-    expect(on.balance.pull).toBeGreaterThanOrEqual(on.balance.push);
-    expect(on.balance.pull).toBeGreaterThan(off.balance.pull);
+    const all = on.balance.pull + on.balance.posture;
+    expect(all / on.balance.push).toBeGreaterThanOrEqual(1.2);
+    expect(all / on.balance.push).toBeLessThanOrEqual(1.8);
+    expect(on.balance.posture).toBeGreaterThanOrEqual(10);
+    expect(off.balance.posture).toBe(0);
     expect(programIsFeasible(on, gym)).toBe(true);
+  });
+  it('trains back extension and shoulder-blade work at least 3 times a week on 3 to 6 days', () => {
+    for (const days of [3, 4, 5, 6]) {
+      const p = generateProgram({ gym, days, posture: true });
+      const count = (pats: string[]) => p.workouts.filter((w) => w.exercises.some((x) => pats.includes(SEED_EXERCISES.find((e) => e.id === x.exerciseId)!.pattern))).length;
+      expect(count(['scap', 'back_ext', 'cuff'])).toBeGreaterThanOrEqual(Math.min(3, days));
+      expect(count(['back_ext'])).toBeGreaterThanOrEqual(2);
+    }
   });
   it('works with bodyweight only', () => {
     const g = PRESETS.bodyweight_only!;

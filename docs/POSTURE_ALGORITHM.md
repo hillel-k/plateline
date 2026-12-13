@@ -1,0 +1,22 @@
+# Rounded-shoulder focus: what the program does and why
+
+Status: a rule set built from the evidence in EVIDENCE.md and PROTOCOLS.md. The trial evidence is mostly low to moderate quality and the exact sets and reps in many trials were not visible to us, so the doses below are our reading, not a proven prescription. Nothing here claims to fix kyphosis.
+
+## What the trials support (summary)
+- Back-extensor strengthening is the best-supported single component (mostly older adults). Trials used about 3 sessions a week for 6 to 12 weeks.
+- Scapular strengthening (lower and middle trapezius, serratus) combined with chest stretching beat stretching alone in small rounded-shoulder trials.
+- Stretching alone, posture reminders, taping and deep-neck-flexor work alone have weak or no support.
+- No trial shows that general hypertrophy training or a push/pull ratio fixes posture.
+
+## Rules when "Rounded shoulders focus" is on
+1. Back extension and shoulder-blade work appear in at least 3 sessions a week (tested for 3 to 6 workouts per week). Tests: `test/posture.test.ts`.
+2. Those accessories are 2 sets each, in the 8 to 20 rep ranges of the exercise, at the same effort rule as everything else.
+3. Rear-delt work replaces side-delt work on upper days. Triceps replaces biceps on upper days.
+4. Weekly sets are reported as pushing, pulling, and shoulder-blade and back work, and pulling plus shoulder-blade work is kept at 1.2 to 1.8 times pushing. The ratio is our design choice, not an evidence-based number.
+5. Optional mobility routine (about 5 minutes), ordered by support: upper-back extension over a roll, doorway chest stretch (2 rounds of 30 s per side), open book, neck side stretch, chin tuck (about 8 holds of 5 s), cat-camel, wall slide. Evidence labels are shown in the app.
+6. One-line form cues. Cues were audited for anatomical accuracy by a second review pass (EXERCISE_REVIEW.md).
+
+## Known limits
+- Dose, order and ratio are tunable defaults.
+- No outcome tracking yet (no posture photo or angle measurement), so the app cannot show whether it works for you.
+- Not medical advice. Pain, a rigid curve or fast change belongs with a clinician.
