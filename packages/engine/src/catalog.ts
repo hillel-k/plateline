@@ -154,6 +154,8 @@ export interface Exercise {
   progressionGroup?: string;
   /** One short form cue shown quietly during the exercise. Our own wording. */
   cue?: string;
+  /** False for light bodyweight/posture drills tracked by reps & effort rather than computed kg. */
+  trackLoad?: boolean;
   /** Ladder step bigger than this share of e makes rep-first the default. */
 }
 

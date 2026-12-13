@@ -1,4 +1,4 @@
-import { availableExercises, type Exercise, type Gym } from './catalog';
+import { availableExercises, resolveExercise, type Exercise, type Gym } from './catalog';
 import { SEED_EXERCISES } from './exercises.seed';
 
 /** Patterns that train much the same muscles and can stand in for each other. */
@@ -9,6 +9,20 @@ export interface Alternative {
   exercise: Exercise;
   /** short plain reason */
   note: string;
+}
+
+/** Return the next harder feasible exercise in the same progressionGroup, or null if at the top. */
+export function nextProgression(exerciseId: string, gym?: Gym, pool: Exercise[] = SEED_EXERCISES): Exercise | null {
+  const cur = pool.find((e) => e.id === exerciseId);
+  if (!cur?.progressionGroup) return null;
+  const chain = pool.filter((e) => e.progressionGroup === cur.progressionGroup);
+  const idx = chain.findIndex((e) => e.id === exerciseId);
+  if (idx < 0) return null;
+  for (let i = idx + 1; i < chain.length; i++) {
+    const cand = chain[i]!;
+    if (!gym || resolveExercise(cand, gym).feasible) return cand;
+  }
+  return null;
 }
 
 /**

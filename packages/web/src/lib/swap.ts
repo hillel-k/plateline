@@ -11,4 +11,6 @@ export interface SwapApi {
   always: (oldId: string, newId: string) => void;
   /** undo a permanent swap */
   restore: (originalId: string) => void;
+  /** next harder feasible exercise in the same progressionGroup, if any */
+  nextOf?: (id: string) => { id: string; name: string } | null;
 }

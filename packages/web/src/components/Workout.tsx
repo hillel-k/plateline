@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
 import type { FixOption, Prescription } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
 import type { DemoExercise } from '@/lib/demo';
 import { getProfile } from '@/lib/profile';
+import { soundCues } from '@/lib/sound';
 import { useTheme } from '@/lib/theme';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import type { SwapApi } from '@/lib/swap';
@@ -29,21 +30,9 @@ const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, 
 
 function alertRestOver() {
   try { navigator.vibrate?.([200, 100, 200]); } catch { /* unsupported */ }
-  try {
-    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    const ac = new Ctx();
-    [0, 0.22].forEach((d) => {
-      const o = ac.createOscillator();
-      const g = ac.createGain();
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.0001, ac.currentTime + d);
-      g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + d + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d + 0.18);
-      o.connect(g).connect(ac.destination);
-      o.start(ac.currentTime + d);
-      o.stop(ac.currentTime + d + 0.2);
-    });
-  } catch { /* audio blocked */ }
+  soundCues.unlock();
+  soundCues.tone(880, 180, 0.2, 0);
+  soundCues.tone(880, 180, 0.2, 220);
 }
 
 function useNow() {
@@ -148,15 +137,22 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
   const [dark, toggleTheme] = useTheme();
   const [workStart, setWorkStart] = useState(Date.now());
   const [changing, setChanging] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const j = run.logged.length + 1;
   const free = run.forced !== null;
+  const repOnly = run.def.trackLoad === false;
+  const anyLogged = w.runs.some((r) => r.logged.length > 0);
 
-  const key = `${w.exIdx}|${j}|${rx.status}|${isOk(rx) ? `${rx.entry.ext}|${rx.reps}` : ''}|${run.forced?.ext ?? ''}|${run.lattice.length}`;
+  const key = `${w.exIdx}|${j}|${rx.status}|${isOk(rx) ? `${rx.entry.ext}|${rx.reps}` : ''}|${run.forced?.ext ?? ''}|${run.lattice.length}|${repOnly}`;
   useEffect(() => {
     const ext = run.forced?.ext ?? (isOk(rx) ? rx.entry.ext : undefined);
     const idx = ext !== undefined ? run.lattice.findIndex((l) => l.ext === ext) : Math.min(run.lattice.length - 1, 3);
     setLoadIdx(idx < 0 ? 0 : idx);
-    setReps(run.forced?.reps ?? (isOk(rx) ? rx.reps : 12));
+    const prev = run.logged[run.logged.length - 1];
+    const defaultRep = repOnly
+      ? (prev ? prev.reps : Math.round((run.target.repMin + run.target.repMax) / 2))
+      : (isOk(rx) ? rx.reps : 12);
+    setReps(run.forced?.reps ?? defaultRep);
     setRir(null);
     setChanging(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -175,16 +171,16 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
     return () => { lock?.release().catch(() => {}); };
   }, []);
 
-  if (w.finished) return <Summary w={w} onExit={onExit} />;
+  if (w.finished) return <Summary w={w} swap={swap} onExit={onExit} />;
 
   const entry = run.lattice[Math.min(loadIdx, run.lattice.length - 1)]!;
-  const calibrating = rx.status === 'calibrate' || free;
+  const calibrating = !repOnly && (rx.status === 'calibrate' || free);
   const resting = !!w.restEndsAt && now < w.restEndsAt && !done;
   const restLeft = w.restEndsAt ? Math.max(0, Math.ceil((w.restEndsAt - now) / 1000)) : 0;
   const workSecs = Math.max(0, Math.floor((now - (w.restEndsAt && now >= w.restEndsAt ? w.restEndsAt : workStart)) / 1000));
   const setsLeft = run.def.sets - run.logged.length - (done ? 0 : 1);
-  const showFix = rx.status === 'fix' && !free && !done;
-  const planned = isOk(rx) && !free ? rx : null;
+  const showFix = !repOnly && rx.status === 'fix' && !free && !done;
+  const planned = !repOnly && isOk(rx) && !free ? rx : null;
   const prevRow = run.logged[run.logged.length - 1];
   const delta = (() => {
     if (!planned || !prevRow) return null;
@@ -202,8 +198,21 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center [@media(max-height:600px)]:hidden justify-between px-5 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <span className="text-sm text-muted-foreground">{name} · {w.exIdx + 1} of {w.runs.length} · about {w.minutesLeft} min left</span>
-        <span className="flex items-center">{w.runs.some((r) => r.logged.length > 0) && <button onClick={w.finishNow} className="px-3 py-3 text-sm text-muted-foreground">Finish now</button>}<button onClick={() => onExit(null)} className="px-3 py-3 text-sm text-muted-foreground">Leave</button><button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button></span>
+        <span className="flex items-center">
+          {anyLogged && <button onClick={w.finishNow} className="px-3 py-3 text-sm text-muted-foreground">Finish now</button>}
+          <button onClick={() => (anyLogged ? setConfirmLeave(true) : onExit(null))} className="px-3 py-3 text-sm text-muted-foreground">Leave</button>
+          <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+        </span>
       </header>
+      {confirmLeave && (
+        <div className="mx-5 mt-1 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+          <span>Discard this workout&apos;s logged sets?</span>
+          <span className="flex shrink-0 items-center gap-3">
+            <button onClick={() => setConfirmLeave(false)} className="font-medium underline underline-offset-4">Stay</button>
+            <button onClick={() => onExit(null)} className="font-semibold text-destructive">Discard</button>
+          </span>
+        </div>
+      )}
 
       <main className="flex-1 overflow-y-auto px-5 pb-2">
         <div className="mt-2 flex gap-1.5" role="img" aria-label={`Exercise ${w.exIdx + 1} of ${w.runs.length}`}>
@@ -231,7 +240,7 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
             }}
           />
         )}
-        <p className="text-sm text-muted-foreground [@media(max-height:600px)]:hidden">{lastTimeText(run)}</p>
+        <p className="text-sm text-muted-foreground [@media(max-height:600px)]:hidden">{repOnly ? 'Rep & control focus · bodyweight' : lastTimeText(run)}</p>
         {run.def.cue && <p className="mt-2 text-sm leading-snug text-muted-foreground/80 [@media(max-height:700px)]:hidden">{run.def.cue}</p>}
 
         <div className="mt-5 flex items-end justify-between border-b pb-4 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:pb-3">
@@ -272,7 +281,7 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
         {done ? (
           <section className="py-5">
             <div className="text-sm text-muted-foreground">Next workout, set 1</div>
-            <div className="text-2xl font-semibold">{nextTime(run)}</div>
+            <div className="text-2xl font-semibold">{repOnly ? `${run.target.repMin}–${run.target.repMax} reps at effort ${rirToEffort(run.target.rir)}` : nextTime(run)}</div>
           </section>
         ) : showFix ? (
           <FixPanel run={run} rx={rx as Extract<Prescription, { status: 'fix' }>} onApply={w.applyFix} onFree={() => { const a = (rx as Extract<Prescription, { status: 'fix' }>).options.find((o) => o.kind === 'accept_out_of_range'); if (a) w.applyFix(a); }} />
@@ -281,17 +290,23 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
             <div>
               <div className="flex items-start justify-between gap-3">
                 <div className="text-xl font-semibold leading-snug">
-                  {planned ? `Aim for ${planned.reps} reps at effort ${rirToEffort(planned.rir)}` : calibrating ? (free ? 'Log what you do' : 'First time on this exercise') : ''}
+                  {repOnly
+                    ? `Aim for ${run.target.repMin}–${run.target.repMax} reps at effort ${rirToEffort(run.target.rir)}`
+                    : planned
+                      ? `Aim for ${planned.reps} reps at effort ${rirToEffort(planned.rir)}`
+                      : calibrating
+                        ? (free ? 'Log what you do' : 'First time on this exercise')
+                        : ''}
                 </div>
                 {planned && <Why run={run} rx={planned} />}
               </div>
               <div className="mt-0.5 flex items-center justify-between text-sm text-muted-foreground">
-                <span>{calibrating && !free ? '' : loadText(run.def.kind, entry.label, entry.ext)}</span>
-                {!calibrating && <button className="-my-3 py-3 pl-4 text-sm text-muted-foreground" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : run.def.kind === 'band' ? 'Change band' : 'Change load'}</button>}
+                <span>{repOnly ? 'Track reps and control (no kg needed)' : calibrating && !free ? '' : loadText(run.def.kind, entry.label, entry.ext)}</span>
+                {!calibrating && !repOnly && <button className="-my-3 py-3 pl-4 text-sm text-muted-foreground" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : run.def.kind === 'band' ? 'Change band' : 'Change load'}</button>}
               </div>
               {calibrating && !free && <p className="mt-1 text-sm text-muted-foreground">Pick a {run.def.kind === 'band' ? 'band' : 'load'} you can do about 12 reps with, then log it. This sets your starting point.</p>}
               {delta && <p className="mt-1 text-sm text-muted-foreground">{delta}</p>}
-              {(changing || calibrating) && (
+              {(changing || calibrating) && !repOnly && (
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <button className="flex size-11 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === 0} onClick={() => setLoadIdx(loadIdx - 1)} aria-label="Lighter band"><ChevronLeft className="size-5" /></button>
                   <span className="text-center font-medium">{entry.label}</span>
@@ -300,7 +315,7 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
               )}
             </div>
             <RepsStepper value={reps} onChange={setReps} />
-            <EffortPicker rir={rir} onChange={setRir} targetRir={planned ? planned.rir : null} />
+            <EffortPicker rir={rir} onChange={setRir} targetRir={planned ? planned.rir : run.target.rir} />
           </section>
         )}
       </main>
@@ -309,7 +324,7 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
         {(done || rir !== null) && !showFix && (done ? (
           <Button size="lg" className="h-14 w-full text-base" onClick={w.next}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
         ) : (
-          <Button size="lg" className="h-14 w-full text-base" onClick={() => rir !== null && w.logSet(entry.ext, entry.label, reps, rir, false)}>
+          <Button size="lg" className="h-14 w-full text-base" onClick={() => { if (rir !== null) { soundCues.unlock(); w.logSet(repOnly ? 0 : entry.ext, repOnly ? 'Bodyweight' : entry.label, reps, rir, false); } }}>
             {j >= run.def.sets ? 'Finish exercise' : 'Next set'}
           </Button>
         ))}
@@ -318,23 +333,48 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
   );
 }
 
-function Summary({ w, onExit }: { w: ReturnType<typeof useWorkout>; onExit: (runs: Run[] | null) => void }) {
+function Summary({ w, swap, onExit }: { w: ReturnType<typeof useWorkout>; swap?: SwapApi; onExit: (runs: Run[] | null) => void }) {
+  const [stepped, setStepped] = useState<Record<string, boolean>>({});
   return (
     <div className="flex h-full flex-col overflow-y-auto px-5 pb-6 pt-[max(1rem,env(safe-area-inset-top))]">
       <h1 className="text-[2rem] font-bold tracking-tight">Workout done</h1>
       <p className="mb-4 text-sm text-muted-foreground">What changes next time, based on what you logged.</p>
       <div className="flex-1 divide-y border-y">
-        {w.runs.filter((r) => r.logged.length > 0).map((r) => (
-          <div key={r.def.id} className="py-4">
-            <div className="font-semibold">{r.def.name}</div>
-            <div className="text-sm text-muted-foreground">Today: {r.logged.map((l) => l.reps).join(', ') || '–'} reps</div>
-            <div className="mt-2 flex justify-between text-sm">
-              <span className="text-muted-foreground">Next time, set 1</span>
-              <span className="font-medium">{nextTime(r)}</span>
+        {w.runs.filter((r) => r.logged.length > 0).map((r) => {
+          const repOnly = r.def.trackLoad === false;
+          const nextEx = swap?.nextOf?.(r.def.id);
+          const readyToStepUp = !!nextEx && r.logged.some((l) => l.reps >= r.target.repMax && l.rir <= r.target.rir + 1);
+          const isStepped = !!stepped[r.def.id];
+          return (
+            <div key={r.def.id} className="py-4">
+              <div className="font-semibold">{r.def.name}</div>
+              <div className="text-sm text-muted-foreground">Today: {r.logged.map((l) => l.reps).join(', ') || '–'} reps</div>
+              <div className="mt-2 flex justify-between text-sm">
+                <span className="text-muted-foreground">Next time, set 1</span>
+                <span className="font-medium">
+                  {repOnly ? `${r.target.repMin}–${r.target.repMax} reps at effort ${rirToEffort(r.target.rir)}` : nextTime(r)}
+                </span>
+              </div>
+              {!repOnly && !r.startE && <p className="mt-1 text-sm text-muted-foreground">First time: targets are rough until you have done this twice.</p>}
+              {readyToStepUp && nextEx && swap && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
+                  <span>Cleared {r.target.repMax}+ reps — ready for <strong>{nextEx.name}</strong></span>
+                  <button
+                    type="button"
+                    disabled={isStepped}
+                    onClick={() => {
+                      swap.always(r.def.id, nextEx.id);
+                      setStepped((s) => ({ ...s, [r.def.id]: true }));
+                    }}
+                    className={cn('inline-flex shrink-0 items-center gap-1 font-semibold underline underline-offset-4', isStepped && 'no-underline text-emerald-600 dark:text-emerald-400')}
+                  >
+                    {isStepped ? <><Check className="size-3.5" />Stepped up</> : 'Step up'}
+                  </button>
+                </div>
+              )}
             </div>
-            {!r.startE && <p className="mt-1 text-sm text-muted-foreground">First time: targets are rough until you have done this twice.</p>}
-          </div>
-        ))}
+          );
+        })}
       </div>
       <Button size="lg" className="mt-4 h-14 text-base" onClick={() => onExit(w.runs)}>Done</Button>
     </div>

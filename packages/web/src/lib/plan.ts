@@ -1,5 +1,5 @@
 import {
-  alternatives, baselineFromMaxReps, estimateMinutes, restFor, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
+  alternatives, baselineFromMaxReps, estimateMinutes, nextProgression, restFor, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
   type CycleTarget, type Exercise, type GeneratedProgram, type VolumeSet,
 } from '@plateline/engine';
 import type { DemoExercise } from './demo';
@@ -34,6 +34,8 @@ export interface Plan {
   swapDef: (old: DemoExercise, newId: string) => DemoExercise | null;
   /** the exercise this one replaced, if the user swapped it for good */
   originalOf: (exerciseId: string) => { id: string; name: string } | null;
+  /** next harder feasible exercise in the same progressionGroup */
+  nextOf: (exerciseId: string) => { id: string; name: string } | null;
 }
 export interface ExerciseDetail { id: string; name: string; primary: string[]; secondary: string[]; equipment: string; cue?: string; reps: string }
 
@@ -138,6 +140,7 @@ export function buildPlan(p: Profile): Plan {
       sets: Math.min(c.sets, g.sets),
       target: { repMin: g.repMin, repMax: g.repMax, rir: c.rirBySet[0]! },
       isDeload: c.isDeload,
+      ...(ex.trackLoad === false ? { trackLoad: false } : {}),
       cue: p.cues ? ex.cue : undefined,
       lastTime: saved ? 'Targets follow your last session' : reps && start ? `From your baseline of ${reps} reps` : 'First time doing this one',
       weightMatch: true,
@@ -182,6 +185,10 @@ export function buildPlan(p: Profile): Plan {
     const from = Object.keys(p.swaps).find((k) => p.swaps[k] === id);
     return from && SEED_BY_ID[from] ? { id: from, name: SEED_BY_ID[from]!.name } : null;
   };
+  const nextOf = (id: string) => {
+    const n = nextProgression(id, gym);
+    return n ? { id: n.id, name: n.name } : null;
+  };
 
-  return { posture: p.posture, program, workouts, block, cycle, next: workouts.find((w) => w.status === 'next') ?? null, volume, exercisesFor, alternativesFor, detailOf, swapDef, originalOf };
+  return { posture: p.posture, program, workouts, block, cycle, next: workouts.find((w) => w.status === 'next') ?? null, volume, exercisesFor, alternativesFor, detailOf, swapDef, originalOf, nextOf };
 }

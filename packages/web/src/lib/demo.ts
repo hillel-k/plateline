@@ -26,4 +26,6 @@ export interface DemoExercise {
   rest: number;
   /** true during the block deload week */
   isDeload?: boolean;
+  /** false for light posture/core drills tracked by reps & effort rather than kg */
+  trackLoad?: boolean;
 }

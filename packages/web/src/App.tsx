@@ -87,6 +87,7 @@ export default function App() {
       return { swaps };
     }),
     restore: (originalId) => updateProfile((p) => { const swaps = { ...p.swaps }; delete swaps[originalId]; return { swaps }; }),
+    nextOf: plan.nextOf,
   }), [plan]);
 
   const finish = (runs: Run[] | null) => {
@@ -98,7 +99,10 @@ export default function App() {
         history: { ...p.history, ...Object.fromEntries(done.map((r) => [r.def.id, [...(p.history[r.def.id] ?? []), { d: isoDate(), s: r.logged.map((l) => ({ r: l.reps, l: loadText(r.def.kind, l.label, l.ext), e: 10 - l.rir })) }].slice(-40)])) },
         weekStart: p.weekStart ?? isoDate(),
         states: { ...p.states, ...Object.fromEntries(done.map((r) => [r.def.id, r.st])) },
-        strength: { ...p.strength, ...Object.fromEntries(done.map((r) => [r.def.id, [...(p.strength[r.def.id] ?? []), r.st.e]])) },
+        strength: {
+          ...p.strength,
+          ...Object.fromEntries(done.filter((r) => r.def.trackLoad !== false).map((r) => [r.def.id, [...(p.strength[r.def.id] ?? []), r.st.e]])),
+        },
         recent: [{ name: plan.workouts.find((w) => w.id === current)?.name ?? 'Workout', sets: done.reduce((n, r) => n + r.logged.length, 0), minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }, ...p.recent].slice(0, 10),
       }));
     }

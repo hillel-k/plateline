@@ -8,6 +8,8 @@ describe('posture emphasis', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const e of SEED_EXERCISES) expect(e.muscles.some((m) => m.role === 'primary')).toBe(true);
     expect(SEED_EXERCISES.length).toBeGreaterThan(65);
+    expect(SEED_EXERCISES.find((e) => e.id === 'prone_y_raise')?.trackLoad).toBe(false);
+    expect(SEED_EXERCISES.find((e) => e.id === 'dead_bug')?.trackLoad).toBe(false);
   });
   it('adds back-extensor or scapular work and pulls at least as much as it pushes', () => {
     const on = generateProgram({ gym, days: 4, posture: true });

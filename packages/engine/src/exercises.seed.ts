@@ -111,8 +111,8 @@ const RAW: Exercise[] = [
   { id: 'db_bent_over_row', name: 'Dumbbell bent-over row', pattern: 'h_pull', mechanic: 'compound', loadSource: 'dumbbells', muscles: [P('upper_back'), P('lats'), S('biceps'), S('rear_delts'), S('lower_back')], repRange: [8, 14] },
   { id: 'db_chest_supported_reverse_fly', name: 'Chest-supported reverse fly', pattern: 'rear_delt', mechanic: 'isolation', loadSource: 'dumbbells', requires: ['bench'], muscles: [P('rear_delts'), S('upper_back')], repRange: [12, 20] },
   { id: 'side_plank_hip_raise', name: 'Side plank hip raise', pattern: 'core', mechanic: 'isolation', loadSource: 'bodyweight', bwCoef: 0.4, unilateral: true, muscles: [P('obliques'), S('abs'), S('glutes')], repRange: [8, 15] },
-  { id: 'archer_push_up', name: 'Archer push-up', pattern: 'h_push', mechanic: 'compound', loadSource: 'bodyweight', bwCoef: 0.72, muscles: [P('chest'), S('front_delts'), S('triceps')], repRange: [5, 14], progressionGroup: 'push_up' },
   { id: 'diamond_push_up', name: 'Diamond push-up', pattern: 'triceps', mechanic: 'compound', loadSource: 'bodyweight', bwCoef: 0.66, muscles: [P('triceps'), S('chest'), S('front_delts')], repRange: [6, 18], progressionGroup: 'push_up' },
+  { id: 'archer_push_up', name: 'Archer push-up', pattern: 'h_push', mechanic: 'compound', loadSource: 'bodyweight', bwCoef: 0.72, muscles: [P('chest'), S('front_delts'), S('triceps')], repRange: [5, 14], progressionGroup: 'push_up' },
   { id: 'elevated_pike_push_up', name: 'Feet-elevated pike push-up', pattern: 'v_push', mechanic: 'compound', loadSource: 'bodyweight', bwCoef: 0.7, requires: ['step_or_box'], muscles: [P('front_delts'), S('triceps'), S('side_delts')], repRange: [5, 15], progressionGroup: 'pike' },
   { id: 'band_single_arm_overhead_press', name: 'Band single-arm overhead press', pattern: 'v_push', mechanic: 'compound', loadSource: 'loop_band', unilateral: true, muscles: [P('front_delts'), S('triceps'), S('side_delts')], repRange: [8, 18] },
   { id: 'band_bent_over_row', name: 'Band bent-over row', pattern: 'h_pull', mechanic: 'compound', loadSource: 'loop_band', muscles: [P('lats'), P('upper_back'), S('biceps'), S('rear_delts')], repRange: [8, 18] },
@@ -235,6 +235,16 @@ const PATTERN_CUES: Record<string, string> = {
   cuff: 'Elbow pinned to your side. Slow and controlled.',
 };
 
-export const SEED_EXERCISES: Exercise[] = RAW.map((e) => ({ ...e, cue: CUES[e.id] ?? PATTERN_CUES[e.pattern] }));
+const NO_LOAD_TRACK = new Set([
+  'dead_bug', 'bird_dog', 'rkc_plank', 'hollow_body_hold', 'reverse_crunch', 'bicycle_crunch', 'side_plank_hip_raise',
+  'prone_y_raise', 'prone_t_raise', 'prone_w_raise', 'prone_swimmer', 'wall_angel', 'scap_push_up',
+  'prone_cobra', 'back_extension_floor', 'superman', 'reverse_snow_angel',
+]);
+
+export const SEED_EXERCISES: Exercise[] = RAW.map((e) => ({
+  ...e,
+  cue: CUES[e.id] ?? PATTERN_CUES[e.pattern],
+  ...(NO_LOAD_TRACK.has(e.id) ? { trackLoad: false } : {}),
+}));
 
 export const SEED_BY_ID: Record<string, Exercise> = Object.fromEntries(SEED_EXERCISES.map((e) => [e.id, e]));

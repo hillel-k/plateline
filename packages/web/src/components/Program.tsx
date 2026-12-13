@@ -1,9 +1,10 @@
 import { Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun, Zap } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
-import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
+import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
 import { effortOf, type Plan, type PlanWorkout } from '@/lib/plan';
+import { POSTURE_INTERVAL_DAYS } from '@/lib/profile';
 import { useTheme } from '@/lib/theme';
 import { useState } from 'react';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
@@ -76,6 +77,69 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
           </div>
         </button>
 
+        {(posture || onMobility) && (
+          <Drawer>
+            <DrawerTrigger asChild>
+              <button className="animate-rise mt-2.5 flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left active:bg-muted/50" aria-label="Posture and mobility">
+                <div className="flex items-center gap-2.5">
+                  <PersonStanding className="size-4 shrink-0 text-muted-foreground" />
+                  <div>
+                    <div className="text-sm font-medium">Posture &amp; Mobility</div>
+                    <div className="text-xs text-muted-foreground">
+                      {posture?.due
+                        ? (posture.days === null ? 'Set posture baseline' : `Check due (${posture.days}d ago)`)
+                        : posture
+                          ? `Next check in ${Math.max(1, POSTURE_INTERVAL_DAYS - (posture.days ?? 0))}d`
+                          : 'Warm-up & posture check'}
+                      {onMobility ? ' · 5-min routine' : ''}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {posture?.due && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] font-medium text-background">Due</span>}
+                  <ChevronRight className="size-4 text-muted-foreground" />
+                </div>
+              </button>
+            </DrawerTrigger>
+            <DrawerContent>
+              <DrawerHeader>
+                <DrawerTitle>Posture &amp; Mobility</DrawerTitle>
+                <DrawerDescription>
+                  {plan.posture
+                    ? `This week: ${plan.program.balance.pull + plan.program.balance.posture} pull & posture sets vs ${plan.program.balance.push} push sets.`
+                    : 'Optional warm-up and posture tracking.'}
+                </DrawerDescription>
+              </DrawerHeader>
+              <div className="mx-4 mb-8 divide-y border-y">
+                {onMobility && (
+                  <DrawerClose asChild>
+                    <button onClick={onMobility} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
+                      <div>
+                        <div className="font-medium">Mobility warm-up</div>
+                        <div className="text-sm text-muted-foreground">Hips, thoracic extension, chest, neck &amp; Wall Angels · about 5 min</div>
+                      </div>
+                      <span className="text-sm font-medium underline underline-offset-4">Start</span>
+                    </button>
+                  </DrawerClose>
+                )}
+                {posture && (
+                  <DrawerClose asChild>
+                    <button onClick={posture.onStart} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
+                      <div>
+                        <div className="font-medium">Posture check</div>
+                        <div className="text-sm text-muted-foreground">
+                          {posture.days === null ? 'Set your starting point (wall/floor cm, holds & optional mirror)' : `Last check ${posture.days} days ago · ${posture.due ? 'retest due' : 'view trends'}`}
+                        </div>
+                      </div>
+                      <span className="text-sm font-medium underline underline-offset-4">{posture.due ? 'Start' : 'Open'}</span>
+                    </button>
+                  </DrawerClose>
+                )}
+              </div>
+            </DrawerContent>
+          </Drawer>
+        )}
+
         {next ? (
           <Drawer>
             <section className="animate-rise mt-3" style={{ ["--i" as string]: 1 }} aria-label="Next workout">
@@ -127,29 +191,6 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
 
         {plan.program.note && <p className="mt-4 text-sm text-muted-foreground">{plan.program.note}</p>}
         {plan.program.gaps.length > 0 && <p className="mt-2 text-sm text-muted-foreground">No {plan.program.gaps.join(' or ')} exercise yet with your equipment.</p>}
-
-        {(posture?.due || onMobility) && (
-          <section className="mt-6 divide-y border-y">
-            {posture?.due && (
-              <button onClick={posture.onStart} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
-                <div>
-                  <div className="flex items-center gap-2 font-medium"><PersonStanding className="size-4 text-muted-foreground" />Posture check</div>
-                  <div className="text-sm text-muted-foreground">{posture.days === null ? 'Set your starting point' : `Last one ${posture.days} days ago`} · about 3 min</div>
-                </div>
-                <span className="text-sm text-muted-foreground">Start</span>
-              </button>
-            )}
-            {onMobility && (
-              <button onClick={onMobility} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
-                <div>
-                  <div className="flex items-center gap-2 font-medium"><PersonStanding className="size-4 text-muted-foreground" />Mobility</div>
-                  <div className="text-sm text-muted-foreground">Optional · about 5 min</div>
-                </div>
-                <span className="text-sm text-muted-foreground">Start</span>
-              </button>
-            )}
-          </section>
-        )}
       </main>
     </div>
   );
