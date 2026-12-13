@@ -32,6 +32,20 @@ function verify(token) {
 }
 const fileFor = (user) => path.join(DATA, 'users', `${crypto.createHash('sha256').update(user).digest('hex')}.json`);
 
+
+// ---- passkeys (WebAuthn), verified with node:crypto only ----
+const b64u = (b) => Buffer.from(b).toString('base64url');
+const mkChallenge = () => { const body = `${crypto.randomBytes(24).toString('base64url')}.${Date.now() + 5 * 60e3}`; return `${body}.${crypto.createHmac('sha256', SECRET).update(`pk${body}`).digest('base64url')}`; };
+const okChallenge = (c) => { const [n, exp, sig] = String(c ?? '').split('.'); if (!n || !exp || !sig) return false; const want = crypto.createHmac('sha256', SECRET).update(`pk${n}.${exp}`).digest('base64url'); return sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want)) && Number(exp) > Date.now(); };
+const hostOf = (req) => String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim();
+const rpIdOf = (req) => hostOf(req).replace(/:\d+$/, '');
+function checkClient(req, clientDataB64, type) {
+  const cd = JSON.parse(Buffer.from(clientDataB64, 'base64url').toString('utf8'));
+  const host = hostOf(req);
+  const origins = [`https://${host}`, ...(rpIdOf(req) === 'localhost' ? [`http://${host}`] : [])];
+  return cd.type === type && okChallenge(Buffer.from(String(cd.challenge), 'base64url').toString()) && origins.includes(cd.origin);
+}
+
 const fails = new Map(); // ip -> [timestamps]
 const tooMany = (ip) => (fails.get(ip) ?? []).filter((t) => Date.now() - t < 15 * 60e3).length >= 10;
 const fail = (ip) => fails.set(ip, [...(fails.get(ip) ?? []).filter((t) => Date.now() - t < 15 * 60e3), Date.now()]);
@@ -68,6 +82,45 @@ async function api(req, res, url) {
     const ok = u && crypto.timingSafeEqual(Buffer.from(hash(pw, u.salt), 'hex'), Buffer.from(u.hash, 'hex'));
     if (!ok) { fail(ip); return json(res, 401, { error: 'Wrong username or password' }); }
     return json(res, 200, { token: sign(name), username: name });
+  }
+
+  if (url.pathname.startsWith('/api/pk/') && req.method === 'POST') {
+    let d; try { d = JSON.parse(await body(req, 16384)); } catch { return json(res, 400, { error: 'Bad request' }); }
+    const authed = verify((req.headers.authorization ?? '').replace(/^Bearer /, ''));
+    if (url.pathname === '/api/pk/reg-options') {
+      if (!authed) return json(res, 401, { error: 'Sign in again' });
+      const mine = readUsers()[authed]?.passkeys ?? [];
+      return json(res, 200, { challenge: mkChallenge(), rpId: rpIdOf(req), user: { id: b64u(authed), name: authed }, exclude: mine.map((k) => k.id) });
+    }
+    if (url.pathname === '/api/pk/reg-verify') {
+      if (!authed) return json(res, 401, { error: 'Sign in again' });
+      try {
+        if (!checkClient(req, d.clientDataJSON, 'webauthn.create')) throw new Error('origin');
+        const key = crypto.createPublicKey({ key: Buffer.from(d.publicKey, 'base64url'), format: 'der', type: 'spki' });
+        if (!['ec', 'rsa'].includes(key.asymmetricKeyType)) throw new Error('key');
+        const users = readUsers();
+        (users[authed].passkeys ??= []).push({ id: d.id, publicKey: d.publicKey, name: String(d.label ?? 'Passkey').slice(0, 40), added: Date.now() });
+        writeAtomic(usersFile, JSON.stringify(users));
+        return json(res, 200, { ok: true });
+      } catch { return json(res, 400, { error: 'Could not add that passkey. Use the https address.' }); }
+    }
+    if (url.pathname === '/api/pk/login-options') return json(res, 200, { challenge: mkChallenge(), rpId: rpIdOf(req) });
+    if (url.pathname === '/api/pk/login') {
+      if (tooMany(ip)) return json(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
+      try {
+        const users = readUsers();
+        const name = Object.keys(users).find((n) => (users[n].passkeys ?? []).some((k) => k.id === d.id));
+        if (!name) throw new Error('unknown');
+        const cred = users[name].passkeys.find((k) => k.id === d.id);
+        if (!checkClient(req, d.clientDataJSON, 'webauthn.get')) throw new Error('client');
+        const ad = Buffer.from(d.authenticatorData, 'base64url');
+        if (!ad.subarray(0, 32).equals(crypto.createHash('sha256').update(rpIdOf(req)).digest()) || !(ad[32] & 1) || !(ad[32] & 4)) throw new Error('rp');
+        const signed = Buffer.concat([ad, crypto.createHash('sha256').update(Buffer.from(d.clientDataJSON, 'base64url')).digest()]);
+        const key = crypto.createPublicKey({ key: Buffer.from(cred.publicKey, 'base64url'), format: 'der', type: 'spki' });
+        if (!crypto.verify('sha256', signed, key, Buffer.from(d.signature, 'base64url'))) throw new Error('sig');
+        return json(res, 200, { token: sign(name), username: name });
+      } catch { fail(ip); return json(res, 401, { error: 'Passkey sign-in failed' }); }
+    }
   }
   if (url.pathname === '/api/data') {
     const user = verify((req.headers.authorization ?? '').replace(/^Bearer /, ''));

@@ -16,7 +16,8 @@ export function Login({ sync }: { sync: SyncApi }) {
       <label className="mb-1 mt-4 text-sm text-muted-foreground" htmlFor="p">Password{create ? ' (8 or more characters)' : ''}</label>
       <input id="p" type="password" className={field} autoComplete={create ? 'new-password' : 'current-password'} value={p} onChange={(e) => setP(e.target.value)} />
       {sync.error && <p role="alert" className="mt-3 text-sm text-destructive">{sync.error}</p>}
-      <Button size="lg" className="mt-6 h-14 text-base" disabled={sync.busy || !u || !p}>{create ? 'Create account' : 'Sign in'}</Button>
+      {!create && sync.passkeySupported && <Button type="button" variant="outline" size="lg" className="mb-3 mt-6 h-14 text-base" disabled={sync.busy} onClick={() => void sync.signInPasskey()}>Sign in with passkey</Button>}
+      <Button size="lg" className="mt-3 h-14 text-base" disabled={sync.busy || !u || !p}>{create ? 'Create account' : 'Sign in'}</Button>
       <button type="button" className="mt-4 py-2 text-sm text-muted-foreground underline underline-offset-4" onClick={() => setCreate(!create)}>{create ? 'I already have an account' : 'Create an account'}</button>
       <button type="button" className="py-2 text-sm text-muted-foreground underline underline-offset-4" onClick={sync.skip}>Continue without an account</button>
     </form>

@@ -20,7 +20,14 @@ export interface SyncApi {
   skip: () => void;
   openLogin: () => void;
   signOut: () => void;
+  /** passkeys need the https address */
+  passkeySupported: boolean;
+  signInPasskey: () => Promise<void>;
+  addPasskey: () => Promise<string>;
 }
+const b64u = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+const post = (path: string, body: unknown, token?: string) => call(path, token, { method: 'POST', body: JSON.stringify(body) });
 
 async function call(path: string, token: string | undefined, init?: RequestInit) {
   const res = await fetch(path, { ...init, headers: { ...(init?.headers ?? {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
@@ -94,7 +101,42 @@ export function useSync(): SyncApi {
   const skip = useCallback(() => { writeAuth({ skipped: true }); setAuth({ skipped: true }); setWantLogin(false); }, []);
   const signOut = useCallback(() => { writeAuth({ skipped: true }); setAuth({ skipped: true }); }, []);
 
+  const passkeySupported = typeof window !== 'undefined' && window.isSecureContext && 'PublicKeyCredential' in window;
+  const signInPasskey = useCallback(async () => {
+    setBusy(true); setError(null);
+    try {
+      const o = (await post('/api/pk/login-options', {})) as { challenge: string; rpId: string };
+      const cred = (await navigator.credentials.get({ publicKey: { challenge: new TextEncoder().encode(o.challenge), rpId: o.rpId, userVerification: 'required', timeout: 60000 } })) as PublicKeyCredential | null;
+      if (!cred) throw new Error('Cancelled');
+      const r = cred.response as AuthenticatorAssertionResponse;
+      const out = (await post('/api/pk/login', { id: cred.id, authenticatorData: b64u(r.authenticatorData), clientDataJSON: b64u(r.clientDataJSON), signature: b64u(r.signature) })) as { token: string; username: string };
+      const a = { token: out.token, user: out.username };
+      writeAuth(a); setAuth(a); setWantLogin(false);
+    } catch (e) { setError((e as Error).name === 'NotAllowedError' ? 'Passkey sign-in was cancelled' : (e as Error).message); }
+    finally { setBusy(false); }
+  }, []);
+  const addPasskey = useCallback(async () => {
+    if (!auth.token) return 'Sign in first';
+    try {
+      const o = (await post('/api/pk/reg-options', {}, auth.token)) as { challenge: string; rpId: string; user: { id: string; name: string }; exclude: string[] };
+      const cred = (await navigator.credentials.create({ publicKey: {
+        challenge: new TextEncoder().encode(o.challenge), rp: { name: 'Plateline', id: o.rpId },
+        user: { id: unb64u(o.user.id), name: o.user.name, displayName: o.user.name },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        excludeCredentials: o.exclude.map((id) => ({ type: 'public-key' as const, id: unb64u(id) })),
+        timeout: 60000,
+      } })) as PublicKeyCredential | null;
+      if (!cred) return 'Cancelled';
+      const r = cred.response as AuthenticatorAttestationResponse;
+      const pk = r.getPublicKey?.();
+      if (!pk) return 'This browser cannot add a passkey here';
+      await post('/api/pk/reg-verify', { id: cred.id, publicKey: b64u(pk), clientDataJSON: b64u(r.clientDataJSON), label: navigator.userAgent.includes('Android') ? 'Android phone' : 'This device' }, auth.token);
+      return 'Passkey added. Next time, sign in with it.';
+    } catch (e) { return (e as Error).name === 'NotAllowedError' ? 'Cancelled' : (e as Error).message; }
+  }, [auth.token]);
+
   const hasAuthApi = true;
   const gate = hasAuthApi && !auth.token && (!auth.skipped || wantLogin);
-  return { gate, user: auth.user ?? null, status, error, busy, signIn, skip, openLogin: () => { setError(null); setWantLogin(true); }, signOut };
+  return { gate, user: auth.user ?? null, status, error, busy, signIn, skip, openLogin: () => { setError(null); setWantLogin(true); }, signOut, passkeySupported, signInPasskey, addPasskey };
 }

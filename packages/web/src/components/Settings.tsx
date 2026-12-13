@@ -27,6 +27,7 @@ const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 t
 export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEditGym: () => void; sync: SyncApi }) {
   const [dark, toggle] = useTheme();
   const [confirm, setConfirm] = useState(false);
+  const [pk, setPk] = useState<string | null>(null);
   const st = profile.settings;
   const set = (patch: Partial<Profile['settings']>) => updateProfile({ settings: { ...st, ...patch } });
 
@@ -119,6 +120,11 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
           <Row label="Account" hint={sync.user ? `${sync.user} · ${sync.status}` : 'Not signed in. Data is only on this device.'}>
             {sync.user ? <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={sync.signOut}>Sign out</button> : <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={sync.openLogin}>Sign in</button>}
           </Row>
+          {sync.user && (
+            <Row label="Passkey" hint={pk ?? (sync.passkeySupported ? 'Sign in with your fingerprint or screen lock' : 'Needs the https address')}>
+              {sync.passkeySupported && <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={() => void sync.addPasskey().then(setPk)}>Add</button>}
+            </Row>
+          )}
           <Row label="Import" hint="Restore from a downloaded backup"><label className="cursor-pointer py-2 pl-3 text-sm underline underline-offset-4">Choose file<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { importData(e.target.files?.[0]); e.target.value = ''; }} /></label></Row>
           <Row label="Reset" hint={confirm ? 'Deletes your program, history and settings.' : 'Start again from the beginning'}>
             {confirm ? (
