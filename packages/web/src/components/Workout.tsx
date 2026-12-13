@@ -201,8 +201,8 @@ export function Workout({ name, defs, onExit, swap }: { name: string; defs: Demo
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center [@media(max-height:600px)]:hidden justify-between px-5 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <span className="text-sm text-muted-foreground">{name} · {w.exIdx + 1} of {w.runs.length}</span>
-        <span className="flex items-center"><button onClick={() => onExit(null)} className="px-3 py-3 text-sm text-muted-foreground">Leave</button><button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button></span>
+        <span className="text-sm text-muted-foreground">{name} · {w.exIdx + 1} of {w.runs.length} · about {w.minutesLeft} min left</span>
+        <span className="flex items-center">{w.runs.some((r) => r.logged.length > 0) && <button onClick={w.finishNow} className="px-3 py-3 text-sm text-muted-foreground">Finish now</button>}<button onClick={() => onExit(null)} className="px-3 py-3 text-sm text-muted-foreground">Leave</button><button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button></span>
       </header>
 
       <main className="flex-1 overflow-y-auto px-5 pb-2">
@@ -258,6 +258,7 @@ export function Workout({ name, defs, onExit, swap }: { name: string; defs: Demo
           </div>
           <div className="mt-2 flex justify-between text-sm text-muted-foreground">
             <span>{done ? 'All sets done' : `Set ${j} of ${run.def.sets} · ${setsLeft} left after this`}</span>
+            {!done && <button onClick={w.skipCurrent} className="-my-3 py-3 pl-4 underline underline-offset-4">{run.logged.length > 0 ? 'Stop this exercise' : 'Skip exercise'}</button>}
             {w.undo && <button className="underline underline-offset-4" onClick={w.doUndo}>Undo last</button>}
           </div>
         </div>
@@ -317,7 +318,7 @@ function Summary({ w, onExit }: { w: ReturnType<typeof useWorkout>; onExit: (run
       <h1 className="text-[2rem] font-bold tracking-tight">Workout done</h1>
       <p className="mb-4 text-sm text-muted-foreground">What changes next time, based on what you logged.</p>
       <div className="flex-1 divide-y border-y">
-        {w.runs.map((r) => (
+        {w.runs.filter((r) => r.logged.length > 0).map((r) => (
           <div key={r.def.id} className="py-4">
             <div className="font-semibold">{r.def.name}</div>
             <div className="text-sm text-muted-foreground">Today: {r.logged.map((l) => l.reps).join(', ') || '–'} reps</div>

@@ -124,6 +124,28 @@ export function useWorkout(defs: DemoExercise[]) {
     setUndo(null);
   }, [exIdx]);
 
+  /** drop the current exercise from this session only; sets already logged stay in the record */
+  const skipCurrent = useCallback(() => {
+    setUndo(null);
+    setRestEndsAt(null);
+    if (run.logged.length > 0) { // keep what was logged, move on
+      if (exIdx + 1 >= runs.length) setFinished(true); else setExIdx(exIdx + 1);
+      return;
+    }
+    if (runs.length === 1) { setFinished(true); return; }
+    setRuns((rs) => rs.filter((_, i) => i !== exIdx));
+    if (exIdx >= runs.length - 1) setFinished(true); // it was the last one
+  }, [exIdx, run, runs.length]);
+
+  const finishNow = useCallback(() => { setUndo(null); setRestEndsAt(null); setFinished(true); }, []);
+
+  /** minutes left if nothing is skipped */
+  const minutesLeft = useMemo(() => {
+    const rest = getProfile().settings.restSeconds;
+    const sets = runs.slice(exIdx).reduce((n, r) => n + Math.max(0, r.def.sets - r.logged.length), 0);
+    return Math.max(1, Math.round((sets * (40 + rest)) / 60));
+  }, [runs, exIdx]);
+
   const patch = useCallback((fn: (r: Run) => Run) => setRuns((rs) => rs.map((r, i) => (i === exIdx ? fn(r) : r))), [exIdx]);
 
   const logSet = useCallback(
@@ -198,5 +220,5 @@ export function useWorkout(defs: DemoExercise[]) {
     return () => clearTimeout(t);
   }, [undo]);
 
-  return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, replaceCurrent, logSet, doUndo, applyFix, next, restart };
+  return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, replaceCurrent, skipCurrent, finishNow, minutesLeft, logSet, doUndo, applyFix, next, restart };
 }

@@ -35,7 +35,20 @@ export interface GenerateOptions {
   exercises?: Exercise[];
   /** Add upper-back, scapular and back-extensor work and lean toward pulling. */
   posture?: boolean;
+  /** Longest session you want, in minutes. Lowest-value accessories are dropped to fit. Default 40. */
+  maxMinutes?: number;
+  /** Rest between sets, seconds, used for the time estimate. Default 60. */
+  restSeconds?: number;
 }
+
+const WORK_SECONDS = 40;
+/** Rough session length: each set is about 40 s of work plus the rest, plus a short warm-up. */
+export function estimateMinutes(sets: number[], restSeconds = 60): number {
+  const total = sets.reduce((n, s) => n + s * (WORK_SECONDS + restSeconds) + 20, 0);
+  return Math.round(total / 60 + 2);
+}
+/** Dropped first when a session runs long; everything else keeps its slot order. */
+const DROP_FIRST = ['calf', 'core', 'biceps', 'chest_iso', 'lat_iso', 'rear_delt'];
 
 type Kind = GeneratedWorkout['kind'];
 const SLOTS: Record<Kind, string[][]> = {
@@ -117,8 +130,18 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
       const accessory = o.posture && ['rear_delt', 'scap', 'cuff'].includes(pick.pattern);
       exs.push({ exerciseId: pick.id, name: pick.name, sets: accessory ? 2 : 3, repMin: lo, repMax: hi, rir });
     }
+    // trim to the time cap: drop minor accessories first, then from the end, never below 4 exercises
+    const cap = o.maxMinutes ?? 40;
+    const patOf = (x: GeneratedExercise) => pool.find((e) => e.id === x.exerciseId)?.pattern ?? '';
+    const minutes = () => estimateMinutes(exs.map((x) => x.sets), o.restSeconds);
+    while (exs.length > 4 && minutes() > cap) {
+      let at = -1;
+      for (const pat of DROP_FIRST) { at = exs.map(patOf).lastIndexOf(pat); if (at >= 0) break; }
+      if (at < 0) for (let i = exs.length - 1; i >= 0; i--) if (!POSTURE_WORK.includes(patOf(exs[i]!))) { at = i; break; } // keep the posture work
+      exs.splice(at >= 0 ? at : exs.length - 1, 1);
+    }
     const total = kinds.filter((k) => k === kind).length;
-    return { id: `w${wi + 1}`, name: total > 1 && kind === 'full' ? `${NAMES[kind]} ${String.fromCharCode(64 + nth)}` : NAMES[kind], kind, exercises: exs };
+    return { id: `w${wi + 1}`, name: total > 1 ? `${NAMES[kind]} ${nth}` : NAMES[kind], kind, exercises: exs };
   });
   const balance = { push: 0, pull: 0, posture: 0 };
   const byId = new Map(pool.map((e) => [e.id, e]));

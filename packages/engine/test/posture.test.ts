@@ -51,3 +51,14 @@ describe('mobility routine', () => {
     for (const i of MOBILITY_ITEMS) { expect(['weak', 'weak-moderate']).toContain(i.evidence); expect(i.cue.length).toBeGreaterThan(20); }
   });
 });
+
+import { estimateMinutes } from '../src/generate';
+describe('session length and names', () => {
+  it('keeps every workout within 40 minutes and names unique', () => {
+    for (const gym of Object.values(PRESETS)) for (const days of [2, 3, 4, 5, 6]) for (const posture of [true, false]) {
+      const g = generateProgram({ gym, days, posture });
+      for (const w of g.workouts) expect(estimateMinutes(w.exercises.map((x) => x.sets))).toBeLessThanOrEqual(40);
+      expect(new Set(g.workouts.map((w) => w.name)).size).toBe(g.workouts.length);
+    }
+  });
+});

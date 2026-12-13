@@ -1,12 +1,12 @@
 import {
-  alternatives, baselineFromMaxReps, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
+  alternatives, baselineFromMaxReps, estimateMinutes, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
   type CycleTarget, type Exercise, type GeneratedProgram, type VolumeSet,
 } from '@plateline/engine';
 import type { DemoExercise } from './demo';
 import type { Profile } from './profile';
+import { addDays, dateLabel, diffDays, isoDate, OFFSETS } from './dates';
 
 export const effortOf = (rir: number) => 10 - rir;
-const DAYS = ['Mon', 'Wed', 'Fri', 'Sat', 'Sun', 'Tue'];
 
 /** Group fine-grained muscles into the handful people think in. */
 const GROUP: Record<string, string> = {
@@ -15,7 +15,7 @@ const GROUP: Record<string, string> = {
 const pretty = (m: string) => { const g = GROUP[m] ?? m.replace(/_/g, ' '); return g.charAt(0).toUpperCase() + g.slice(1); };
 
 export interface PlanExercise { id: string; name: string; sets: number; repMin: number; repMax: number; kind: DemoExercise['kind']; }
-export interface PlanWorkout { id: string; day: string; name: string; status: 'done' | 'next' | 'upcoming'; minutes: number; exercises: PlanExercise[] }
+export interface PlanWorkout { id: string; /** yyyy-mm-dd */ date: string; day: string; today: boolean; name: string; status: 'done' | 'next' | 'upcoming'; minutes: number; exercises: PlanExercise[] }
 export interface Plan {
   posture: boolean;
   program: GeneratedProgram;
@@ -42,7 +42,7 @@ const BASELINE_FOR: Record<string, string> = { push_up: 'pushup', bodyweight_squ
 export function buildPlan(p: Profile): Plan {
   const gym = gymFromSelection('home', 'Home', p.sel);
   const exp = p.exp ?? 'under_1y';
-  const generated = generateProgram({ gym, days: p.days, experience: exp, posture: p.posture });
+  const generated = generateProgram({ gym, days: p.days, experience: exp, posture: p.posture, maxMinutes: 40, restSeconds: p.settings.restSeconds });
   const feasible = (id: string) => { const e = SEED_BY_ID[id]; return !!e && resolveExercise(e, gym).feasible; };
   const program: GeneratedProgram = {
     ...generated,
@@ -66,14 +66,27 @@ export function buildPlan(p: Profile): Plan {
   const cycle = (p.week % block.length) + 1;
 
   const firstUndone = program.workouts.find((w) => !p.completed.includes(w.id));
-  const workouts: PlanWorkout[] = program.workouts.map((w, i) => ({
-    id: w.id,
-    day: DAYS[i] ?? '',
-    name: w.name,
-    status: p.completed.includes(w.id) ? 'done' : w.id === firstUndone?.id ? 'next' : 'upcoming',
-    minutes: Math.round(w.exercises.length * 8 + 6),
-    exercises: w.exercises.map((e) => ({ id: e.exerciseId, name: e.name, sets: e.sets, repMin: e.repMin, repMax: e.repMax, kind: kindOf(SEED_BY_ID[e.exerciseId]!) })),
-  }));
+  const today = isoDate();
+  const offsets = OFFSETS[Math.max(2, Math.min(6, program.workouts.length))] ?? program.workouts.map((_, i) => i);
+  const base = p.weekStart ?? today;
+  const planned = program.workouts.map((_, i) => addDays(base, offsets[i] ?? i));
+  const fi = program.workouts.findIndex((w) => !p.completed.includes(w.id));
+  // a late week slides forward so the next workout is never in the past
+  const shift = fi >= 0 ? Math.max(0, diffDays(today, planned[fi]!)) : 0;
+  const workouts: PlanWorkout[] = program.workouts.map((w, i) => {
+    const done = p.completed.includes(w.id);
+    const date = done ? (p.doneOn[w.id] ?? planned[i]!) : addDays(planned[i]!, shift);
+    return {
+      id: w.id,
+      date,
+      day: dateLabel(date),
+      today: date === today,
+      name: w.name,
+      status: done ? 'done' : w.id === firstUndone?.id ? 'next' : 'upcoming',
+      minutes: estimateMinutes(w.exercises.map((e) => e.sets), p.settings.restSeconds),
+      exercises: w.exercises.map((e) => ({ id: e.exerciseId, name: e.name, sets: e.sets, repMin: e.repMin, repMax: e.repMax, kind: kindOf(SEED_BY_ID[e.exerciseId]!) })),
+    };
+  });
 
   const musclesOf = (id: string) => {
     const by = new Map<string, 'primary' | 'secondary'>();

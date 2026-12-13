@@ -6,6 +6,7 @@ import { Workout } from '@/components/Workout';
 import { PostureCheck } from '@/components/PostureCheck';
 import { Mobility } from '@/components/Mobility';
 import { Onboarding } from '@/components/Onboarding';
+import { isoDate } from '@/lib/dates';
 import { buildPlan } from '@/lib/plan';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, useProfile } from '@/lib/profile';
 import type { Run } from '@/lib/useWorkout';
@@ -51,10 +52,12 @@ export default function App() {
   }), [plan]);
 
   const finish = (runs: Run[] | null) => {
-    if (runs && current) {
-      const done = runs.filter((r) => r.logged.length > 0);
+    const done = runs ? runs.filter((r) => r.logged.length > 0) : [];
+    if (runs && current && done.length > 0) {
       updateProfile((p) => ({
         completed: [...p.completed, current],
+        doneOn: { ...p.doneOn, [current]: isoDate() },
+        weekStart: p.weekStart ?? isoDate(),
         states: { ...p.states, ...Object.fromEntries(done.map((r) => [r.def.id, r.st])) },
         strength: { ...p.strength, ...Object.fromEntries(done.map((r) => [r.def.id, [...(p.strength[r.def.id] ?? []), r.st.e]])) },
         recent: [{ name: plan.workouts.find((w) => w.id === current)?.name ?? 'Workout', sets: done.reduce((n, r) => n + r.logged.length, 0), minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }, ...p.recent].slice(0, 10),
@@ -76,10 +79,10 @@ export default function App() {
   else if (view === 'settings') body = <Settings profile={profile} onEditGym={() => setView('gym')} />;
   else body = (
     <Program
-      plan={plan} sel={profile.sel} days={profile.days}
-      onStart={() => { if (plan.next) { startedAt.current = Date.now(); setCurrent(plan.next.id); setView('workout'); } }}
-      onNextWeek={() => updateProfile((p) => ({ completed: [], week: p.week + 1 }))}
-      onEditGym={() => setView('gym')}
+      plan={plan} days={profile.days}
+      onStart={(id) => { startedAt.current = Date.now(); setCurrent(id); setView('workout'); }}
+      onNextWeek={() => updateProfile((p) => ({ completed: [], doneOn: {}, weekStart: isoDate(), week: p.week + 1 }))}
+      onProgress={() => setView('progress')}
       onMobility={profile.mobility ? () => setView('mobility') : undefined}
       swap={swap}
       posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => setView('posture') } : undefined}
