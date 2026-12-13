@@ -32,7 +32,7 @@ function WorkoutDetail({ w, plan }: { w: PlanWorkout; plan: Plan }) {
   );
 }
 
-export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym }: { plan: Plan; sel: Selection; days: number; onStart: () => void; onNextWeek: () => void; onEditGym: () => void }) {
+export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMobility }: { plan: Plan; sel: Selection; days: number; onStart: () => void; onNextWeek: () => void; onEditGym: () => void; onMobility?: () => void }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next } = plan;
   const c = block[cycle - 1]!;
@@ -92,6 +92,19 @@ export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym }: { p
             ))}
           </div>
         </section>
+
+        {plan.posture && (
+          <p className="mt-3 text-sm text-muted-foreground">Weekly hard sets: pulling {plan.program.balance.pull}, pushing {plan.program.balance.push}.</p>
+        )}
+        {onMobility && (
+          <button onClick={onMobility} className="mt-6 flex w-full items-baseline justify-between border-y py-4 text-left active:bg-muted/50">
+            <div>
+              <div className="text-lg font-medium">Mobility</div>
+              <div className="text-sm text-muted-foreground">Optional · about 5 min</div>
+            </div>
+            <span className="text-sm text-muted-foreground">Start</span>
+          </button>
+        )}
 
         <section className="mt-6 pb-2">
           <h2 className="text-sm text-muted-foreground">Equipment</h2>

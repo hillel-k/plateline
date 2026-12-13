@@ -26,6 +26,10 @@ export interface Profile {
   strength: Record<string, number[]>;
   recent: { name: string; sets: number; minutes: number }[];
   sample: boolean;
+  /** lean the program toward pulling and add upper-back work */
+  posture: boolean;
+  /** show the optional mobility routine */
+  mobility: boolean;
 }
 
 export const DEFAULT_PROFILE: Profile = {
@@ -42,6 +46,8 @@ export const DEFAULT_PROFILE: Profile = {
   strength: {},
   recent: [],
   sample: false,
+  posture: false,
+  mobility: false,
 };
 
 const KEY = 'plateline.v1';

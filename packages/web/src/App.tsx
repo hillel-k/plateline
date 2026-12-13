@@ -3,13 +3,14 @@ import { Program } from '@/components/Program';
 import { Progress } from '@/components/Progress';
 import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
+import { Mobility } from '@/components/Mobility';
 import { Onboarding } from '@/components/Onboarding';
 import { buildPlan } from '@/lib/plan';
 import { updateProfile, useProfile } from '@/lib/profile';
 import type { Run } from '@/lib/useWorkout';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'progress' | 'settings' | 'workout';
+type View = 'gym' | 'program' | 'progress' | 'settings' | 'workout' | 'mobility';
 
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
   const tabs: [View, string][] = [['program', 'Program'], ['progress', 'Progress'], ['settings', 'Settings']];
@@ -52,7 +53,8 @@ export default function App() {
   else if (view === 'workout' && current) {
     const w = plan.workouts.find((x) => x.id === current)!;
     body = <Workout key={current} name={w.name} defs={plan.exercisesFor(current)} onExit={finish} />;
-  } else if (view === 'progress') body = <Progress plan={plan} profile={profile} />;
+  } else if (view === 'mobility') body = <Mobility onExit={() => setView('program')} />;
+  else if (view === 'progress') body = <Progress plan={plan} profile={profile} />;
   else if (view === 'settings') body = <Settings profile={profile} onEditGym={() => setView('gym')} />;
   else body = (
     <Program
@@ -60,6 +62,7 @@ export default function App() {
       onStart={() => { if (plan.next) { startedAt.current = Date.now(); setCurrent(plan.next.id); setView('workout'); } }}
       onNextWeek={() => updateProfile((p) => ({ completed: [], week: p.week + 1 }))}
       onEditGym={() => setView('gym')}
+      onMobility={profile.mobility ? () => setView('mobility') : undefined}
     />
   );
 

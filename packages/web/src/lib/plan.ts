@@ -10,13 +10,14 @@ const DAYS = ['Mon', 'Wed', 'Fri', 'Sat', 'Sun', 'Tue'];
 
 /** Group fine-grained muscles into the handful people think in. */
 const GROUP: Record<string, string> = {
-  lats: 'Back', upper_back: 'Back', lower_back: 'Back', front_delts: 'Shoulders', side_delts: 'Shoulders', rear_delts: 'Shoulders', abs: 'Core', obliques: 'Core',
+  lats: 'Back', upper_back: 'Back', lower_back: 'Back', front_delts: 'Shoulders', side_delts: 'Shoulders', rear_delts: 'Shoulders', abs: 'Core', obliques: 'Core', lower_traps: 'Back', serratus: 'Back',
 };
 const pretty = (m: string) => { const g = GROUP[m] ?? m.replace(/_/g, ' '); return g.charAt(0).toUpperCase() + g.slice(1); };
 
 export interface PlanExercise { id: string; name: string; sets: number; repMin: number; repMax: number; kind: DemoExercise['kind']; }
 export interface PlanWorkout { id: string; day: string; name: string; status: 'done' | 'next' | 'upcoming'; minutes: number; exercises: PlanExercise[] }
 export interface Plan {
+  posture: boolean;
   program: GeneratedProgram;
   workouts: PlanWorkout[];
   block: CycleTarget[];
@@ -33,7 +34,7 @@ const BASELINE_FOR: Record<string, string> = { push_up: 'pushup', bodyweight_squ
 export function buildPlan(p: Profile): Plan {
   const gym = gymFromSelection('home', 'Home', p.sel);
   const exp = p.exp ?? 'under_1y';
-  const program = generateProgram({ gym, days: p.days, experience: exp });
+  const program = generateProgram({ gym, days: p.days, experience: exp, posture: p.posture });
   const baseRir = exp === 'new' ? 3 : 2;
   const block = expandBlock({ loadingCycles: 3, deload: 'last', sets: 3, repMin: 8, repMax: 15, rir: baseRir + 1, rirMode: 'wave' });
   const cycle = (p.week % block.length) + 1;
@@ -94,5 +95,5 @@ export function buildPlan(p: Profile): Plan {
     });
   };
 
-  return { program, workouts, block, cycle, next: workouts.find((w) => w.status === 'next') ?? null, volume, exercisesFor };
+  return { posture: p.posture, program, workouts, block, cycle, next: workouts.find((w) => w.status === 'next') ?? null, volume, exercisesFor };
 }
