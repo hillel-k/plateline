@@ -5,7 +5,7 @@ export const TYPES = ['Push', 'Pull', 'Legs', 'Core', 'Posture'] as const;
 const TYPE_OF: Record<string, (typeof TYPES)[number]> = {
   h_push: 'Push', v_push: 'Push', side_delt: 'Push', triceps: 'Push', chest_iso: 'Push',
   h_pull: 'Pull', v_pull: 'Pull', rear_delt: 'Pull', biceps: 'Pull', lat_iso: 'Pull',
-  squat: 'Legs', hinge: 'Legs', hip_extension: 'Legs', calf: 'Legs',
+  squat: 'Legs', hinge: 'Legs', hamstring_curl: 'Legs', hip_extension: 'Legs', calf: 'Legs',
   core: 'Core', back_ext: 'Core',
   scap: 'Posture', cuff: 'Posture',
 };

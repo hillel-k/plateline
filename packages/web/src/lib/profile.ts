@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Experience, ExerciseState } from '@plateline/engine';
+import type { Experience, ExerciseState, WallAngelScore } from '@plateline/engine';
 import { PRESET_SELECTIONS, type Selection } from './gym';
 
 export interface Settings {
@@ -11,16 +11,36 @@ export interface Settings {
 export interface NormPt { x: number; y: number }
 export interface PostureRecord {
   date: string;
-  cva: number;
-  headOverShoulderCm: number;
+  kind?: 'battery_v2' | 'legacy_photo';
+  /** Wall & floor structural measures (cm) */
+  ttwNaturalCm?: number;
+  ttwRetractedCm?: number;
+  owdCm?: number;
+  acromionFloorLeftCm?: number;
+  acromionFloorRightCm?: number;
+  /** Ordinal Wall Angel contact score (0..3) */
+  wallAngelScore?: WallAngelScore;
+  /** Endurance holds (seconds) */
+  plankSec?: number;
+  scapHoldSec?: number;
+  dnftSec?: number;
+  /** Optional on-device IndexedDB Visual Mirror photo id (never leaves this phone) */
+  mirrorPhotoId?: string;
+  /** @deprecated legacy camera check metrics retained only to display historical entries */
+  cva?: number;
+  /** @deprecated */
+  headOverShoulderCm?: number;
+  /** @deprecated */
   shoulderOverHipCm?: number;
-  /** @deprecated legacy full-body doorway metric */
+  /** @deprecated */
   shoulderOverAnkleCm?: number;
+  /** @deprecated */
   headOverShoulderRatio?: number;
+  /** @deprecated */
   shoulderOverHipRatio?: number;
-  /** setup used, so the next check can match it (numbers only) */
+  /** @deprecated */
   facing?: 1 | -1;
-  /** tapped points as 0..1 fractions of the photo; shown as a ghost guide on the camera next time */
+  /** @deprecated */
   frame?: Partial<Record<'elbow' | 'wrist' | 'tragus' | 'c7' | 'acromion' | 'hip' | 'markerTop' | 'markerBottom' | 'ankle', NormPt>>;
 }
 export interface HistoryEntry { d: string; s: { r: number; l: string; e: number }[] }
@@ -56,9 +76,9 @@ export interface Profile {
   cues: boolean;
   /** exercises the user always wants replaced: original id -> replacement id */
   swaps: Record<string, string>;
-  /** side-photo posture checks: numbers only, the photo is never stored */
+  /** posture check history: structural cm, endurance seconds, and optional local mirror id (never photos in profile JSON) */
   postureChecks: PostureRecord[];
-  /** remind about a posture check once a week on the Program screen */
+  /** remind about a posture check every 4 weeks on the Program screen */
   postureWeekly: boolean;
   /** workout reminder notification at a set time on training days */
   reminders: { on: boolean; time: string };
@@ -131,7 +151,7 @@ export function useProfile(): Profile {
   return p;
 }
 
-export const POSTURE_INTERVAL_DAYS = 7;
+export const POSTURE_INTERVAL_DAYS = 28;
 /** null when never checked; whole days since the last check otherwise */
 export function daysSincePostureCheck(p: Pick<Profile, 'postureChecks'>, now = Date.now()): number | null {
   const last = p.postureChecks.at(-1);

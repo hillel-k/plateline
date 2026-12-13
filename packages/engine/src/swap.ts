@@ -2,7 +2,7 @@ import { availableExercises, type Exercise, type Gym } from './catalog';
 import { SEED_EXERCISES } from './exercises.seed';
 
 /** Patterns that train much the same muscles and can stand in for each other. */
-const FAMILY: Record<string, string> = { rear_delt: 'blade', scap: 'blade', cuff: 'blade' };
+const FAMILY: Record<string, string> = { rear_delt: 'blade', scap: 'blade', cuff: 'blade', hamstring_curl: 'hinge' };
 const family = (pattern: string) => FAMILY[pattern] ?? pattern;
 
 export interface Alternative {

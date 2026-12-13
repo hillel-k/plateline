@@ -1,103 +1,94 @@
 import { describe, expect, it } from 'vitest';
-import { comparePosture, measurePosture, postureFindings, type PostureInput, type Pt } from '../src';
+import {
+  cardsToCm,
+  comparePostureAssessments,
+  measurePostureBattery,
+  POSTURE_THRESHOLDS,
+  postureFindings,
+} from '../src';
 
-// Build a waist-up figure in a clean frame (y down). Forearm 260 px = 26 cm, so 0.1 cm/px.
-const base = (): PostureInput => {
-  const dx = 100, dy = Math.tan((50 * Math.PI) / 180) * dx;
-  const c7 = { x: 400, y: 300 };
-  return {
-    elbow: { x: 420, y: 600 },
-    wrist: { x: 420, y: 860 },
-    forearmCm: 26,
-    facing: 1,
-    c7,
-    tragus: { x: c7.x + dx, y: c7.y - dy },
-    acromion: { x: 420, y: 360 },
-    hip: { x: 400, y: 860 },
-  };
-};
-const mirror = (p: Pt): Pt => ({ x: 1000 - p.x, y: p.y });
-const map = (i: PostureInput, f: (p: Pt) => Pt): PostureInput => ({
-  ...i,
-  elbow: f(i.elbow),
-  wrist: f(i.wrist),
-  c7: f(i.c7),
-  tragus: f(i.tragus),
-  acromion: f(i.acromion),
-  hip: f(i.hip),
-});
-
-describe('measurePosture', () => {
-  it('recovers a known craniovertebral angle and forearm-scaled offsets', () => {
-    const m = measurePosture(base());
-    expect(m.cva).toBeCloseTo(50, 0);
-    expect(m.headOverShoulderCm).toBeCloseTo((500 - 420) * 0.1, 1);
-    expect(m.shoulderOverHipCm).toBeCloseTo(20 * 0.1, 1);
-    expect(m.headOverShoulderRatio).toBeCloseTo(80 / 260, 2);
-    expect(m.shoulderOverHipRatio).toBeCloseTo(20 / 260, 2);
-    expect(m.warnings).toHaveLength(0);
-  });
-
-  it('gives the same numbers facing left', () => {
-    const a = measurePosture(base());
-    const b = measurePosture({ ...map(base(), mirror), facing: -1 });
-    expect(b.cva).toBeCloseTo(a.cva, 1);
-    expect(b.headOverShoulderCm).toBeCloseTo(a.headOverShoulderCm, 1);
-    expect(b.shoulderOverHipCm).toBeCloseTo(a.shoulderOverHipCm, 1);
-  });
-
-  it('scales with forearmCm', () => {
-    const a = measurePosture(base());
-    const b = measurePosture({ ...base(), forearmCm: 52 });
-    expect(b.headOverShoulderCm).toBeCloseTo(a.headOverShoulderCm * 2, 1);
-    expect(b.cva).toBeCloseTo(a.cva, 1);
-  });
-
-  it('warns on tilted phone, angled forearm, and swapped taps', () => {
-    expect(measurePosture({ ...base(), tiltDeg: 10 }).warnings.join(' ')).toMatch(/tilted/);
-    const bent = base();
-    bent.wrist = { x: 580, y: 740 };
-    expect(measurePosture(bent).warnings.join(' ')).toMatch(/angled/);
-    const sw = base();
-    [sw.tragus, sw.c7] = [sw.c7, sw.tragus];
-    expect(measurePosture(sw).warnings.join(' ')).toMatch(/order/);
-  });
-
-  it('compensates vertical foreshortening when phone is leaned back', () => {
-    const pitchDeg = 20;
-    const cosP = Math.cos((pitchDeg * Math.PI) / 180);
-    const b = base();
-    const foreshortened = map(b, (p) => ({ x: p.x, y: p.y * cosP }));
-    const m = measurePosture({ ...foreshortened, pitchDeg });
-    expect(m.cva).toBeCloseTo(50, 0);
-    expect(m.headOverShoulderCm).toBeCloseTo(8, 1);
-    expect(m.warnings).toHaveLength(0);
-  });
-
-  it('rejects a missing or tiny forearm reference', () => {
-    expect(Number.isNaN(measurePosture({ ...base(), wrist: base().elbow }).cva)).toBe(true);
-    expect(Number.isNaN(measurePosture({ ...base(), forearmCm: 0 }).cva)).toBe(true);
-  });
-});
-
-describe('findings and comparison', () => {
-  it('flags a forward head and quiet shoulders', () => {
-    const f = postureFindings({
-      cva: 44,
-      headOverShoulderCm: 6,
-      shoulderOverHipCm: 1,
-      headOverShoulderRatio: 0.23,
-      shoulderOverHipRatio: 0.04,
-      warnings: [],
+describe('measurePostureBattery', () => {
+  it('computes habit gap and mean/asymmetry acromion distance cleanly', () => {
+    const res = measurePostureBattery({
+      ttwNaturalCm: 14.5,
+      ttwRetractedCm: 11.2,
+      owdCm: 0,
+      acromionFloorLeftCm: 5.8,
+      acromionFloorRightCm: 4.4,
+      wallAngelScore: 2,
+      plankSec: 62,
+      scapHoldSec: 45,
+      dnftSec: 32,
     });
-    expect(f.find((x) => x.area === 'head')!.status).toBe('address');
-    expect(f.find((x) => x.area === 'shoulders')!.status).toBe('ok');
+    expect(res.ttwHabitGapCm).toBeCloseTo(3.3, 1);
+    expect(res.acromionMeanCm).toBeCloseTo(5.1, 1);
+    expect(res.acromionAsymCm).toBeCloseTo(1.4, 1);
+    expect(res.completedCount).toBe(6);
+    expect(res.warnings).toHaveLength(0);
   });
 
-  it('treats small changes as noise', () => {
-    const a = { cva: 48, headOverShoulderCm: 5, shoulderOverHipCm: 4 };
-    const c = comparePosture(a, { ...a, cva: 50, headOverShoulderCm: 2.5 });
-    expect(c.beyondNoise.cva).toBe(false);
-    expect(c.beyondNoise.head).toBe(true);
+  it('flags retracted TTW larger than natural and OWD >= 6.5 cm screening cutoff', () => {
+    const res = measurePostureBattery({
+      ttwNaturalCm: 12,
+      ttwRetractedCm: 13.5,
+      owdCm: 7.0,
+    });
+    expect(res.warnings.join(' ')).toMatch(/larger than relaxed/i);
+    expect(res.warnings.join(' ')).toMatch(/6\.5 cm/);
+  });
+
+  it('converts card stacks into cm consistently', () => {
+    expect(cardsToCm(52)).toBeCloseTo(1.7, 1);
+    expect(cardsToCm(0)).toBe(0);
+  });
+});
+
+describe('postureFindings and MDC noise gating', () => {
+  it('identifies habitual FHP vs rounded shoulders vs low plank without fake degrees', () => {
+    const s = measurePostureBattery({
+      ttwNaturalCm: 15.0,
+      ttwRetractedCm: 11.5,
+      acromionFloorLeftCm: 6.0,
+      acromionFloorRightCm: 5.6,
+      wallAngelScore: 1,
+      plankSec: 35,
+      scapHoldSec: 30,
+    });
+    const findings = postureFindings(s);
+    expect(findings.find((f) => f.area === 'neck')?.status).toBe('focus');
+    expect(findings.find((f) => f.area === 'shoulders')?.status).toBe('focus');
+    expect(findings.find((f) => f.area === 'thoracic')?.status).toBe('focus');
+    expect(findings.find((f) => f.area === 'core')?.status).toBe('focus');
+  });
+
+  it('flags OWD >= 6.5 cm as a caution', () => {
+    const s = measurePostureBattery({ owdCm: POSTURE_THRESHOLDS.owdScreenFlagCm });
+    const findings = postureFindings(s);
+    expect(findings.find((f) => f.area === 'thoracic')?.status).toBe('caution');
+  });
+
+  it('gates small fluctuations behind published MDC thresholds', () => {
+    const base = measurePostureBattery({
+      ttwNaturalCm: 15.0,
+      acromionFloorLeftCm: 6.0,
+      acromionFloorRightCm: 6.0,
+      wallAngelScore: 1,
+      plankSec: 40,
+      scapHoldSec: 30,
+    });
+    const smallChange = measurePostureBattery({
+      ttwNaturalCm: 13.8, // -1.2 cm < 2.5 cm MDC
+      acromionFloorLeftCm: 4.5, // -1.5 cm >= 1.2 cm MDC
+      acromionFloorRightCm: 4.5,
+      wallAngelScore: 2, // +1 >= 1
+      plankSec: 44, // +4 s < 8 s floor
+      scapHoldSec: 62, // +32 s >= 30 s MDC
+    });
+    const deltas = comparePostureAssessments(base, smallChange);
+    expect(deltas.find((d) => d.key === 'ttwNaturalCm')?.beyondNoise).toBe(false);
+    expect(deltas.find((d) => d.key === 'acromionMeanCm')).toMatchObject({ improved: true, beyondNoise: true });
+    expect(deltas.find((d) => d.key === 'wallAngelScore')).toMatchObject({ improved: true, beyondNoise: true });
+    expect(deltas.find((d) => d.key === 'plankSec')?.beyondNoise).toBe(false);
+    expect(deltas.find((d) => d.key === 'scapHoldSec')).toMatchObject({ improved: true, beyondNoise: true });
   });
 });

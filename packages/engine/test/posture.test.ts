@@ -30,10 +30,47 @@ describe('posture emphasis', () => {
       expect(count(['back_ext'])).toBeGreaterThanOrEqual(2);
     }
   });
+  it('schedules rotator cuff external rotation and keeps home_dumbbells balanced', () => {
+    const d4 = generateProgram({ gym: PRESETS.home_dumbbells!, days: 4, posture: true });
+    const ids = d4.workouts.flatMap((w) => w.exercises.map((x) => x.exerciseId));
+    const pats = d4.workouts.flatMap((w) => w.exercises.map((x) => SEED_EXERCISES.find((e) => e.id === x.exerciseId)!.pattern));
+    expect(pats).toContain('cuff');
+    expect(ids).toContain('db_side_lying_external_rotation');
+    expect(d4.balance.pull + d4.balance.posture).toBeGreaterThanOrEqual(d4.balance.push * 1.2);
+    expect(pats).toContain('biceps');
+    expect(pats).toContain('triceps');
+    expect(ids).toContain('db_overhead_triceps');
+  });
+  it('keeps core and hinges in 3-day full-body posture workouts', () => {
+    const bw = generateProgram({ gym: PRESETS.bodyweight_only!, days: 3, posture: true });
+    const bwPats = bw.workouts.flatMap((w) => w.exercises.map((x) => SEED_EXERCISES.find((e) => e.id === x.exerciseId)!.pattern));
+    expect(bwPats).toContain('core');
+    const b3 = generateProgram({ gym: PRESETS.bands_starter!, days: 3, posture: true });
+    const b3Pats = b3.workouts.flatMap((w) => w.exercises.map((x) => SEED_EXERCISES.find((e) => e.id === x.exerciseId)!.pattern));
+    expect(b3Pats).toContain('core');
+    expect(b3Pats).toContain('hinge');
+    expect(b3Pats).toContain('hip_extension');
+  });
+  it('prefers free weights and cables over bands in a multi-equipment gym', () => {
+    const multiGym = {
+      id: 'multi',
+      name: 'Multi',
+      items: [
+        ...PRESETS.bands_starter!.items,
+        ...PRESETS.home_dumbbells!.items,
+        { id: 'bb', kind: 'barbell', label: 'Barbell', params: { barKg: 20, plates: [20, 10, 5, 2.5, 1.25] } },
+        { id: 'rack', kind: 'rack', label: 'Rack' },
+        { id: 'cab', kind: 'cable_stack', label: 'Cable', params: { stack: [5, 10, 15, 20, 25, 30, 40, 50] } },
+      ],
+    };
+    const fg = generateProgram({ gym: multiGym, days: 4, posture: true });
+    const firstPush = fg.workouts[0]!.exercises.find((x) => SEED_EXERCISES.find((e) => e.id === x.exerciseId)!.pattern === 'h_push')!;
+    expect(SEED_EXERCISES.find((e) => e.id === firstPush.exerciseId)!.loadSource).not.toBe('loop_band');
+  });
   it('prioritizes pelvic-control core and glute bridges in main workouts when posture is on', () => {
     const p = generateProgram({ gym: PRESETS.bands_starter!, days: 4, posture: true });
     const ids = p.workouts.flatMap((w) => w.exercises.map((x) => x.exerciseId));
-    expect(ids.some((id) => id === 'dead_bug' || id === 'band_pallof_press' || id === 'bird_dog')).toBe(true);
+    expect(ids.some((id) => id === 'dead_bug' || id === 'rkc_plank' || id === 'hollow_body_hold' || id === 'band_pallof_press' || id === 'bird_dog')).toBe(true);
     expect(ids.some((id) => id === 'banded_glute_bridge' || id === 'glute_bridge' || id === 'band_hip_thrust')).toBe(true);
   });
   it('works with bodyweight only', () => {
@@ -52,6 +89,12 @@ describe('mobility routine', () => {
     expect(secs).toBeLessThanOrEqual(5 * 60 + 60);
     const sided = steps.filter((s) => s.side === 1).length;
     expect(steps.filter((s) => s.side === 2).length).toBe(sided);
+    const ids = steps.map((s) => s.item.id);
+    expect(ids).toContain('hip_flexor');
+    expect(ids).toContain('thoracic_extension');
+    expect(ids).toContain('doorway_pec');
+    expect(ids).toContain('chin_tuck');
+    expect(ids).toContain('wall_angel');
   });
   it('items have honest evidence labels and cues', () => {
     for (const i of MOBILITY_ITEMS) { expect(['weak', 'weak-moderate']).toContain(i.evidence); expect(i.cue.length).toBeGreaterThan(20); }

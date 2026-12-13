@@ -1,4 +1,4 @@
-import { Camera, Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun, Zap } from 'lucide-react';
+import { Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun, Zap } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
@@ -133,7 +133,7 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
             {posture?.due && (
               <button onClick={posture.onStart} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
                 <div>
-                  <div className="flex items-center gap-2 font-medium"><Camera className="size-4 text-muted-foreground" />Weekly posture check</div>
+                  <div className="flex items-center gap-2 font-medium"><PersonStanding className="size-4 text-muted-foreground" />Posture check</div>
                   <div className="text-sm text-muted-foreground">{posture.days === null ? 'Set your starting point' : `Last one ${posture.days} days ago`} · about 3 min</div>
                 </div>
                 <span className="text-sm text-muted-foreground">Start</span>

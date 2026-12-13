@@ -64,7 +64,7 @@ export function buildPlan(p: Profile): Plan {
     }),
   };
   const baseRir = exp === 'new' ? 3 : 2;
-  const block = expandBlock({ loadingCycles: 3, deload: 'last', sets: 3, repMin: 8, repMax: 15, rir: baseRir + 1, rirMode: 'wave' });
+  const block = expandBlock({ loadingCycles: 3, deload: 'last', sets: 3, repMin: 8, repMax: 15, rir: baseRir, rirMode: 'wave' });
   const cycle = (p.week % block.length) + 1;
 
   const firstUndone = program.workouts.find((w) => !p.completed.includes(w.id));
@@ -130,12 +130,14 @@ export function buildPlan(p: Profile): Plan {
     const reps = baselineKey ? p.maxReps[baselineKey] : null;
     const saved = p.states[ex.id];
     const start = saved ?? (reps && total > 0 ? baselineFromMaxReps(total, reps, exp) : null);
+    const c = block[cycle - 1]!;
     return {
       id: ex.id,
       name: ex.name,
       muscles: ex.muscles.filter((m) => m.role === 'primary').map((m) => pretty(m.muscle)).join(' · '),
-      sets: g.sets,
-      target: { repMin: g.repMin, repMax: g.repMax, rir: block[cycle - 1]!.rirBySet[0]! },
+      sets: Math.min(c.sets, g.sets),
+      target: { repMin: g.repMin, repMax: g.repMax, rir: c.rirBySet[0]! },
+      isDeload: c.isDeload,
       cue: p.cues ? ex.cue : undefined,
       lastTime: saved ? 'Targets follow your last session' : reps && start ? `From your baseline of ${reps} reps` : 'First time doing this one',
       weightMatch: true,

@@ -53,6 +53,7 @@ const initialRuns = (defs: DemoExercise[]): Run[] =>
 
 // newState() is needed for first-time exercises; import lazily to keep the top of file readable
 import { newState } from '@plateline/engine';
+const todayDay = () => Math.floor(Date.now() / 86400000);
 const freshRuns = (defs: DemoExercise[]): Run[] => initialRuns(defs).map((r) => (r.def.start ? r : { ...r, st: r.def.prior ?? newState() }));
 
 export function prescriptionFor(run: Run): Prescription {
@@ -60,7 +61,7 @@ export function prescriptionFor(run: Run): Prescription {
   const last = run.logged[run.logged.length - 1];
   return prescribe({
     state: run.st,
-    day: 0,
+    day: todayDay(),
     lattice: run.lattice,
     model: run.def.model,
     bodyweight: run.def.bodyweight,
@@ -82,7 +83,7 @@ export function loadText(kind: 'band' | 'bodyweight' | 'weights', label: string,
 /** What the app would ask for next session, from the updated estimate. */
 export function nextTime(run: Run): string {
   const p = prescribe({
-    state: run.st, day: 2, lattice: run.lattice, model: run.def.model, bodyweight: run.def.bodyweight,
+    state: run.st, day: todayDay() + 2, lattice: run.lattice, model: run.def.model, bodyweight: run.def.bodyweight,
     target: run.target, workingIndex: 1, prefs: { weightMatch: run.def.weightMatch, expandRepRange: run.def.expandRepRange },
   });
   if (p.status === 'calibrate' || p.status === 'fix') return 'Pick a load you can control';
@@ -179,7 +180,16 @@ export function useWorkout(defs: DemoExercise[], sessionKey?: string) {
       haptic(15);
       setUndo({ exIdx, runs, rest: restEndsAt });
       const j = run.logged.length + 1;
-      const set: LoggedSet = { seq: Date.now(), day: 0, ext, reps, rir, type: 'standard', workingIndex: j };
+      const set: LoggedSet = {
+        seq: Date.now(),
+        day: todayDay(),
+        ext,
+        reps,
+        rir,
+        type: 'standard',
+        workingIndex: j,
+        ...(run.def.isDeload ? { isDeload: true } : {}),
+      };
       const planned = rx.status === 'ok' || rx.status === 'matched' || rx.status === 'expanded' ? rx : null;
       patch((r) => ({
         ...r,

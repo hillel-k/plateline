@@ -24,4 +24,6 @@ export interface DemoExercise {
   bodyweight: number;
   /** seconds of rest after each set of this exercise */
   rest: number;
+  /** true during the block deload week */
+  isDeload?: boolean;
 }

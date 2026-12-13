@@ -8,18 +8,17 @@ Status: a rule set built from the evidence in EVIDENCE.md and PROTOCOLS.md. The 
 - Stretching alone, posture reminders, taping and deep-neck-flexor work alone have weak or no support.
 - No trial shows that general hypertrophy training or a push/pull ratio fixes posture.
 
-## Rules when "Rounded shoulders focus" is on
-1. Back extension and shoulder-blade work appear in at least 3 sessions a week (tested for 3 to 6 workouts per week). Tests: `test/posture.test.ts`.
-2. Back extension is 3 sets and shoulder-blade and rear-delt work is 2 sets (trials: about 3 x 8 and 2 to 3 x 8-10), in each exercise's rep range, at the same effort rule as everything else. Frequency of 3 sessions a week matches the large trial; the set counts are indirect, see PROTOCOLS.md.
-3. Rear-delt work replaces side-delt work on upper days. Triceps replaces biceps on upper days.
-4. Weekly sets are reported as pushing, pulling, and shoulder-blade and back work, and pulling plus shoulder-blade work is kept at 1.2 to 1.8 times pushing. The ratio is our design choice, not an evidence-based number.
-5. Optional mobility routine (about 5 minutes), ordered by support: upper-back extension over a roll, doorway chest stretch (2 rounds of 20 s per side; trials used 10 to 30 s), open book, neck side stretch, chin tuck (about 10 holds of 5 s), cat-camel, wall slide. Evidence labels are shown in the app.
-6. One-line form cues. Cues were audited for anatomical accuracy by a second review pass (EXERCISE_REVIEW.md).
+## Rules when "Posture focus" is on
+1. Back extension, scapular work, and rotator-cuff external rotation (`cuff`) appear across the week (`count(['scap', 'back_ext', 'cuff']) >= 3`, `count(['back_ext']) >= 2`), keeping `posture >= 10` sets and `pull + posture` between `1.2x` and `2.2x` of pushing volume. Tests: `test/posture.test.ts`.
+2. When a gym lacks vertical pulling (e.g., dumbbells + bench only), upper-body sessions substitute an extra horizontal pull so push never overwhelms pull. Both biceps (incline curls prioritized) and triceps (long-length overhead extensions prioritized before push-up variations) remain balanced across upper sessions.
+3. Free weights, barbells, and cables rank above resistance bands and bodyweight-only lifts in multi-equipment gyms, preserving mechanical tension and stretched-position hypertrophy.
+4. Accessory sets trim from 3 to 2 before dropping core, hip-hinge, or knee-flexion hamstring curls (`hamstring_curl`: *Bourne et al., 2017, PMID: 27660368*; *Maeo et al., 2021, PMID: 33009197*). Full-body posture days rotate hip hinge, glute bridge/thrust, and leg curl across the week.
+5. Default 5-minute mobility routine (`buildMobility(5)`) orders all four targets in sequence: pelvic-tilted hip flexor stretch -> thoracic extension over a roll -> doorway chest stretch -> supine/standing chin tucks (*Sheikhhoseini et al., 2018, PMID: 30107937*) -> Wall Angels (*Kofoed & Palmsten, 2024, PMID: 39371191*).
+6. Outcome tracking (`postureCheck.ts`) uses zero-ML wall/floor distance metrics (Tragus-to-Wall natural & tucked `MDC = 2.5 cm`, Occiput-to-Wall `MDC = 2.0 cm`, Supine Acromion-to-Floor `MDC = 1.2 cm`), Wall Angel ordinal scoring (`0–3`), built-in endurance hold timers (Posterior-tilt Plank, Prone Y / Scapular Hold `MDC = 30 s`, Deep Neck Flexor Hold `MDC = 19 s`), and an optional on-device level-locked Visual Mirror photo stored locally in IndexedDB with zero calculated camera degrees.
 
 ## Known limits
-- Dose, order and ratio are tunable defaults.
-- No outcome tracking yet (no posture photo or angle measurement), so the app cannot show whether it works for you.
-- Not medical advice. Pain, a rigid curve or fast change belongs with a clinician.
+- Dose, order and ratio are tunable defaults tailored for muscle growth alongside thoracic kyphosis, rounded shoulders, upper crossed syndrome, and anterior pelvic tilt.
+- Not medical advice. Pain, a rigid curve, or Occiput-to-Wall `>= 6.5 cm` (*Wiyanad et al., 2018, PMID: 30278361*) belongs with a physiotherapist or clinician.
 
 ## Anterior pelvic tilt (APT) integration — Europe PMC evidence
 - **Overall certainty (GRADE: very low for static standing APT):** A systematic review (*Falk Brekke et al., 2020, EFORT Open Reviews, PMID: 32071772 / PMC7017593*) and subsequent home-exercise feasibility study (*Falk Brekke et al., 2022, PMID: 35777262*) found small, inconsistent changes in resting standing APT angle (typically <2°) from isolated stretching or abdominal work alone.

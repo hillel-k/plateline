@@ -137,7 +137,7 @@ const MAP: Record<string, string[]> = {
   pushup: ['push_up', 'close_grip_push_up', 'diamond_push_up', 'archer_push_up'],
   squat: ['bodyweight_squat', 'band_squat', 'db_goblet_squat'],
   hinge: ['band_rdl', 'db_rdl', 'band_good_morning', 'db_good_morning', 'band_pull_through'],
-  bridge: ['glute_bridge', 'frog_pump', 'single_leg_glute_bridge'],
+  bridge: ['glute_bridge', 'banded_glute_bridge', 'frog_pump', 'single_leg_glute_bridge'],
   row: ['band_row', 'band_single_arm_row', 'band_bent_over_row'],
   chest: ['band_chest_press'],
   press: ['band_overhead_press', 'band_single_arm_overhead_press', 'db_shoulder_press'],

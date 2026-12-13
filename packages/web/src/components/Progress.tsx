@@ -10,23 +10,27 @@ const RANGES = [{ label: '4 weeks', n: 4 }, { label: '12 weeks', n: 12 }] as con
 const SCALE = 24;
 
 function PostureSummary({ checks }: { checks: Profile['postureChecks'] }) {
-  if (checks.length === 0) return <p className="mt-1 border-t py-3 text-sm text-muted-foreground">No checks yet. A waist-up side photo every few weeks, measured on this phone and deleted.</p>;
-  const last = checks[checks.length - 1]!;
-  const prev = checks[checks.length - 2];
-  const d = (a: number, b: number | undefined, u: string) => (b === undefined ? '' : ` (${a - b > 0 ? '+' : a - b < 0 ? '−' : ''}${Math.abs(Math.round((a - b) * 10) / 10)}${u})`);
-  const shCur = last.shoulderOverHipCm ?? last.shoulderOverAnkleCm ?? 0;
-  const shPrev = prev ? (prev.shoulderOverHipCm ?? prev.shoulderOverAnkleCm) : undefined;
-  const shLabel = last.shoulderOverHipCm !== undefined ? 'Shoulder in front of hip' : 'Shoulder in front of ankle line';
+  const latest = checks.at(-1);
+  if (!latest) return <p className="mt-1 border-t py-3 text-sm text-muted-foreground">No checks yet. Tracks wall/floor distances (cm), Wall Angel level, and hold timers every 4 weeks.</p>;
+  const rows: [string, string][] = [];
+  if (latest.ttwNaturalCm !== undefined) rows.push(['Tragus-to-wall', `${latest.ttwNaturalCm.toFixed(1)} cm`]);
+  if (latest.acromionFloorLeftCm !== undefined || latest.acromionFloorRightCm !== undefined) {
+    const vals = [latest.acromionFloorLeftCm, latest.acromionFloorRightCm].filter((x): x is number => typeof x === 'number');
+    if (vals.length > 0) rows.push(['Shoulder-to-floor', `${(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)} cm`]);
+  }
+  if (latest.wallAngelScore !== undefined) rows.push(['Wall Angel', `${latest.wallAngelScore}/3`]);
+  if (latest.plankSec !== undefined) rows.push(['Plank hold', `${latest.plankSec} s`]);
+  if (latest.scapHoldSec !== undefined) rows.push(['Scapular hold', `${latest.scapHoldSec} s`]);
+  if (rows.length === 0 && latest.cva !== undefined) rows.push(['Legacy neck angle', `${latest.cva.toFixed(1)}°`]);
   return (
     <div className="mt-1 divide-y border-y">
-      {[['Neck angle', last.cva, prev?.cva, '°'], ['Ear in front of shoulder', last.headOverShoulderCm, prev?.headOverShoulderCm, ' cm'], [shLabel, shCur, shPrev, ' cm']].map(([l, v, p, u]) => (
-        <div key={l as string} className="flex items-baseline justify-between py-3">
+      {rows.slice(0, 3).map(([l, val]) => (
+        <div key={l} className="flex items-baseline justify-between py-3">
           <span>{l}</span>
-          <span className="tabular-nums"><span className="text-lg font-semibold">{(v as number).toFixed(1)}{u}</span><span className="text-sm text-muted-foreground">{d(v as number, p as number | undefined, u as string)}</span></span>
+          <span className="text-lg font-semibold tabular-nums">{val}</span>
         </div>
       ))}
-      {checks.length >= 3 && <div className="py-3"><div className="mb-1 text-sm text-muted-foreground">Neck angle over {checks.length} checks</div><Spark values={checks.map((c) => c.cva)} /></div>}
-      <p className="py-3 text-sm text-muted-foreground">Last check {new Date(last.date).toLocaleDateString()}. {checks.length} saved. {(() => { const d = daysSincePostureCheck({ postureChecks: checks }) ?? 0; return d >= POSTURE_INTERVAL_DAYS ? 'A new check is due.' : `Next one in ${POSTURE_INTERVAL_DAYS - d} day${POSTURE_INTERVAL_DAYS - d === 1 ? '' : 's'}.`; })()}</p>
+      <p className="py-3 text-sm text-muted-foreground">Last check {new Date(latest.date).toLocaleDateString()}. {checks.length} saved. {(() => { const d = daysSincePostureCheck({ postureChecks: checks }) ?? 0; return d >= POSTURE_INTERVAL_DAYS ? 'A new check is due.' : `Next one in ${POSTURE_INTERVAL_DAYS - d} day${POSTURE_INTERVAL_DAYS - d === 1 ? '' : 's'}.`; })()}</p>
     </div>
   );
 }
