@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { askPermission, notify, remindersSupported } from '@/lib/reminders';
 import { Moon, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -62,11 +65,11 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
         <h1 className="mt-8 text-[2rem] font-bold leading-tight tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">Units are kilograms. {sync.user ? 'Saved to your account on your own server.' : 'Data stays on this device.'}</p>
 
-        <div role="tablist" className="mt-5 grid grid-cols-4 rounded-lg border p-1 text-sm">
-          {TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn('rounded-md py-2 transition-colors', tab === id ? 'bg-foreground font-semibold text-background' : 'text-muted-foreground')}>{label}</button>
-          ))}
-        </div>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-5">
+          <TabsList className="grid w-full grid-cols-4">
+            {TABS.map(([id, label]) => <TabsTrigger key={id} value={id}>{label}</TabsTrigger>)}
+          </TabsList>
+        </Tabs>
 
         <T on={tab === 'training'}><H>Training</H>
         <div className="divide-y border-y">
@@ -132,10 +135,10 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
               }} />
             </Row>
             <Row label="Time">
-              <input type="time" value={rem.time} onChange={(e) => e.target.value && updateProfile({ reminders: { ...rem, time: e.target.value } })} className="rounded-lg border bg-background px-3 py-2 text-base tabular-nums" aria-label="Reminder time" />
+              <Input type="time" value={rem.time} onChange={(e) => e.target.value && updateProfile({ reminders: { ...rem, time: e.target.value } })} className="w-auto tabular-nums" aria-label="Reminder time" />
             </Row>
             <Row label="Send a test">
-              <button disabled={perm !== 'granted'} onClick={() => void notify('Plateline', 'Reminders work on this device.')} className="py-2 pl-3 text-sm underline underline-offset-4 disabled:opacity-40">Send</button>
+              <Button variant="outline" size="sm" disabled={perm !== 'granted'} onClick={() => void notify('Plateline', 'Reminders work on this device.')}>Send</Button>
             </Row>
           </div>
           <p className="mt-2 text-sm text-muted-foreground">
