@@ -1,0 +1,28 @@
+# Optional second app: Cloudflare tunnel to the Plateline container.
+# In the Cloudflare tunnel, set the public hostname service to http://plateline:80
+# (or http://<zima-ip>:8480). Paste your token below before installing.
+name: plateline-tunnel
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: plateline-tunnel
+    restart: unless-stopped
+    network_mode: host
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=PASTE_TOKEN_HERE
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: cloudflared
+  index: /
+  port_map: "8480"
+  category: Network
+  title:
+    en_US: Plateline tunnel
+  tagline:
+    en_US: Cloudflare tunnel for Plateline
+  description:
+    en_US: Publishes Plateline through your Cloudflare tunnel.
+  icon: https://raw.githubusercontent.com/hillel-k/plateline/main/packages/web/public/icon-192.png

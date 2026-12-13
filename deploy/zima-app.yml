@@ -1,0 +1,36 @@
+# Plateline for ZimaOS: App Store (+) > Install a customized app > Import / paste.
+# The structure follows the ZimaOS developer docs: standard Compose plus one
+# top-level x-casaos block. Requires the GHCR package to be public.
+name: plateline
+services:
+  plateline:
+    image: ghcr.io/hillel-k/plateline:latest
+    container_name: plateline
+    restart: unless-stopped
+    ports:
+      - target: 80
+        published: "8480"
+        protocol: tcp
+    x-casaos:
+      ports:
+        - container: "80"
+          description:
+            en_US: Web UI
+x-casaos:
+  architectures:
+    - amd64
+    - arm64
+  main: plateline
+  index: /
+  port_map: "8480"
+  scheme: http
+  category: Health
+  author: Plateline
+  developer: Plateline
+  title:
+    en_US: Plateline
+  tagline:
+    en_US: Private home strength training
+  description:
+    en_US: Self-hosted workout tracker. No account, no cloud. Data stays in the browser.
+  icon: https://raw.githubusercontent.com/hillel-k/plateline/main/packages/web/public/icon-192.png
