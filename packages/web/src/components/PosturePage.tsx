@@ -4,6 +4,7 @@ import { Spark } from '@/components/Spark';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, type Profile } from '@/lib/profile';
+import { cn } from '@/lib/utils';
 
 export function PosturePage({
   profile,
@@ -12,7 +13,7 @@ export function PosturePage({
 }: {
   profile: Profile;
   onNewCheck: () => void;
-  onBack: () => void;
+  onBack?: () => void;
 }) {
   const checks = profile.postureChecks;
   const last = checks.at(-1);
@@ -43,14 +44,16 @@ export function PosturePage({
 
   return (
     <div className="flex h-full flex-col">
-      <main className="flex-1 overflow-y-auto px-5 pb-8 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <button
-          onClick={onBack}
-          className="-ml-2 flex items-center gap-1 py-2 pr-3 text-sm text-muted-foreground active:text-foreground"
-        >
-          <ChevronLeft className="size-4" />
-          Back
-        </button>
+      <main className={cn('flex-1 overflow-y-auto px-5 pb-8', onBack ? 'pt-[max(0.75rem,env(safe-area-inset-top))]' : 'pt-[max(1.25rem,env(safe-area-inset-top))]')}>
+        {onBack && (
+          <button
+            onClick={onBack}
+            className="-ml-2 flex items-center gap-1 py-2 pr-3 text-sm text-muted-foreground active:text-foreground"
+          >
+            <ChevronLeft className="size-4" />
+            Back
+          </button>
+        )}
 
         <div className="mt-2 flex items-baseline justify-between gap-3">
           <h1 className="text-[2rem] font-bold leading-tight tracking-tight">Posture</h1>

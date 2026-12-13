@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChartNoAxesColumn, Dumbbell, Settings as SettingsIcon } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumn, Dumbbell, PersonStanding, Settings as SettingsIcon } from 'lucide-react';
 import { Program } from '@/components/Program';
 import { Exercises } from '@/components/Exercises';
 import { Progress } from '@/components/Progress';
@@ -40,9 +40,15 @@ function saveActiveWorkout(v: { current: string; short: boolean; startedAt: numb
 }
 
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
-  const tabs: [View, string, typeof Dumbbell][] = [['program', 'Program', Dumbbell], ['exercises', 'Exercises', BookOpen], ['progress', 'Progress', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]];
+  const tabs: [View, string, typeof Dumbbell][] = [
+    ['program', 'Program', Dumbbell],
+    ['exercises', 'Exercises', BookOpen],
+    ['posture-page', 'Posture', PersonStanding],
+    ['progress', 'Progress', ChartNoAxesColumn],
+    ['settings', 'Settings', SettingsIcon],
+  ];
   return (
-    <nav className="relative z-10 grid shrink-0 grid-cols-4 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
+    <nav className="relative z-10 grid shrink-0 grid-cols-5 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
       {tabs.map(([v, label, Icon]) => (
         <button key={v} onClick={() => { haptic(10); go(v); }} aria-current={view === v ? 'page' : undefined} className={cn('flex flex-col items-center gap-1 py-2.5 text-xs transition-colors', view === v ? 'font-semibold' : 'text-muted-foreground')}>
           <Icon className={cn('size-5 transition-transform', view === v && 'scale-110')} strokeWidth={view === v ? 2.25 : 1.75} />
@@ -104,7 +110,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'mobility' || view === 'posture' || view === 'posture-page' ||
+    view === 'gym' || view === 'workout' || view === 'mobility' || view === 'posture' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -129,7 +135,6 @@ export default function App() {
       pushedRef.current = false;
       if (view === 'exercises' && selectedExercise !== null) setSelectedExercise(null);
       else if (view === 'posture') setView('posture-page');
-      else if (view === 'posture-page') setView('progress');
       else if (view === 'workout') finish(null);
       else setView('program');
     };
@@ -137,7 +142,7 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   });
 
-  const showTabs = profile.onboarded && !sync.gate && (view === 'program' || view === 'exercises' || view === 'progress' || view === 'settings');
+  const showTabs = profile.onboarded && !sync.gate && (view === 'program' || view === 'exercises' || view === 'posture-page' || view === 'progress' || view === 'settings');
   const goTab = (v: View) => {
     if (v === 'exercises') setSelectedExercise(null);
     setView(v);
@@ -167,7 +172,6 @@ export default function App() {
     const sessionKey = current + (short ? '-short' : '');
     subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${w.name} (short)` : w.name} defs={plan.exercisesFor(current, short)} onExit={finish} swap={swap} />;
   } else if (view === 'mobility') subView = <Mobility onExit={() => setView('program')} />;
-  else if (view === 'posture-page') subView = <PosturePage profile={profile} onNewCheck={() => setView('posture')} onBack={() => setView('progress')} />;
   else if (view === 'posture') subView = <PostureCheck onExit={() => setView('posture-page')} />;
 
   return (
@@ -196,6 +200,9 @@ export default function App() {
           </div>
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'exercises' && 'hidden')}>
             <Exercises profile={profile} selectedId={selectedExercise} onSelect={setSelectedExercise} />
+          </div>
+          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'posture-page' && 'hidden')}>
+            <PosturePage profile={profile} onNewCheck={() => setView('posture')} />
           </div>
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'progress' && 'hidden')}>
             <Progress plan={plan} profile={profile} onPosture={() => setView('posture-page')} />

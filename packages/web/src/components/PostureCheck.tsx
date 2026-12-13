@@ -4,6 +4,16 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getProfile, updateProfile, type PostureRecord } from '@/lib/profile';
+import {
+  evaluateFraming,
+  getPoseLandmarker,
+  landmarksToPostureGuess,
+  OneEuro2D,
+  soundCues,
+  warmupPoseLandmarker,
+  type FramingStatus,
+  type PoseGuess,
+} from '@/lib/posturePose';
 
 type Step = 'intro' | 'camera' | 'mark' | 'result';
 const STEPS = [
@@ -46,17 +56,35 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
   const lastRec = useMemo(() => getProfile().postureChecks.at(-1), []);
   const [facing, setFacing] = useState<1 | -1>(lastRec?.facing ?? 1);
   const [tiltDeg, setTiltDeg] = useState(0);
+  const [autoPlaced, setAutoPlaced] = useState(false);
   const [frame, setFrame] = useState<PostureRecord['frame']>(undefined);
   const [result, setResult] = useState<ReturnType<typeof measurePosture> | null>(null);
 
-  useEffect(() => () => wipe(photo.current), []);
+  useEffect(() => { warmupPoseLandmarker(); return () => wipe(photo.current); }, []);
 
-  const load = useCallback(async (blob: Blob, roll = 0) => {
+  const load = useCallback(async (blob: Blob, roll = 0, guess?: PoseGuess | null) => {
     try {
       wipe(photo.current);
       const c = await toCanvas(blob);
       photo.current = c;
-      setPts({});
+      let resolved = guess ?? null;
+      if (!resolved) {
+        try {
+          const lm = await getPoseLandmarker('IMAGE');
+          const res = lm.detect(c);
+          if (res.landmarks[0]) {
+            resolved = landmarksToPostureGuess([res.landmarks[0]], c.width, c.height, false);
+          }
+        } catch { /* fallback to manual placement */ }
+      }
+      if (resolved) {
+        setPts(resolved.pts);
+        setFacing(resolved.facing);
+        setAutoPlaced(true);
+      } else {
+        setPts({});
+        setAutoPlaced(false);
+      }
       setTiltDeg(roll);
       setReady(true); setErr(null); setStep('mark');
     } catch { setErr('That photo could not be opened.'); }
@@ -107,9 +135,9 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
           <button className="-mr-2 p-2" onClick={() => { wipe(photo.current); photo.current = null; onExit(); }}>Close</button>
         </div>
         {step === 'intro' && <Intro onFile={(b) => load(b, 0)} onCamera={() => setStep('camera')} err={err} />}
-        {step === 'camera' && <Camera onShot={(b, roll) => load(b, roll)} onBack={() => setStep('intro')} facing={facing} setFacing={setFacing} last={lastRec?.frame} />}
+        {step === 'camera' && <Camera onShot={(b, roll, guess) => load(b, roll, guess)} onBack={() => setStep('intro')} facing={facing} setFacing={setFacing} last={lastRec?.frame} />}
         {step === 'mark' && ready && photo.current && (
-          <Mark photo={photo.current} pts={pts} setPts={setPts} tiltDeg={tiltDeg} facing={facing} setFacing={setFacing} onMeasure={measure} onBack={() => { wipe(photo.current); photo.current = null; setReady(false); setStep('intro'); }} />
+          <Mark photo={photo.current} pts={pts} setPts={setPts} autoPlaced={autoPlaced} tiltDeg={tiltDeg} facing={facing} setFacing={setFacing} onMeasure={measure} onBack={() => { wipe(photo.current); photo.current = null; setReady(false); setStep('intro'); }} />
         )}
         {step === 'result' && result && <Result m={result} onSave={save} onDiscard={onExit} />}
       </main>
@@ -124,14 +152,14 @@ function Intro({ onFile, onCamera, err }: { onFile: (b: Blob) => void; onCamera:
       <h1 className="mt-6 text-[2rem] font-bold leading-tight tracking-tight">Side photo</h1>
       <p className="mt-1 text-muted-foreground">Measures where your head and shoulders sit from a waist-up side photo. Processed on this phone, never sent anywhere, and deleted right away.</p>
       <ol className="mt-6 list-decimal space-y-3 pl-5 text-base">
-        <li>Prop the phone upright and level at chest height, about 1.5 metres away, with your head to hips inside the silhouette.</li>
-        <li>Wear short sleeves or a fitted top with hair off your neck. Let your near arm hang straight down at your side.</li>
-        <li>Stand as you normally do, look straight ahead, and take three relaxed breaths. Do not correct your posture.</li>
+        <li>Prop the phone upright and level at chest height, about 1.5 metres away.</li>
+        <li>Wear short sleeves or a fitted top with hair off your neck, near arm hanging straight down.</li>
+        <li>Turn sideways and look straight ahead — auto-capture will beep and snap once you’re framed and still.</li>
       </ol>
       <p className="mt-4 text-sm text-muted-foreground">Your forearm sets the scale so no doorway or tape measure is needed. This tracks head and shoulder position, not the curve of your spine.</p>
       {err && <p className="mt-3 text-sm text-destructive">{err}</p>}
       <div className="mt-6 space-y-3 pb-4">
-        <Button size="lg" className="h-14 w-full text-base" onClick={onCamera}>Take photo with a timer</Button>
+        <Button size="lg" className="h-14 w-full text-base" onClick={onCamera}>Open camera</Button>
         <Button variant="outline" size="lg" className="h-14 w-full text-base" onClick={() => input.current?.click()}>Choose a photo</Button>
         <input ref={input} type="file" accept="image/*" className="hidden" aria-label="Choose a photo" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f); }} />
       </div>
@@ -144,12 +172,14 @@ const SILHOUETTE_BODY =
 const SILHOUETTE_ARM = 'M48.5,40.5 C47.5,49 47.5,56 47.5,61 C47.5,68 47.5,75 47.5,81';
 
 /** Waist-up side silhouette guide in 0..100 coordinates, flipped by facing. */
-function Guide({ facing, last }: { facing: 1 | -1; last?: PostureRecord['frame'] }) {
+function Guide({ facing, last, live }: { facing: 1 | -1; last?: PostureRecord['frame']; live?: FramingStatus | null }) {
   const f = facing;
   const n = (v: number) => (v * 100).toFixed(2);
   const g = last && last.hip && last.elbow && last.wrist ? last : null;
   // Silhouette path authored facing right (+1), mirrored around x=50 when facing left (-1)
   const tx = f === -1 ? 'translate(100 0) scale(-1 1)' : undefined;
+  const p = live?.preview;
+  const dotCol = live?.ok ? '#34d399' : '#38bdf8';
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
       {/* level horizon */}
@@ -158,7 +188,7 @@ function Guide({ facing, last }: { facing: 1 | -1; last?: PostureRecord['frame']
       <line x1="50" x2="50" y1="6" y2="96" stroke="rgba(255,255,255,0.4)" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
       <g transform={tx} strokeLinecap="round" strokeLinejoin="round">
         {/* subtle filled waist-up side profile silhouette */}
-        <path d={SILHOUETTE_BODY} fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.65)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
+        <path d={SILHOUETTE_BODY} fill="rgba(255,255,255,0.06)" stroke={live?.ok ? 'rgba(52,211,153,0.85)' : 'rgba(255,255,255,0.65)'} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
         {/* hanging near arm (forearm reference) */}
         <path d={SILHOUETTE_ARM} fill="none" stroke="#f5c542" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
         <circle cx="47.5" cy="61" r="1.4" fill="#f5c542" />
@@ -166,25 +196,46 @@ function Guide({ facing, last }: { facing: 1 | -1; last?: PostureRecord['frame']
       </g>
       {g && (
         <>
-          <line x1={n(g.elbow!.x)} y1={n(g.elbow!.y)} x2={n(g.wrist!.x)} y2={n(g.wrist!.y)} stroke="#f5c542" strokeWidth="2" strokeOpacity="0.85" vectorEffect="non-scaling-stroke" />
+          <line x1={n(g.elbow!.x)} y1={n(g.elbow!.y)} x2={n(g.wrist!.x)} y2={n(g.wrist!.y)} stroke="#f5c542" strokeWidth="2" strokeOpacity="0.6" vectorEffect="non-scaling-stroke" />
           {(['tragus', 'c7', 'acromion', 'hip'] as const).map((k) => g[k] && (
-            <circle key={k} cx={n(g[k]!.x)} cy={n(g[k]!.y)} r="1.2" fill="none" stroke="#7dd3fc" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+            <circle key={k} cx={n(g[k]!.x)} cy={n(g[k]!.y)} r="1.2" fill="none" stroke="#7dd3fc" strokeWidth="1.5" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />
           ))}
         </>
+      )}
+      {p && (
+        <g stroke={dotCol} fill={dotCol} strokeOpacity="0.75" fillOpacity="0.85">
+          <line x1={n(p.ear.x)} y1={n(p.ear.y)} x2={n(p.shoulder.x)} y2={n(p.shoulder.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <line x1={n(p.shoulder.x)} y1={n(p.shoulder.y)} x2={n(p.hip.x)} y2={n(p.hip.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <line x1={n(p.shoulder.x)} y1={n(p.shoulder.y)} x2={n(p.elbow.x)} y2={n(p.elbow.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <line x1={n(p.elbow.x)} y1={n(p.elbow.y)} x2={n(p.wrist.x)} y2={n(p.wrist.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          {[p.ear, p.shoulder, p.elbow, p.wrist, p.hip].map((pt, i) => (
+            <circle key={i} cx={n(pt.x)} cy={n(pt.y)} r="1.6" />
+          ))}
+        </g>
       )}
     </svg>
   );
 }
 
-function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob, roll: number) => void; onBack: () => void; facing: 1 | -1; setFacing: (f: 1 | -1) => void; last?: PostureRecord['frame'] }) {
+function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob, roll: number, guess: PoseGuess | null) => void; onBack: () => void; facing: 1 | -1; setFacing: (f: 1 | -1) => void; last?: PostureRecord['frame'] }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [left, setLeft] = useState<number | null>(null);
+  const [autoState, setAutoState] = useState<'idle' | 'armed' | 'countdown'>('idle');
+  const [autoCount, setAutoCount] = useState<number | null>(null);
+  const [mlReady, setMlReady] = useState(false);
+  const [framing, setFraming] = useState<FramingStatus | null>(null);
   const [dim, setDim] = useState({ w: 340, h: 453 });
   const [tilt, setTilt] = useState<{ pitch: number; roll: number } | null>(null);
   const tiltRef = useRef<{ pitch: number; roll: number } | null>(null);
+  const burstRef = useRef<import('@mediapipe/tasks-vision').NormalizedLandmark[][]>([]);
+  const anchorFilter = useRef(new OneEuro2D());
+  const prevAnchor = useRef<Pt | null>(null);
+  const stillStreak = useRef(0);
+  const autoStateRef = useRef(autoState);
+  autoStateRef.current = autoState;
 
   const stop = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; };
   const fit = () => {
@@ -220,34 +271,118 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
     return () => window.removeEventListener('deviceorientation', on);
   }, []);
 
+  const snapPhoto = useCallback(() => {
+    const v = video.current;
+    if (!v || !v.videoWidth) return;
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    const g = c.getContext('2d')!;
+    // Mirror horizontally to match the natural front-facing preview
+    g.translate(c.width, 0);
+    g.scale(-1, 1);
+    g.drawImage(v, 0, 0);
+    soundCues.shutter();
+    try { navigator.vibrate?.(100); } catch { /* ignore */ }
+    const roll = tiltRef.current?.roll ?? 0;
+    const guess = landmarksToPostureGuess(burstRef.current, c.width, c.height, true);
+    c.toBlob((b) => { stop(); if (b) onShot(b, roll, guess); }, 'image/jpeg', 0.92);
+  }, [onShot]);
+
+  // Live MediaPipe PoseLandmarker framing loop (~12 FPS)
+  useEffect(() => {
+    let dead = false;
+    let raf = 0;
+    let lastInfer = 0;
+    let landmarker: Awaited<ReturnType<typeof getPoseLandmarker>> | null = null;
+
+    getPoseLandmarker('VIDEO')
+      .then((lm) => { if (!dead) { landmarker = lm; setMlReady(true); } })
+      .catch(() => { if (!dead) setMlReady(false); });
+
+    const tick = (now: number) => {
+      if (dead) return;
+      raf = requestAnimationFrame(tick);
+      const v = video.current;
+      if (!landmarker || !v || v.readyState < 2 || !v.videoWidth || now - lastInfer < 80) return;
+      lastInfer = now;
+      try {
+        const res = landmarker.detectForVideo(v, now);
+        const lms = res.landmarks[0];
+        if (lms && lms.length >= 25) {
+          burstRef.current.push(lms);
+          if (burstRef.current.length > 5) burstRef.current.shift();
+        }
+        // Smooth anchor for stillness check
+        let anchor: Pt | null = null;
+        if (lms && lms[11] && lms[12]) {
+          const rawX = 1 - (lms[11].x + lms[12].x) / 2;
+          const rawY = (lms[11].y + lms[12].y) / 2;
+          anchor = anchorFilter.current.filter(rawX, rawY, now);
+        } else {
+          anchorFilter.current.reset();
+        }
+        const status = evaluateFraming(lms, true, tiltRef.current, prevAnchor.current);
+        prevAnchor.current = anchor;
+        setFraming(status);
+        if (status.facing) setFacing(status.facing);
+
+        if (autoStateRef.current === 'armed') {
+          if (status.ok && status.still) {
+            stillStreak.current += 1;
+            if (stillStreak.current >= 5) {
+              stillStreak.current = 0;
+              soundCues.locked();
+              setAutoState('countdown');
+              setAutoCount(3);
+            }
+          } else {
+            stillStreak.current = 0;
+          }
+        } else if (autoStateRef.current === 'countdown' && !status.ok) {
+          // User stepped out of frame during countdown — pause back to armed
+          setAutoState('armed');
+          setAutoCount(null);
+        }
+      } catch { /* ignore transient video frame error */ }
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => { dead = true; cancelAnimationFrame(raf); };
+  }, [setFacing]);
+
+  // Auto-capture 3-2-1 audio countdown
+  useEffect(() => {
+    if (autoState !== 'countdown' || autoCount === null) return;
+    if (autoCount <= 0) {
+      setAutoState('idle');
+      setAutoCount(null);
+      snapPhoto();
+      return;
+    }
+    soundCues.tick();
+    const t = setTimeout(() => setAutoCount((c) => (c === null ? null : c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [autoState, autoCount, snapPhoto]);
+
+  // Manual 10s fallback timer
   useEffect(() => {
     if (left === null) return;
     if (left <= 0) {
-      const v = video.current;
-      if (v && v.videoWidth) {
-        const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
-        const g = c.getContext('2d')!;
-        // Mirror horizontally to match the natural front-facing preview
-        g.translate(c.width, 0);
-        g.scale(-1, 1);
-        g.drawImage(v, 0, 0);
-        try { navigator.vibrate?.(100); } catch { /* ignore */ }
-        const roll = tiltRef.current?.roll ?? 0;
-        c.toBlob((b) => { stop(); if (b) onShot(b, roll); }, 'image/jpeg', 0.92);
-      }
       setLeft(null);
+      snapPhoto();
       return;
     }
+    if (left <= 3) soundCues.tick();
     const t = setTimeout(() => setLeft((l) => (l === null ? null : l - 1)), 1000);
     return () => clearTimeout(t);
-  }, [left, onShot]);
+  }, [left, snapPhoto]);
 
-  const isLevel = tilt !== null && Math.abs(tilt.pitch) <= 3 && Math.abs(tilt.roll) <= 3;
+  const isLevel = tilt !== null && Math.abs(tilt.pitch) <= 4 && Math.abs(tilt.roll) <= 4;
+  const activeCount = autoCount ?? left;
 
   return (
     <>
       <div className="mt-4 flex items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Silhouette guide</h1>
+        <h1 className="text-xl font-semibold">Side guide</h1>
         <div className="flex overflow-hidden rounded-lg border text-sm" role="radiogroup" aria-label="Facing">
           {([[-1, 'Facing left'], [1, 'Facing right']] as const).map(([v, l]) => (
             <button key={v} role="radio" aria-checked={facing === v} onClick={() => setFacing(v)} className={cn('px-3 py-2', facing === v && 'bg-foreground text-background')}>{l}</button>
@@ -255,13 +390,23 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
         </div>
       </div>
       <p className="min-h-10 text-sm text-muted-foreground">
-        Fit your head to hips inside the outline with your near arm hanging straight down along the yellow line.
+        {autoState === 'armed'
+          ? 'Step back into the outline and hold still — it will beep and snap automatically.'
+          : 'Fit your head to hips inside the outline with your near arm hanging straight down.'}
       </p>
       <div ref={box} className="mt-2 flex justify-center">
         <div className="relative overflow-hidden rounded-lg border bg-black" style={{ width: dim.w, height: dim.h }}>
           <video ref={video} playsInline muted onLoadedMetadata={fit} onCanPlay={fit} onResize={fit} className="size-full -scale-x-100 object-cover" />
-          <Guide facing={facing} last={last} />
-          {left !== null && <div className="absolute inset-0 flex items-center justify-center text-[6rem] font-bold text-white/90">{left}</div>}
+          <Guide facing={facing} last={last} live={framing} />
+          {framing && (
+            <div className={cn(
+              'pointer-events-none absolute inset-x-2 top-2 rounded-md px-2.5 py-1 text-center text-xs font-medium backdrop-blur-sm',
+              framing.ok ? 'bg-emerald-500/80 text-white' : 'bg-black/65 text-white/90',
+            )}>
+              {framing.hint}
+            </div>
+          )}
+          {activeCount !== null && <div className="absolute inset-0 flex items-center justify-center text-[6rem] font-bold text-white/90 drop-shadow">{activeCount}</div>}
         </div>
       </div>
       <p className={cn('mt-2 text-center text-sm', isLevel ? 'text-foreground' : 'text-muted-foreground')}>
@@ -269,12 +414,35 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
           ? 'Keep the phone upright and level.'
           : isLevel
             ? 'Phone is level.'
-            : `Tilt: ${Math.abs(tilt.pitch) > 3 ? `${Math.abs(tilt.pitch)}° ${tilt.pitch > 0 ? 'back' : 'forward'}` : `${Math.abs(tilt.roll)}° sideways`}.`}
+            : `Tilt: ${Math.abs(tilt.pitch) > 4 ? `${Math.abs(tilt.pitch)}° ${tilt.pitch > 0 ? 'back' : 'forward'}` : `${Math.abs(tilt.roll)}° sideways`}.`}
       </p>
       {msg && <p className="mt-2 text-sm text-destructive">{msg}</p>}
-      <div className="mt-3 flex gap-3 pb-4">
-        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={() => { stop(); onBack(); }}>Back</Button>
-        <Button size="lg" className="h-14 flex-[2] text-base" disabled={left !== null || !!msg} onClick={() => setLeft(10)}>Start 10 s</Button>
+      <div className="mt-3 flex gap-2 pb-4">
+        <Button variant="outline" size="lg" className="h-14 px-4 text-base" onClick={() => { stop(); onBack(); }}>Back</Button>
+        {mlReady && (
+          <Button
+            size="lg"
+            variant={autoState !== 'idle' ? 'secondary' : 'default'}
+            className="h-14 flex-[2] text-base"
+            disabled={left !== null || !!msg}
+            onClick={() => {
+              soundCues.unlock();
+              if (autoState === 'idle') { stillStreak.current = 0; setAutoState('armed'); }
+              else { setAutoState('idle'); setAutoCount(null); }
+            }}
+          >
+            {autoState === 'idle' ? 'Auto-capture' : 'Cancel auto'}
+          </Button>
+        )}
+        <Button
+          size="lg"
+          variant={mlReady ? 'outline' : 'default'}
+          className={cn('h-14 text-base', mlReady ? 'px-4' : 'flex-[2]')}
+          disabled={left !== null || autoState !== 'idle' || !!msg}
+          onClick={() => { soundCues.unlock(); setLeft(10); }}
+        >
+          10s timer
+        </Button>
       </div>
     </>
   );
@@ -298,15 +466,15 @@ function LandmarkPreview({ active, facing }: { active: Key; facing: 1 | -1 }) {
   );
 }
 
-function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBack }: {
+function Mark({ photo, pts, setPts, autoPlaced, tiltDeg, facing, setFacing, onMeasure, onBack }: {
   photo: HTMLCanvasElement; pts: Partial<Record<Key, Pt>>; setPts: (f: (p: Partial<Record<Key, Pt>>) => Partial<Record<Key, Pt>>) => void;
-  tiltDeg: number; facing: 1 | -1; setFacing: (f: 1 | -1) => void; onMeasure: () => void; onBack: () => void;
+  autoPlaced: boolean; tiltDeg: number; facing: 1 | -1; setFacing: (f: 1 | -1) => void; onMeasure: () => void; onBack: () => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const loupe = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 340, h: 450 });
-  const [selected, setSelected] = useState<Key>('elbow');
+  const [selected, setSelected] = useState<Key>(autoPlaced ? 'c7' : 'elbow');
   const drag = useRef<Key | null>(null);
   const advanceOnUp = useRef(false);
   const [active, setActive] = useState<{ x: number; y: number; sx: number; sy: number; color: string } | null>(null);
@@ -434,7 +602,11 @@ function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBac
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{placed} / {STEPS.length}</span>
           </div>
           <p className="mt-0.5 text-sm leading-snug text-muted-foreground">
-            {pts[selected] ? `Tap photo or drag pin to move ${curStep.short.toLowerCase()}.` : curStep.help}
+            {autoPlaced && selected === 'c7'
+              ? 'Pins auto-placed. Drag Base of neck to your neck bump, or tap Measure.'
+              : pts[selected]
+                ? `Tap photo or drag pin to move ${curStep.short.toLowerCase()}.`
+                : curStep.help}
           </p>
         </div>
       </div>
