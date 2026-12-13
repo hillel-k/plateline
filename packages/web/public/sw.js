@@ -1,7 +1,7 @@
 /* Plateline service worker: the app shell works offline.
    Network first so a new version is picked up as soon as the phone is online; the cache is the fallback. */
 const CACHE = 'plateline-shell-v3';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './male_base_mesh.glb'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
