@@ -50,7 +50,7 @@ const SLOTS: Record<Kind, string[][]> = {
 const POSTURE_SLOTS: Record<Kind, string[][]> = {
   full: [['scap', 'back_ext']],
   upper: [['scap', 'back_ext']],
-  lower: [],
+  lower: [['scap', 'rear_delt']],
   push: [],
   pull: [['scap', 'back_ext']],
   legs: [],

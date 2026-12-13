@@ -11,6 +11,8 @@ export interface MobilityItem {
   seconds: number;
   sides: 1 | 2;
   area: 'thoracic' | 'chest' | 'hips' | 'neck' | 'shoulder';
+  /** Lower = earlier in a short routine. */
+  rank?: number;
   evidence: 'weak' | 'weak-moderate';
 }
 
@@ -20,7 +22,8 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
   { id: 'doorway_pec', name: 'Doorway chest stretch', cue: 'Forearm on a door frame, elbow at shoulder height, step through until you feel a stretch across the front of the chest. Keep ribs down.', seconds: 30, sides: 2, area: 'chest', evidence: 'weak' },
   { id: 'cat_camel', name: 'Cat and camel', cue: 'On hands and knees, slowly round your back, then slowly arch it. Move through the upper back, not just the lower.', seconds: 40, sides: 1, area: 'thoracic', evidence: 'weak' },
   { id: 'wall_angel', name: 'Wall slide', cue: 'Stand with your back and head near a wall, arms bent beside you. Slide the arms up and down without arching your lower back.', seconds: 40, sides: 1, area: 'shoulder', evidence: 'weak' },
-  { id: 'hip_flexor', name: 'Hip flexor stretch', cue: 'Half kneeling, tuck the pelvis under and shift forward gently until you feel the front of the back hip.', seconds: 30, sides: 2, area: 'hips', evidence: 'weak' },
+  { id: 'upper_trap', name: 'Neck side stretch', cue: 'Sit tall, drop one shoulder, and tilt your ear away from it until you feel the side of the neck. Keep the shoulder down.', seconds: 30, sides: 2, area: 'neck', evidence: 'weak' },
+  { id: 'hip_flexor', name: 'Hip flexor stretch', cue: 'Half kneeling, tuck the pelvis under and shift forward gently until you feel the front of the back hip.', seconds: 30, sides: 2, area: 'hips', evidence: 'weak', rank: 9 },
   { id: 'chin_tuck', name: 'Chin tuck', cue: 'Lying or standing, draw the chin straight back as if making a double chin. Hold briefly, release, repeat slowly.', seconds: 40, sides: 1, area: 'neck', evidence: 'weak' },
 ];
 
@@ -33,7 +36,8 @@ export interface MobilityStep {
 
 /** Items in order of how well they are supported, trimmed to about `minutes`. */
 export function buildMobility(minutes = 5): MobilityStep[] {
-  const order = [...MOBILITY_ITEMS].sort((a, b) => (a.evidence === b.evidence ? 0 : a.evidence === 'weak-moderate' ? -1 : 1));
+  const ev = (i: MobilityItem) => (i.evidence === 'weak-moderate' ? 0 : 1);
+  const order = [...MOBILITY_ITEMS].sort((a, b) => (a.rank ?? 5) - (b.rank ?? 5) || ev(a) - ev(b));
   const steps: MobilityStep[] = [];
   let total = 0;
   for (const item of order) {

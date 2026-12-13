@@ -209,6 +209,7 @@ export function Workout({ name, defs, onExit }: { name: string; defs: DemoExerci
         </div>
         <h1 className="mt-3 text-[2rem] font-bold leading-tight tracking-tight [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-2xl">{run.def.name}</h1>
         <p className="text-sm text-muted-foreground [@media(max-height:600px)]:hidden">{lastTimeText(run)}</p>
+        {run.def.cue && <p className="mt-2 text-sm leading-snug text-muted-foreground/80 [@media(max-height:700px)]:hidden">{run.def.cue}</p>}
 
         <div className="mt-5 flex items-end justify-between border-b pb-4 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:pb-3">
           <div>

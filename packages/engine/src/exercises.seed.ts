@@ -7,7 +7,7 @@ import type { Exercise, ExerciseMuscle } from './catalog';
 const P = (muscle: string): ExerciseMuscle => ({ muscle, role: 'primary' });
 const S = (muscle: string): ExerciseMuscle => ({ muscle, role: 'secondary' });
 
-export const SEED_EXERCISES: Exercise[] = [
+const RAW: Exercise[] = [
   // ---- bodyweight
   { id: 'push_up', name: 'Push-up', pattern: 'h_push', mechanic: 'compound', loadSource: 'bodyweight', bwCoef: 0.64, muscles: [P('chest'), S('front_delts'), S('triceps')], repRange: [8, 20], progressionGroup: 'push_up' },
   { id: 'feet_elevated_push_up', name: 'Feet-elevated push-up', pattern: 'h_push', mechanic: 'compound', loadSource: 'bodyweight', bwCoef: 0.74, requires: ['step_or_box'], muscles: [P('chest'), S('front_delts'), S('triceps')], repRange: [8, 20], progressionGroup: 'push_up' },
@@ -91,6 +91,69 @@ export const SEED_EXERCISES: Exercise[] = [
   { id: 'db_single_leg_rdl', name: 'Single-leg dumbbell Romanian deadlift', pattern: 'hinge', mechanic: 'compound', loadSource: 'dumbbells', unilateral: true, muscles: [P('hamstrings'), P('glutes'), S('lower_back')], repRange: [8, 12] },
   { id: 'db_calf_raise', name: 'Dumbbell calf raise', pattern: 'calf', mechanic: 'isolation', loadSource: 'dumbbells', muscles: [P('calves')], repRange: [10, 20] },
   { id: 'db_good_morning', name: 'Dumbbell good morning', pattern: 'back_ext', mechanic: 'compound', loadSource: 'dumbbells', muscles: [P('lower_back'), P('glutes'), S('hamstrings')], repRange: [10, 15] },
+  // ---- rounded-shoulder work: lower and mid trapezius, serratus, external rotators
+  { id: 'prone_w_raise', name: 'Prone W raise', pattern: 'scap', mechanic: 'isolation', loadSource: 'bodyweight', bwCoef: 0.05, muscles: [P('lower_traps'), P('rear_delts'), S('upper_back')], repRange: [10, 20] },
+  { id: 'prone_cobra', name: 'Prone cobra', pattern: 'back_ext', mechanic: 'isolation', loadSource: 'bodyweight', bwCoef: 0.25, muscles: [P('upper_back'), P('lower_back'), S('lower_traps')], repRange: [8, 15] },
+  { id: 'band_y_raise', name: 'Band Y raise', pattern: 'scap', mechanic: 'isolation', loadSource: 'loop_band', muscles: [P('lower_traps'), S('rear_delts'), S('serratus')], repRange: [10, 20] },
+  { id: 'band_w_pull', name: 'Band W pull', pattern: 'rear_delt', mechanic: 'isolation', loadSource: 'loop_band', muscles: [P('rear_delts'), P('upper_back'), S('lower_traps')], repRange: [12, 25] },
+  { id: 'db_incline_y_raise', name: 'Incline dumbbell Y raise', pattern: 'scap', mechanic: 'isolation', loadSource: 'dumbbells', requires: ['bench'], muscles: [P('lower_traps'), S('rear_delts'), S('serratus')], repRange: [10, 20] },
+  { id: 'db_side_lying_external_rotation', name: 'Side-lying external rotation', pattern: 'rear_delt', mechanic: 'isolation', loadSource: 'dumbbells', unilateral: true, muscles: [P('rear_delts'), S('upper_back')], repRange: [12, 20] },
 ];
+
+const CUES: Record<string, string> = {
+  push_up: 'At the top, push the floor away so your shoulder blades spread.',
+  feet_elevated_push_up: 'At the top, push the floor away so your shoulder blades spread.',
+  incline_push_up: 'At the top, push the floor away so your shoulder blades spread.',
+  pull_up: 'Start by pulling your shoulder blades down, then bend the elbows.',
+  chin_up: 'Start by pulling your shoulder blades down, then bend the elbows.',
+  assisted_pull_up: 'Start by pulling your shoulder blades down, then bend the elbows.',
+  inverted_row: 'Keep the body straight and finish with your shoulder blades back and down.',
+  suspension_row: 'Keep the body straight and finish with your shoulder blades back and down.',
+  band_chest_press: 'Shoulders down and back, chest up. Do not let them roll forward at the end.',
+  band_overhead_press: 'Ribs down, press straight up. Do not arch your lower back.',
+  db_shoulder_press: 'Ribs down, press straight up. Do not arch your lower back.',
+  band_row: 'Pull the elbows back and squeeze the shoulder blades together and down.',
+  band_single_arm_row: 'Pull the elbow back and squeeze the shoulder blade toward your spine.',
+  db_row: 'Pull the elbow to your hip and keep the shoulder blade moving back.',
+  db_chest_supported_row: 'Squeeze the shoulder blades together at the top and pause one second.',
+  barbell_row: 'Keep your chest up and pull the shoulder blades together at the top.',
+  band_pulldown: 'Chest up, pull the elbows down and back. Do not shrug.',
+  lat_pulldown: 'Chest up, pull the elbows down and back. Do not shrug.',
+  band_face_pull: 'Pull to eye level with elbows high, then spread the hands apart.',
+  suspension_face_pull: 'Pull to eye level with elbows high, then spread the hands apart.',
+  band_pull_apart: 'Arms straight. Spread the band by pulling the shoulder blades together.',
+  band_reverse_fly: 'Lead with the elbows. Keep your neck long and shoulders down.',
+  db_reverse_fly: 'Lead with the elbows. Keep your neck long and shoulders down.',
+  prone_t_raise: 'Thumbs up. Lift by squeezing the shoulder blades, not by shrugging.',
+  prone_y_raise: 'Thumbs up. Draw the shoulder blades down toward your back pockets as you lift.',
+  prone_w_raise: 'Elbows bent, pull them back and down, squeezing the shoulder blades.',
+  band_y_raise: 'Thumbs up. Lift in a Y with the shoulder blades moving down, not up.',
+  db_incline_y_raise: 'Chest on the bench, thumbs up, shoulders away from your ears.',
+  band_wall_slide: 'Forearms on the wall, slide up while keeping the ribs down and shoulders away from the ears.',
+  scap_push_up: 'Arms straight. Let the chest sink, then push the floor away and round the upper back slightly.',
+  band_external_rotation: 'Elbow pinned to your side. Rotate out without shrugging.',
+  db_side_lying_external_rotation: 'Elbow pinned to your side. Rotate up slowly without shrugging.',
+  band_w_pull: 'Pull the hands apart and back, elbows down, shoulder blades together.',
+  back_extension_floor: 'Lift the chest, not the chin. Look at the floor and keep the neck long.',
+  prone_cobra: 'Turn the palms out, lift the chest and squeeze the shoulder blades. Neck long.',
+  band_good_morning: 'Push the hips back, keep the chest up and the back long.',
+  db_good_morning: 'Push the hips back, keep the chest up and the back long.',
+  band_straight_arm_pulldown: 'Arms straight, pull down with the lats and keep the ribs down.',
+  db_pullover: 'Ribs down, reach back and pull the arms over with your lats.',
+  band_chest_fly: 'Open the chest without letting the shoulders roll forward.',
+  db_chest_fly: 'Open the chest without letting the shoulders roll forward.',
+  band_lateral_raise: 'Lift to shoulder height, shoulders down away from the ears.',
+  db_lateral_raise: 'Lift to shoulder height, shoulders down away from the ears.',
+  db_rdl: 'Hips back, chest up, back long.',
+  band_rdl: 'Hips back, chest up, back long.',
+};
+const PATTERN_CUES: Record<string, string> = {
+  h_pull: 'Pull the shoulder blades back and down as you row.',
+  rear_delt: 'Keep the shoulders down and away from your ears.',
+  scap: 'Move from the shoulder blades, not the neck.',
+  back_ext: 'Lift the chest, not the chin. Neck long.',
+};
+
+export const SEED_EXERCISES: Exercise[] = RAW.map((e) => ({ ...e, cue: CUES[e.id] ?? PATTERN_CUES[e.pattern] }));
 
 export const SEED_BY_ID: Record<string, Exercise> = Object.fromEntries(SEED_EXERCISES.map((e) => [e.id, e]));

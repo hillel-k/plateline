@@ -82,6 +82,7 @@ export function buildPlan(p: Profile): Plan {
         muscles: ex.muscles.filter((m) => m.role === 'primary').map((m) => pretty(m.muscle)).join(' · '),
         sets: g.sets,
         target: { repMin: g.repMin, repMax: g.repMax, rir: block[cycle - 1]!.rirBySet[0]! },
+        cue: p.cues ? ex.cue : undefined,
         lastTime: saved ? 'Targets follow your last session' : reps && start ? `From your baseline of ${reps} reps` : 'First time doing this one',
         weightMatch: true,
         expandRepRange: true,

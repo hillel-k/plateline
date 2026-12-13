@@ -152,6 +152,8 @@ export interface Exercise {
   repRange?: [number, number];
   /** Exercises sharing a group are progressions of each other, easiest first. */
   progressionGroup?: string;
+  /** One short form cue shown quietly during the exercise. Our own wording. */
+  cue?: string;
   /** Ladder step bigger than this share of e makes rep-first the default. */
 }
 

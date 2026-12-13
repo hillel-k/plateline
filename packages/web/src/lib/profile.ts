@@ -30,6 +30,8 @@ export interface Profile {
   posture: boolean;
   /** show the optional mobility routine */
   mobility: boolean;
+  /** show a one-line form cue under the exercise name */
+  cues: boolean;
 }
 
 export const DEFAULT_PROFILE: Profile = {
@@ -48,6 +50,7 @@ export const DEFAULT_PROFILE: Profile = {
   sample: false,
   posture: false,
   mobility: false,
+  cues: true,
 };
 
 const KEY = 'plateline.v1';

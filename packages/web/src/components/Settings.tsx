@@ -74,10 +74,11 @@ export function Settings({ profile, onEditGym }: { profile: Profile; onEditGym: 
 
         <H>Focus</H>
         <div className="divide-y border-y">
-          <Row label="Extra upper-back work" hint="Adds rows, back extensions and shoulder-blade work, and plans more pulling than pushing."><Switch on={profile.posture} onChange={(v) => updateProfile({ posture: v })} label="Extra upper-back work" /></Row>
-          <Row label="Mobility routine" hint="Optional, about 5 minutes."><Switch on={profile.mobility} onChange={(v) => updateProfile({ mobility: v })} label="Mobility routine" /></Row>
+          <Row label="Rounded shoulders focus" hint="Adds work for the mid back, shoulder blades and rear shoulders, and plans more pulling than pushing."><Switch on={profile.posture} onChange={(v) => updateProfile({ posture: v })} label="Rounded shoulders focus" /></Row>
+          <Row label="Mobility routine" hint="Optional, about 5 minutes: chest, neck and upper back."><Switch on={profile.mobility} onChange={(v) => updateProfile({ mobility: v })} label="Mobility routine" /></Row>
+          <Row label="Form cues" hint="One short line under each exercise name."><Switch on={profile.cues} onChange={(v) => updateProfile({ cues: v })} label="Form cues" /></Row>
         </div>
-        <p className="mt-2 text-sm text-muted-foreground">This builds muscle that supports how you stand. It does not treat a spinal curve, and there is little evidence that stretching on its own changes posture. For a diagnosis or curve-specific exercises, ask a physiotherapist.</p>
+        <p className="mt-2 text-sm text-muted-foreground">This builds the muscles that hold your shoulders back. Studies show exercise can change the curve a little, and stretching alone does not. See a physiotherapist if you have pain or a rigid curve.</p>
 
         <H>During a workout</H>
         <div className="divide-y border-y">

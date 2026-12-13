@@ -9,6 +9,8 @@ export interface DemoExercise {
   target: Target;
   /** shown under the name */
   lastTime: string;
+  /** one short form cue */
+  cue?: string;
   weightMatch: boolean;
   expandRepRange: boolean;
   /** Existing history. `null` = never done: the app asks for a calibration set. */
