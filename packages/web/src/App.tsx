@@ -20,7 +20,7 @@ import { clearActiveWorkout, loadText, type Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'mobility' | 'posture' | 'posture-page';
+type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'mobility' | 'mobility-pelvic' | 'posture' | 'posture-page';
 
 const ACTIVE_KEY = 'plateline.activeWorkout.v1';
 function loadActiveWorkout(): { current: string; short: boolean; startedAt: number } | null {
@@ -110,7 +110,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'mobility' || view === 'posture' ||
+    view === 'gym' || view === 'workout' || view === 'mobility' || view === 'mobility-pelvic' || view === 'posture' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -134,7 +134,7 @@ export default function App() {
       fromPopRef.current = true;
       pushedRef.current = false;
       if (view === 'exercises' && selectedExercise !== null) setSelectedExercise(null);
-      else if (view === 'posture') setView('posture-page');
+      else if (view === 'posture' || view === 'mobility-pelvic') setView('posture-page');
       else if (view === 'workout') finish(null);
       else setView('program');
     };
@@ -172,6 +172,7 @@ export default function App() {
     const sessionKey = current + (short ? '-short' : '');
     subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${w.name} (short)` : w.name} defs={plan.exercisesFor(current, short)} onExit={finish} swap={swap} />;
   } else if (view === 'mobility') subView = <Mobility onExit={() => setView('program')} />;
+  else if (view === 'mobility-pelvic') subView = <Mobility minutes={6} focus="pelvic" onExit={() => setView('posture-page')} />;
   else if (view === 'posture') subView = <PostureCheck onExit={() => setView('posture-page')} />;
 
   return (
@@ -202,7 +203,7 @@ export default function App() {
             <Exercises profile={profile} selectedId={selectedExercise} onSelect={setSelectedExercise} />
           </div>
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'posture-page' && 'hidden')}>
-            <PosturePage profile={profile} onNewCheck={() => setView('posture')} />
+            <PosturePage profile={profile} onNewCheck={() => setView('posture')} onPelvicRoutine={() => setView('mobility-pelvic')} />
           </div>
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'progress' && 'hidden')}>
             <Progress plan={plan} profile={profile} onPosture={() => setView('posture-page')} />

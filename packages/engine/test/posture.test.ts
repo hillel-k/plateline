@@ -47,6 +47,14 @@ describe('mobility routine', () => {
     const sided = steps.filter((s) => s.side === 1).length;
     expect(steps.filter((s) => s.side === 2).length).toBe(sided);
   });
+  it('builds the pelvic tilt routine with both sides and honest evidence', () => {
+    const steps = buildMobility(6, 'pelvic');
+    expect(steps.length).toBeGreaterThanOrEqual(4);
+    const sided = steps.filter((s) => s.side === 1).length;
+    expect(steps.filter((s) => s.side === 2).length).toBe(sided);
+    expect(steps.every((s) => s.item.focus === 'pelvic')).toBe(true);
+  });
+
   it('items have honest evidence labels and cues', () => {
     for (const i of MOBILITY_ITEMS) { expect(['weak', 'weak-moderate']).toContain(i.evidence); expect(i.cue.length).toBeGreaterThan(20); }
   });
