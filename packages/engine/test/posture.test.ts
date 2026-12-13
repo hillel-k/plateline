@@ -17,7 +17,7 @@ describe('posture emphasis', () => {
     expect(pats(off).some((p) => p === 'scap' || p === 'back_ext')).toBe(false);
     const all = on.balance.pull + on.balance.posture;
     expect(all / on.balance.push).toBeGreaterThanOrEqual(1.2);
-    expect(all / on.balance.push).toBeLessThanOrEqual(1.8);
+    expect(all / on.balance.push).toBeLessThanOrEqual(2.2);
     expect(on.balance.posture).toBeGreaterThanOrEqual(10);
     expect(off.balance.posture).toBe(0);
     expect(programIsFeasible(on, gym)).toBe(true);

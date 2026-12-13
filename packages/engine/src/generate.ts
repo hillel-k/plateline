@@ -42,13 +42,15 @@ export interface GenerateOptions {
 }
 
 const WORK_SECONDS = 40;
+/** Rest after a set: heavy multi-joint lifts get half again as long as the base, isolation and small accessories the base. */
+export const restFor = (e: Pick<Exercise, 'mechanic'>, base = 60): number => Math.round(base * (e.mechanic === 'compound' ? 1.5 : 1));
 /** Rough session length: each set is about 40 s of work plus the rest, plus a short warm-up. */
-export function estimateMinutes(sets: number[], restSeconds = 60): number {
-  const total = sets.reduce((n, s) => n + s * (WORK_SECONDS + restSeconds) + 20, 0);
+export function estimateMinutes(sets: number[], restSeconds: number | number[] = 60): number {
+  const total = sets.reduce((n, s, i) => n + s * (WORK_SECONDS + (Array.isArray(restSeconds) ? restSeconds[i] ?? 60 : restSeconds)) + 20, 0);
   return Math.round(total / 60 + 2);
 }
 /** Dropped first when a session runs long; everything else keeps its slot order. */
-const DROP_FIRST = ['calf', 'core', 'biceps', 'chest_iso', 'lat_iso', 'rear_delt'];
+const DROP_FIRST = ['calf', 'core', 'biceps', 'chest_iso', 'lat_iso'];
 
 type Kind = GeneratedWorkout['kind'];
 const SLOTS: Record<Kind, string[][]> = {
@@ -105,6 +107,7 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
     note = 'With your current equipment, full-body workouts cover the most. Add equipment to unlock body-part splits.';
   }
 
+  const byIdAll = new Map(pool.map((e) => [e.id, e]));
   const used = new Map<string, number>(); // exercise id -> times used this week
   const letter = new Map<Kind, number>();
   const workouts: GeneratedWorkout[] = kinds.map((kind, wi) => {
@@ -133,10 +136,15 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
     // trim to the time cap: drop minor accessories first, then from the end, never below 4 exercises
     const cap = o.maxMinutes ?? 40;
     const patOf = (x: GeneratedExercise) => pool.find((e) => e.id === x.exerciseId)?.pattern ?? '';
-    const minutes = () => estimateMinutes(exs.map((x) => x.sets), o.restSeconds);
+    const minutes = () => estimateMinutes(exs.map((x) => x.sets), exs.map((x) => restFor(byIdAll.get(x.exerciseId) ?? { mechanic: 'isolation' as const }, o.restSeconds)));
     while (exs.length > 4 && minutes() > cap) {
       let at = -1;
       for (const pat of DROP_FIRST) { at = exs.map(patOf).lastIndexOf(pat); if (at >= 0) break; }
+      if (at < 0) { // shave a set off a 3-set posture exercise before losing any exercise (trials used 2 to 3)
+        const cut = exs.findIndex((x) => x.sets > 2 && POSTURE_WORK.includes(patOf(x)));
+        if (cut >= 0) { exs[cut]!.sets = 2; continue; }
+        at = exs.map(patOf).lastIndexOf('rear_delt');
+      }
       if (at < 0) for (let i = exs.length - 1; i >= 0; i--) if (!POSTURE_WORK.includes(patOf(exs[i]!))) { at = i; break; } // keep the posture work
       exs.splice(at >= 0 ? at : exs.length - 1, 1);
     }

@@ -240,7 +240,13 @@ export function Workout({ name, defs, onExit, swap }: { name: string; defs: Demo
             <div className={cn('text-5xl font-semibold tabular-nums leading-none [@media(max-height:700px)]:text-4xl', resting && restLeft <= 5 && 'animate-pulse')}>{done ? '–:––' : mmss(resting ? restLeft : workSecs)}</div>
             {resting && planned && <div className="mt-2 text-sm text-muted-foreground">Next: {planned.reps} reps, {loadText(run.def.kind, planned.entry.label, planned.entry.ext)}</div>}
           </div>
-          {resting && <button className="-my-3 py-3 pl-4 text-sm text-muted-foreground underline underline-offset-4" onClick={() => w.setRestEndsAt(null)}>Skip rest</button>}
+          {resting && (
+            <div className="flex items-center gap-2 text-sm">
+              <button onClick={() => w.adjustRest(-15)} className="h-10 min-w-12 rounded-lg border px-3 tabular-nums active:bg-muted/50" aria-label="15 seconds less rest">−15</button>
+              <button onClick={() => w.adjustRest(15)} className="h-10 min-w-12 rounded-lg border px-3 tabular-nums active:bg-muted/50" aria-label="15 seconds more rest">+15</button>
+              <button className="-my-3 py-3 pl-2 text-muted-foreground underline underline-offset-4" onClick={() => w.setRestEndsAt(null)}>Skip</button>
+            </div>
+          )}
         </div>
 
         <div className="border-b py-4 [@media(max-height:700px)]:py-2">

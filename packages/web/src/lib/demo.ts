@@ -22,4 +22,6 @@ export interface DemoExercise {
   kind: 'band' | 'bodyweight' | 'weights';
   model: LoadModel;
   bodyweight: number;
+  /** seconds of rest after each set of this exercise */
+  rest: number;
 }

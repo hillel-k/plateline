@@ -137,13 +137,17 @@ export function useWorkout(defs: DemoExercise[]) {
     if (exIdx >= runs.length - 1) setFinished(true); // it was the last one
   }, [exIdx, run, runs.length]);
 
+  /** add or remove seconds on the running rest timer; going to zero ends it */
+  const adjustRest = useCallback((secs: number) => {
+    setRestEndsAt((t) => (t === null ? t : t + secs * 1000 <= Date.now() + 1000 ? Date.now() : t + secs * 1000));
+  }, []);
+
   const finishNow = useCallback(() => { setUndo(null); setRestEndsAt(null); setFinished(true); }, []);
 
   /** minutes left if nothing is skipped */
   const minutesLeft = useMemo(() => {
-    const rest = getProfile().settings.restSeconds;
-    const sets = runs.slice(exIdx).reduce((n, r) => n + Math.max(0, r.def.sets - r.logged.length), 0);
-    return Math.max(1, Math.round((sets * (40 + rest)) / 60));
+    const secs = runs.slice(exIdx).reduce((n, r) => n + Math.max(0, r.def.sets - r.logged.length) * (40 + r.def.rest), 0);
+    return Math.max(1, Math.round(secs / 60));
   }, [runs, exIdx]);
 
   const patch = useCallback((fn: (r: Run) => Run) => setRuns((rs) => rs.map((r, i) => (i === exIdx ? fn(r) : r))), [exIdx]);
@@ -163,7 +167,7 @@ export function useWorkout(defs: DemoExercise[]) {
           { j, ext, label, reps, rir, plannedReps: planned?.reps ?? null, plannedExt: planned?.entry.ext ?? null, plannedLabel: planned?.entry.label ?? null, asPlanned },
         ],
       }));
-      setRestEndsAt(j < run.def.sets ? Date.now() + getProfile().settings.restSeconds * 1000 : null);
+      setRestEndsAt(j < run.def.sets ? Date.now() + run.def.rest * 1000 : null);
     },
     [exIdx, run, rx, patch, runs, restEndsAt],
   );
@@ -220,5 +224,5 @@ export function useWorkout(defs: DemoExercise[]) {
     return () => clearTimeout(t);
   }, [undo]);
 
-  return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, replaceCurrent, skipCurrent, finishNow, minutesLeft, logSet, doUndo, applyFix, next, restart };
+  return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, replaceCurrent, skipCurrent, adjustRest, finishNow, minutesLeft, logSet, doUndo, applyFix, next, restart };
 }

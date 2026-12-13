@@ -1,5 +1,5 @@
 import {
-  alternatives, baselineFromMaxReps, estimateMinutes, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
+  alternatives, baselineFromMaxReps, estimateMinutes, restFor, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
   type CycleTarget, type Exercise, type GeneratedProgram, type VolumeSet,
 } from '@plateline/engine';
 import type { DemoExercise } from './demo';
@@ -83,7 +83,7 @@ export function buildPlan(p: Profile): Plan {
       today: date === today,
       name: w.name,
       status: done ? 'done' : w.id === firstUndone?.id ? 'next' : 'upcoming',
-      minutes: estimateMinutes(w.exercises.map((e) => e.sets), p.settings.restSeconds),
+      minutes: estimateMinutes(w.exercises.map((e) => e.sets), w.exercises.map((e) => restFor(SEED_BY_ID[e.exerciseId]!, p.settings.restSeconds))),
       exercises: w.exercises.map((e) => ({ id: e.exerciseId, name: e.name, sets: e.sets, repMin: e.repMin, repMax: e.repMax, kind: kindOf(SEED_BY_ID[e.exerciseId]!) })),
     };
   });
@@ -127,6 +127,7 @@ export function buildPlan(p: Profile): Plan {
       kind: kindOf(ex),
       model: r.model,
       bodyweight: bw,
+      rest: restFor(ex, p.settings.restSeconds),
     };
   };
   const exercisesFor = (workoutId: string): DemoExercise[] => {
