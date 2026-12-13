@@ -1,10 +1,11 @@
 # Plateline (working name)
 
-Self-hosted, mobile-first training app. This repo currently holds **M1: the engine**: pure TypeScript,
-no UI, no I/O, so the same code can run on the phone (offline), on a server, and in tests.
+Self-hosted, mobile-first strength training companion. It builds a program for the equipment you have, tells you
+what load and reps to aim for each set, learns from what you log, and can lean the program toward fixing rounded
+shoulders. Your data stays on your own server. The engine (`packages/engine`) is pure TypeScript with no UI and no I/O.
 
-Not affiliated with MacroFactor. See `docs/PLAN.md` for the design, the evidence labels
-(OFFICIAL / COMMUNITY / YOUR DESIGN) and the open questions.
+The evidence behind the exercise choices is in `docs/EVIDENCE.md`, `docs/PROTOCOLS.md` and `docs/POSTURE_ALGORITHM.md`.
+The progression numbers are my own design and are tunable in `packages/engine/src/config.ts`.
 
 ## Prototype (packages/web)
 
@@ -44,4 +45,4 @@ Every numeric default lives in `src/config.ts` and is tunable.
 `test/robustness.test.ts` runs simulated lifters whose true physiology differs from the engine's model
 (other curve shapes, fatigue rates, daily readiness noise, noisy or biased RIR, real strength gains) and
 measures how close each set lands to its target RIR. Against the first version, sets landing 2+ reps too easy
-fell from 43% to 7%, and fast-improving lifters went from 84% to 9%. See `docs/PLAN.md`, Appendix D.
+fell from 43% to 7%, and fast-improving lifters went from 84% to 9%..

@@ -1,5 +1,5 @@
 /**
- * Every numeric default of the engine. All are YOUR DESIGN (see docs/PLAN.md) and tunable.
+ * Every numeric default of the engine. All are YOUR DESIGN and tunable.
  * Pass a partial override to any function that takes `cfg`.
  */
 export interface EngineConfig {
