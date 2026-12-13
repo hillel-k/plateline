@@ -4,6 +4,9 @@ import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Switch } from '@/components/Bits';
 import type { SwapApi } from '@/lib/swap';
+import { useProfile } from '@/lib/profile';
+import { dateLabel } from '@/lib/dates';
+import { Pose, hasPose } from '@/components/Pose';
 
 /**
  * Details for one exercise, with a way to replace it.
@@ -23,6 +26,7 @@ export function ExerciseSheet({ id, open, onOpenChange, api, canSwap = true, ses
   const [always, setAlways] = useState(false);
   useEffect(() => { if (open) { setView('detail'); setAlways(false); } }, [open, id]);
 
+  const hist = useProfile().history[id] ?? [];
   const d = api.detail(id);
   if (!d) return null;
   const orig = api.original(id);
@@ -38,12 +42,26 @@ export function ExerciseSheet({ id, open, onOpenChange, api, canSwap = true, ses
               <DrawerTitle>{d.name}</DrawerTitle>
               <DrawerDescription>{d.equipment} · {d.reps}</DrawerDescription>
             </DrawerHeader>
-            <div className="space-y-4 px-4 pb-6 text-sm">
+            <div className="max-h-[72dvh] space-y-4 overflow-y-auto px-4 pb-6 text-sm">
+              {hasPose(id) && <Pose id={id} />}
               {d.cue && <p className="text-base">{d.cue}</p>}
               <dl className="divide-y border-y">
                 <div className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">Main muscles</dt><dd className="text-right capitalize">{d.primary.join(', ')}</dd></div>
                 {d.secondary.length > 0 && <div className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">Also works</dt><dd className="text-right capitalize">{d.secondary.join(', ')}</dd></div>}
               </dl>
+              <div>
+                <h3 className="mb-1 text-muted-foreground">History</h3>
+                {hist.length === 0 ? <p className="border-y py-2.5 text-muted-foreground">Nothing logged yet.</p> : (
+                  <ul className="max-h-40 divide-y overflow-y-auto border-y">
+                    {[...hist].reverse().slice(0, 8).map((h, i) => (
+                      <li key={i} className="flex justify-between gap-4 py-2.5">
+                        <span className="shrink-0 text-muted-foreground">{dateLabel(h.d)}</span>
+                        <span className="text-right tabular-nums">{h.s.map((x) => x.r).join(', ')} reps · {h.s[0]?.l}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               {orig && (
                 <p className="text-muted-foreground">
                   Replaces {orig.name}.{' '}

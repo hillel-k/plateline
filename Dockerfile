@@ -4,6 +4,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages ./packages
 RUN npm ci
+ARG GIT_SHA=local
+ENV GIT_SHA=$GIT_SHA
 RUN npm run build -w @plateline/web
 
 FROM node:22-alpine

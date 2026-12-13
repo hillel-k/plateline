@@ -6,6 +6,7 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   base: './',
+  define: { __BUILD__: JSON.stringify(`${(process.env.GIT_SHA ?? 'local').slice(0, 7)} · ${new Date().toISOString().slice(0, 10)}`) },
   plugins: [react(), tailwindcss(), viteSingleFile()],
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
 });

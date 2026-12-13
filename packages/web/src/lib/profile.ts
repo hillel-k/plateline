@@ -16,6 +16,7 @@ export interface PostureRecord {
   /** tapped points as 0..1 fractions of the photo; shown as a ghost guide on the camera next time */
   frame?: Partial<Record<'markerTop' | 'markerBottom' | 'tragus' | 'c7' | 'acromion' | 'ankle', NormPt>>;
 }
+export interface HistoryEntry { d: string; s: { r: number; l: string; e: number }[] }
 export interface Profile {
   onboarded: boolean;
   sel: Selection;
@@ -36,6 +37,8 @@ export interface Profile {
   weekStart: string | null;
   /** workout id -> date it was finished, this week */
   doneOn: Record<string, string>;
+  /** per exercise: what you did each session, newest last */
+  history: Record<string, HistoryEntry[]>;
   recent: { name: string; sets: number; minutes: number }[];
   sample: boolean;
   /** lean the program toward pulling and add upper-back work */
@@ -64,6 +67,7 @@ export const DEFAULT_PROFILE: Profile = {
   week: 0,
   states: {},
   strength: {},
+  history: {},
   weekStart: null,
   doneOn: {},
   recent: [],

@@ -12,7 +12,7 @@ import { Onboarding } from '@/components/Onboarding';
 import { isoDate } from '@/lib/dates';
 import { buildPlan } from '@/lib/plan';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, useProfile } from '@/lib/profile';
-import type { Run } from '@/lib/useWorkout';
+import { loadText, type Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
@@ -61,6 +61,7 @@ export default function App() {
       updateProfile((p) => ({
         completed: [...p.completed, current],
         doneOn: { ...p.doneOn, [current]: isoDate() },
+        history: { ...p.history, ...Object.fromEntries(done.map((r) => [r.def.id, [...(p.history[r.def.id] ?? []), { d: isoDate(), s: r.logged.map((l) => ({ r: l.reps, l: loadText(r.def.kind, l.label, l.ext), e: 10 - l.rir })) }].slice(-40)])) },
         weekStart: p.weekStart ?? isoDate(),
         states: { ...p.states, ...Object.fromEntries(done.map((r) => [r.def.id, r.st])) },
         strength: { ...p.strength, ...Object.fromEntries(done.map((r) => [r.def.id, [...(p.strength[r.def.id] ?? []), r.st.e]])) },
