@@ -2,7 +2,7 @@ import { Minus, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export function RepsStepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  const btn = 'flex size-14 items-center justify-center rounded-full border text-foreground active:bg-muted disabled:opacity-30';
+  const btn = 'flex size-14 [@media(max-height:700px)]:size-12 items-center justify-center rounded-full border text-foreground active:bg-muted disabled:opacity-30';
   return (
     <div className="flex items-center justify-between">
       <span className="text-sm text-muted-foreground">Reps done</span>
@@ -22,18 +22,19 @@ const HELP = (rir: number) =>
 export const effortToRir = (e: number) => Math.min(6, Math.max(0, 10 - e));
 export const rirToEffort = (r: number) => 10 - r;
 
-const hue = (e: number) => Math.round(140 - e * 14);
+/** One sequential scale (light to dark violet): effort is not good or bad, only more or less. */
+const swatch = (e: number) => `hsl(${255 - e * 2} ${50 + e * 2}% ${56 - e * 2.2}%)`;
 
 export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null; onChange: (rir: number | null) => void; targetRir: number | null }) {
   const sel = rir === null ? null : rirToEffort(rir);
   const tgt = targetRir === null ? null : rirToEffort(targetRir);
   return (
     <div>
-      <div className="mb-3 flex items-baseline justify-between text-sm text-muted-foreground">
+      <div className="mb-1 flex items-baseline justify-between text-sm text-muted-foreground">
         <span>Effort</span>
-        <span>{rir === null ? (tgt !== null ? `aimed for ${tgt}` : '') : HELP(rir)}</span>
+        <span>{rir === null ? (tgt !== null ? `aimed for ${tgt} · 10 = all out` : '10 = all out') : HELP(rir)}</span>
       </div>
-      <div className="grid grid-cols-11 gap-1.5" role="radiogroup" aria-label="Effort from 0 to 10">
+      <div className="grid grid-cols-11" role="radiogroup" aria-label="Effort from 0 to 10">
         {Array.from({ length: 11 }, (_, e) => (
           <button
             key={e}
@@ -41,14 +42,19 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
             aria-checked={sel === e}
             aria-label={`Effort ${e}`}
             onClick={() => onChange(sel === e ? null : effortToRir(e))}
-            style={{ backgroundColor: `hsl(${hue(e)} 55% ${sel === null || sel === e ? 38 : 24}%)` }}
-            className={cn(
-              'flex aspect-square w-full items-center justify-center rounded-full text-xs font-semibold text-white transition-transform',
-              sel === e && 'scale-125 ring-2 ring-foreground ring-offset-1 ring-offset-background',
-              sel !== null && sel !== e && 'opacity-60',
-            )}
+            className="group flex h-12 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {e}
+            <span
+              style={{ backgroundColor: swatch(e) }}
+              className={cn(
+                'flex aspect-square w-[78%] items-center justify-center rounded-full text-[13px] font-bold text-white transition-transform',
+                sel === e && 'scale-125 ring-2 ring-foreground ring-offset-2 ring-offset-background',
+                sel !== null && sel !== e && 'opacity-45',
+                sel === null && tgt === e && 'ring-1 ring-foreground/60 ring-offset-2 ring-offset-background',
+              )}
+            >
+              {e}
+            </span>
           </button>
         ))}
       </div>

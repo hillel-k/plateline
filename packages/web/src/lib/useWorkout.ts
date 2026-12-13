@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   fatigued, observe, predictedReps, prescribe, totalLoad, roundHalfDown,
   type ExerciseState, type FixOption, type LatticeEntry, type LoggedSet, type Prescription, type Target,
@@ -27,6 +27,8 @@ export interface Run {
   logged: LoggedRow[];
   /** one-off choice from the fix card: log against this instead of a target */
   forced: { ext: number; label: string; reps: number; note: string } | null;
+  /** once the user accepts a fix, later sets of this exercise reuse it silently */
+  fixAccepted: boolean;
 }
 
 export interface Snapshot {
@@ -44,6 +46,7 @@ const initialRuns = (): Run[] =>
     lattice: def.lattice,
     logged: [],
     forced: null,
+    fixAccepted: false,
   }));
 
 // newState() is needed for first-time exercises; import lazily to keep the top of file readable
@@ -145,7 +148,7 @@ export function useWorkout() {
   const applyFix = useCallback(
     (o: FixOption) => {
       patch((r) => {
-        if (o.kind === 'widen_range') return { ...r, target: { ...r.target, repMin: o.range[0], repMax: o.range[1] } };
+        if (o.kind === 'widen_range') return { ...r, fixAccepted: true, target: { ...r.target, repMin: o.range[0], repMax: o.range[1] } };
         if (o.kind === 'change_rir') return { ...r, target: { ...r.target, rir: o.rir } };
         if (o.kind === 'add_increment') {
           const lattice = [...r.lattice, { ext: o.ext, label: `New band ≈ ${o.ext} kg` }].sort((a, b) => a.ext - b.ext);
@@ -171,6 +174,20 @@ export function useWorkout() {
     setUndo(null);
     setFinished(false);
   }, []);
+
+  // a fix the user already accepted for this exercise is re-applied silently on later sets
+  useEffect(() => {
+    if (rx.status !== 'fix' || !run.fixAccepted || run.forced) return;
+    const o = rx.options.find((x) => x.kind === 'widen_range') ?? rx.options.find((x) => x.kind === 'accept_out_of_range');
+    if (o) applyFix(o);
+  }, [rx, run.fixAccepted, run.forced, applyFix]);
+
+  // undo is offered for a short while only
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(null), 10_000);
+    return () => clearTimeout(t);
+  }, [undo]);
 
   return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, logSet, doUndo, applyFix, next, restart };
 }

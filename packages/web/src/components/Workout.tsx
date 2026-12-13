@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
 import type { FixOption, Prescription } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
-import { Figure, hasFigure } from '@/components/Figure';
 import { EffortPicker, RepsStepper, rirToEffort } from '@/components/Bits';
 import { cn } from '@/lib/utils';
 import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
@@ -16,13 +15,32 @@ function fixLabel(o: FixOption): { title: string; sub: string } {
   switch (o.kind) {
     case 'widen_range': return { title: `Widen to ${o.range[0]}–${o.range[1]} reps`, sub: `${o.entry.label} × ${o.reps} today` };
     case 'change_rir': return { title: `Aim for ${o.rir} in reserve`, sub: `${o.entry.label} × ${o.reps}` };
-    case 'add_increment': return { title: `Add a band near ${o.ext} kg`, sub: 'Fix your gear later; log as if you had it' };
+    case 'add_increment': return { title: `I'll get something near ${o.ext} kg`, sub: 'Log as if you had it; fix your gear later' };
     case 'accept_out_of_range': return { title: `Use ${o.entry.label} × ${o.reps}`, sub: 'Outside your range, no target' };
     case 'recompute_today': return { title: `Closest fit: ${o.entry.label} × ${o.reps}`, sub: 'Ignore the range today' };
   }
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+function alertRestOver() {
+  try { navigator.vibrate?.([200, 100, 200]); } catch { /* unsupported */ }
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ac = new Ctx();
+    [0, 0.22].forEach((d) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.0001, ac.currentTime + d);
+      g.gain.exponentialRampToValueAtTime(0.25, ac.currentTime + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + d + 0.18);
+      o.connect(g).connect(ac.destination);
+      o.start(ac.currentTime + d);
+      o.stop(ac.currentTime + d + 0.2);
+    });
+  } catch { /* audio blocked */ }
+}
 
 function useNow() {
   const [now, setNow] = useState(Date.now());
@@ -38,7 +56,7 @@ function Why({ run, rx }: { run: Run; rx: Ok }) {
   return (
     <Drawer>
       <DrawerTrigger asChild>
-        <button className="shrink-0 pt-1 text-xs text-muted-foreground/70">Why this</button>
+        <button className="-my-2 shrink-0 py-2 pl-3 text-sm text-muted-foreground">Why this</button>
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
@@ -46,6 +64,7 @@ function Why({ run, rx }: { run: Run; rx: Ok }) {
           <DrawerDescription>{rx.explanation}</DrawerDescription>
         </DrawerHeader>
         <div className="space-y-4 px-4 pb-8 text-sm">
+          <p className="font-medium">You can ignore this number. Log what you actually do and the next targets adapt.</p>
           <dl className="grid grid-cols-3 gap-2 text-center">
             {[[run.st.e.toFixed(1), 'strength'], [rx.eSet.toFixed(1), 'this set'], [`${(run.st.f * 100).toFixed(1)}%`, 'lost per set']].map(([v, l]) => (
               <div key={l}><dd className="text-xl font-semibold tabular-nums">{v}</dd><dt className="text-xs text-muted-foreground">{l}</dt></div>
@@ -68,28 +87,35 @@ function Why({ run, rx }: { run: Run; rx: Ok }) {
   );
 }
 
-function FixPanel({ rx, onApply, onFree }: { rx: Extract<Prescription, { status: 'fix' }>; onApply: (o: FixOption) => void; onFree: () => void }) {
+function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescription, { status: 'fix' }>; onApply: (o: FixOption) => void; onFree: () => void }) {
   const primary = rx.options.find((o) => o.kind === 'widen_range') ?? rx.options.find((o) => o.kind === 'accept_out_of_range');
   const rest = rx.options.filter((o) => o !== primary);
+  const t = run.target;
   return (
     <section className="space-y-4 py-5">
       <div>
-        <h2 className="text-xl font-semibold">No load fits</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{rx.explanation.replace(/(\d+) RIR/, (_, n) => `effort ${10 - Number(n)}`)} Your available loads jump in large steps here.</p>
+        <h2 className="text-xl font-semibold">{run.def.kind === 'band' ? "Your bands don't fit today" : "Nothing fits today"}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Nothing you have keeps this set between {t.repMin} and {t.repMax} reps at effort {10 - t.rir}. The steps between your options are too big here.
+        </p>
       </div>
       {primary && (
-        <Button size="lg" className="h-auto w-full flex-col items-start gap-0 py-3" onClick={() => onApply(primary)}>
-          <span className="text-base font-semibold">{fixLabel(primary).title}</span>
-          <span className="text-xs font-normal opacity-70">{fixLabel(primary).sub}</span>
+        <Button size="lg" className="h-auto w-full flex-col items-start gap-0 py-3 text-left" onClick={() => onApply(primary)}>
+          <span className="text-base font-semibold">
+            {primary.kind === 'widen_range' ? `Use ${loadText(run.def.kind, primary.entry.label, primary.entry.ext)}, about ${primary.reps} reps` : fixLabel(primary).title}
+          </span>
+          <span className="text-xs font-normal opacity-70">
+            {primary.kind === 'widen_range' ? `Allows ${primary.range[0]}–${primary.range[1]} reps for this exercise today` : fixLabel(primary).sub}
+          </span>
         </Button>
       )}
       <div className="flex items-center justify-between">
-        <button className="text-sm underline underline-offset-4" onClick={onFree}>Just log what I do</button>
+        <button className="-my-3 py-3 text-sm underline underline-offset-4" onClick={onFree}>Just log what I do</button>
         {rest.length > 0 && (
           <Drawer>
-            <DrawerTrigger asChild><button className="text-sm text-muted-foreground underline underline-offset-4">Other options</button></DrawerTrigger>
+            <DrawerTrigger asChild><button className="-my-3 py-3 pl-4 text-sm text-muted-foreground underline underline-offset-4">Other options</button></DrawerTrigger>
             <DrawerContent>
-              <DrawerHeader><DrawerTitle>Other options</DrawerTitle><DrawerDescription>Checked against your current estimate.</DrawerDescription></DrawerHeader>
+              <DrawerHeader><DrawerTitle>Other options</DrawerTitle><DrawerDescription>Each one fits your current strength.</DrawerDescription></DrawerHeader>
               <div className="divide-y border-y mx-4 mb-8">
                 {rest.map((o, i) => (
                   <button key={i} className="block w-full py-3 text-left active:bg-muted" onClick={() => onApply(o)}>
@@ -132,6 +158,18 @@ export function Workout() {
   useEffect(() => { document.documentElement.classList.toggle('dark', dark); }, [dark]);
   useEffect(() => { if (!w.restEndsAt) setWorkStart(Date.now()); }, [w.restEndsAt, w.exIdx]);
 
+  const prevResting = useRef(false);
+  const restingNow = !!w.restEndsAt && now < w.restEndsAt && !w.done;
+  useEffect(() => {
+    if (prevResting.current && !restingNow && w.restEndsAt && Date.now() >= w.restEndsAt) alertRestOver();
+    prevResting.current = restingNow;
+  }, [restingNow, w.restEndsAt, w.done]);
+  useEffect(() => {
+    let lock: { release: () => Promise<void> } | null = null;
+    (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<typeof lock> } }).wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
+    return () => { lock?.release().catch(() => {}); };
+  }, []);
+
   if (w.finished) return <Summary w={w} />;
 
   const entry = run.lattice[Math.min(loadIdx, run.lattice.length - 1)]!;
@@ -142,33 +180,45 @@ export function Workout() {
   const setsLeft = run.def.sets - run.logged.length - (done ? 0 : 1);
   const showFix = rx.status === 'fix' && !free && !done;
   const planned = isOk(rx) && !free ? rx : null;
+  const prevRow = run.logged[run.logged.length - 1];
+  const delta = (() => {
+    if (!planned || !prevRow) return null;
+    if (planned.entry.ext === prevRow.ext && planned.reps === prevRow.reps) return null;
+    const was = `${loadText(run.def.kind, prevRow.label, prevRow.ext)}, ${prevRow.reps} reps`;
+    const why = planned.entry.ext < prevRow.ext ? 'Lighter because fatigue builds from set to set.'
+      : planned.entry.ext > prevRow.ext ? 'Heavier because your last set felt easier than aimed.'
+      : prevRow.rir > planned.rir ? 'Your last set felt easier than aimed.'
+      : prevRow.rir < planned.rir ? 'Your last set was harder than aimed.'
+      : 'Fatigue builds from set to set.';
+    return `Last set: ${was}. ${why}`;
+  })();
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="flex items-center justify-between px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
+    <div className="flex h-dvh flex-col">
+      <header className="flex shrink-0 items-center [@media(max-height:600px)]:hidden justify-between px-5 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <span className="text-sm text-muted-foreground">{DEMO_WORKOUT.name} · {w.exIdx + 1} of {w.runs.length}</span>
         <button onClick={() => setDark(!dark)} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
       </header>
 
-      <main className="flex-1 px-5 pb-4">
+      <main className="flex-1 overflow-y-auto px-5 pb-2">
         <div className="mt-2 flex gap-1.5" role="img" aria-label={`Exercise ${w.exIdx + 1} of ${w.runs.length}`}>
           {w.runs.map((r, i) => (
             <div key={r.def.id} className={cn('h-1 flex-1 rounded-full', i < w.exIdx ? 'bg-foreground/50' : i === w.exIdx ? 'bg-foreground' : 'bg-border')} />
           ))}
         </div>
-        <h1 className="mt-3 text-[2rem] font-bold leading-tight tracking-tight">{run.def.name}</h1>
-        <p className="text-sm text-muted-foreground">{lastTimeText(run)}</p>
-        {hasFigure(run.def.id) && <div className="mt-1"><Figure id={run.def.id} /></div>}
+        <h1 className="mt-3 text-[2rem] font-bold leading-tight tracking-tight [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-2xl">{run.def.name}</h1>
+        <p className="text-sm text-muted-foreground [@media(max-height:600px)]:hidden">{lastTimeText(run)}</p>
 
-        <div className="mt-5 flex items-end justify-between border-b pb-4">
+        <div className="mt-5 flex items-end justify-between border-b pb-4 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:pb-3">
           <div>
             <div className="text-sm font-medium text-muted-foreground">{done ? 'Done' : resting ? 'Resting' : 'Working'}</div>
-            <div className="text-5xl font-semibold tabular-nums leading-none">{done ? '–:––' : mmss(resting ? restLeft : workSecs)}</div>
+            <div className={cn('text-5xl font-semibold tabular-nums leading-none [@media(max-height:700px)]:text-4xl', resting && restLeft <= 5 && 'animate-pulse')}>{done ? '–:––' : mmss(resting ? restLeft : workSecs)}</div>
+            {resting && planned && <div className="mt-2 text-sm text-muted-foreground">Next: {planned.reps} reps, {loadText(run.def.kind, planned.entry.label, planned.entry.ext)}</div>}
           </div>
-          {resting && <button className="pb-1 text-sm text-muted-foreground underline underline-offset-4" onClick={() => w.setRestEndsAt(null)}>Skip rest</button>}
+          {resting && <button className="-my-3 py-3 pl-4 text-sm text-muted-foreground underline underline-offset-4" onClick={() => w.setRestEndsAt(null)}>Skip rest</button>}
         </div>
 
-        <div className="border-b py-4">
+        <div className="border-b py-4 [@media(max-height:700px)]:py-2">
           <div className="grid grid-cols-3 gap-3">
             {Array.from({ length: run.def.sets }, (_, i) => {
               const row = run.logged[i];
@@ -176,7 +226,7 @@ export function Workout() {
               return (
                 <div key={i} className={cn('border-t-2 pt-2', cur ? 'border-foreground' : row ? 'border-foreground/40' : 'border-border')}>
                   <div className={cn('text-xs', cur ? 'font-semibold text-foreground' : 'text-muted-foreground')}>Set {i + 1}</div>
-                  <div className={cn('text-2xl font-semibold tabular-nums', !row && 'text-muted-foreground/40')}>{row ? row.reps : '–'}</div>
+                  <div className={cn('text-2xl font-semibold tabular-nums [@media(max-height:700px)]:text-xl', !row && 'text-muted-foreground/40')}>{row ? row.reps : '–'}</div>
                 </div>
               );
             })}
@@ -193,20 +243,22 @@ export function Workout() {
             <div className="text-2xl font-semibold">{nextTime(run)}</div>
           </section>
         ) : showFix ? (
-          <FixPanel rx={rx as Extract<Prescription, { status: 'fix' }>} onApply={w.applyFix} onFree={() => { const a = (rx as Extract<Prescription, { status: 'fix' }>).options.find((o) => o.kind === 'accept_out_of_range'); if (a) w.applyFix(a); }} />
+          <FixPanel run={run} rx={rx as Extract<Prescription, { status: 'fix' }>} onApply={w.applyFix} onFree={() => { const a = (rx as Extract<Prescription, { status: 'fix' }>).options.find((o) => o.kind === 'accept_out_of_range'); if (a) w.applyFix(a); }} />
         ) : (
-          <section className="space-y-6 py-5">
+          <section className="space-y-4 py-4 [@media(min-height:760px)]:space-y-6 [@media(min-height:760px)]:py-5">
             <div>
               <div className="flex items-start justify-between gap-3">
                 <div className="text-xl font-semibold leading-snug">
-                  {planned ? `Aim for ${planned.reps} reps at effort ${rirToEffort(planned.rir)}` : calibrating ? 'Do a set you could repeat about 12 times' : ''}
+                  {planned ? `Aim for ${planned.reps} reps at effort ${rirToEffort(planned.rir)}` : calibrating ? (free ? 'Log what you do' : 'First time on this exercise') : ''}
                 </div>
                 {planned && <Why run={run} rx={planned} />}
               </div>
               <div className="mt-0.5 flex items-center justify-between text-sm text-muted-foreground">
-                <span>{loadText(run.def.kind, entry.label, entry.ext)}</span>
-                {!calibrating && <button className="text-xs text-muted-foreground/70" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : run.def.kind === 'band' ? 'Change band' : 'Change load'}</button>}
+                <span>{calibrating && !free ? '' : loadText(run.def.kind, entry.label, entry.ext)}</span>
+                {!calibrating && <button className="-my-3 py-3 pl-4 text-sm text-muted-foreground" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : run.def.kind === 'band' ? 'Change band' : 'Change load'}</button>}
               </div>
+              {calibrating && !free && <p className="mt-1 text-sm text-muted-foreground">Pick a {run.def.kind === 'band' ? 'band' : 'load'} you can do about 12 reps with, then log it. This sets your starting point.</p>}
+              {delta && <p className="mt-1 text-sm text-muted-foreground">{delta}</p>}
               {(changing || calibrating) && (
                 <div className="mt-3 flex items-center justify-between gap-2">
                   <button className="flex size-11 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === 0} onClick={() => setLoadIdx(loadIdx - 1)} aria-label="Lighter band"><ChevronLeft className="size-5" /></button>
@@ -221,17 +273,15 @@ export function Workout() {
         )}
       </main>
 
-      {(done || rir !== null) && !showFix && (
-        <div className="sticky bottom-0 border-t bg-background px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
-          {done ? (
-            <Button size="lg" className="h-14 w-full text-base" onClick={w.next}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
-          ) : (
-            <Button size="lg" className="h-14 w-full text-base" onClick={() => rir !== null && w.logSet(entry.ext, entry.label, reps, rir, false)}>
-              {j >= run.def.sets ? 'Finish exercise' : 'Next set'}
-            </Button>
-          )}
-        </div>
-      )}
+      <div className={cn('shrink-0 h-[88px] bg-background px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3', (done || rir !== null) && !showFix && 'border-t')}>
+        {(done || rir !== null) && !showFix && (done ? (
+          <Button size="lg" className="h-14 w-full text-base" onClick={w.next}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
+        ) : (
+          <Button size="lg" className="h-14 w-full text-base" onClick={() => rir !== null && w.logSet(entry.ext, entry.label, reps, rir, false)}>
+            {j >= run.def.sets ? 'Finish exercise' : 'Next set'}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -250,10 +300,7 @@ function Summary({ w }: { w: ReturnType<typeof useWorkout> }) {
               <span className="text-muted-foreground">Next time, set 1</span>
               <span className="font-medium">{nextTime(r)}</span>
             </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Strength estimate</span>
-              <span className="tabular-nums">{r.startE ? `${r.startE.toFixed(1)} → ` : ''}{r.st.e.toFixed(1)}</span>
-            </div>
+            {!r.startE && <p className="mt-1 text-sm text-muted-foreground">First time: targets are rough until you have done this twice.</p>}
           </div>
         ))}
       </div>
