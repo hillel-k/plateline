@@ -6,14 +6,23 @@ import { getProfile, updateProfile, type PostureRecord } from '@/lib/profile';
 
 type Step = 'intro' | 'camera' | 'mark' | 'result';
 const STEPS = [
-  { key: 'elbow', label: 'Elbow tip', help: 'The bony tip at the back of your elbow, with your arm hanging straight down.' },
-  { key: 'wrist', label: 'Wrist bone', help: 'The bony bump on the outside of your wrist.' },
-  { key: 'tragus', label: 'Ear', help: 'The small flap in front of the ear opening.' },
-  { key: 'c7', label: 'Base of the neck', help: 'The bump where the neck meets the upper back (C7).' },
-  { key: 'acromion', label: 'Shoulder tip', help: 'The bony point at the top of the shoulder.' },
-  { key: 'hip', label: 'Hip', help: 'The side of your hip, straight down from your waist.' },
+  { key: 'elbow', short: 'Elbow', label: 'Elbow tip', color: '#f59e0b', help: 'Bony tip at the back of your elbow (arm hanging straight down).' },
+  { key: 'wrist', short: 'Wrist', color: '#eab308', label: 'Wrist bone', help: 'Bony bump on the outside of your wrist.' },
+  { key: 'tragus', short: 'Ear', color: '#38bdf8', label: 'Ear', help: 'Small flap right in front of your ear opening.' },
+  { key: 'c7', short: 'Neck', color: '#a78bfa', label: 'Base of neck', help: 'Bony bump at the back where your neck meets your upper back.' },
+  { key: 'acromion', short: 'Shoulder', color: '#34d399', label: 'Shoulder tip', help: 'Bony point at the top outer edge of your shoulder.' },
+  { key: 'hip', short: 'Hip', color: '#fb7185', label: 'Hip', help: 'Side of your hip, straight down from your waist.' },
 ] as const;
 type Key = (typeof STEPS)[number]['key'];
+const STEP_BY_KEY = Object.fromEntries(STEPS.map((s) => [s.key, s])) as Record<Key, (typeof STEPS)[number]>;
+const PREVIEW_POS: Record<Key, [number, number]> = {
+  tragus: [50, 22],
+  c7: [45, 34],
+  acromion: [51, 39],
+  elbow: [48, 59],
+  wrist: [48, 79],
+  hip: [50, 82],
+};
 const MAX_SIDE = 1600;
 
 async function toCanvas(blob: Blob): Promise<HTMLCanvasElement> {
@@ -268,6 +277,26 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
   );
 }
 
+function LandmarkPreview({ active, facing }: { active: Key; facing: 1 | -1 }) {
+  const s = STEP_BY_KEY[active];
+  const [px, py] = PREVIEW_POS[active];
+  const tx = facing === -1 ? 'translate(100 0) scale(-1 1)' : undefined;
+  return (
+    <div className="shrink-0 rounded-lg border bg-card/60 p-1.5" aria-hidden="true">
+      <svg viewBox="0 0 100 100" className="h-16 w-14">
+        <g transform={tx} fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <ellipse cx="52" cy="22" rx="8" ry="10" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
+          <polyline points="60,20 63,23 60,25" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />
+          <path d="M46,32 L45,37 C40,39 38,46 39,58 L40,89 L60,89 L61,60 C62,46 59,39 54,37 L54,32" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
+          <path d="M49,40 L48,60 L48,80" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
+          <circle cx={px} cy={py} r="10" fill={s.color} fillOpacity="0.25" stroke={s.color} strokeWidth="2" />
+          <circle cx={px} cy={py} r="4" fill={s.color} />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBack }: {
   photo: HTMLCanvasElement; pts: Partial<Record<Key, Pt>>; setPts: (f: (p: Partial<Record<Key, Pt>>) => Partial<Record<Key, Pt>>) => void;
   tiltDeg: number; facing: 1 | -1; setFacing: (f: 1 | -1) => void; onMeasure: () => void; onBack: () => void;
@@ -276,14 +305,15 @@ function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBac
   const loupe = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 340, h: 450 });
+  const [selected, setSelected] = useState<Key>('elbow');
   const drag = useRef<Key | null>(null);
-  const [active, setActive] = useState<{ x: number; y: number; sx: number; sy: number } | null>(null);
+  const [active, setActive] = useState<{ x: number; y: number; sx: number; sy: number; color: string } | null>(null);
   const placed = STEPS.filter((s) => pts[s.key]).length;
-  const next = STEPS.find((s) => !pts[s.key]);
+  const curStep = STEP_BY_KEY[selected];
 
   useEffect(() => {
     const w = Math.min(wrap.current?.clientWidth ?? 340, 390);
-    const maxH = Math.round(window.innerHeight * 0.52);
+    const maxH = Math.round(window.innerHeight * 0.46);
     const k = Math.min(w / photo.width, maxH / photo.height);
     setSize({ w: Math.round(photo.width * k), h: Math.round(photo.height * k) });
   }, [photo]);
@@ -296,80 +326,143 @@ function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBac
     g.drawImage(photo, 0, 0, size.w, size.h);
     const P = (key: Key) => pts[key] && { x: pts[key]!.x * k, y: pts[key]!.y * k };
     const el = P('elbow'), wr = P('wrist');
-    g.lineWidth = 2; g.strokeStyle = '#f5c542';
-    if (el && wr) { g.beginPath(); g.moveTo(el.x, el.y); g.lineTo(wr.x, wr.y); g.stroke(); }
-    STEPS.forEach((s, i) => {
-      const p = P(s.key); if (!p) return;
-      g.strokeStyle = i < 2 ? '#f5c542' : '#7dd3fc'; g.fillStyle = g.strokeStyle; g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(p.x - 9, p.y); g.lineTo(p.x + 9, p.y); g.moveTo(p.x, p.y - 9); g.lineTo(p.x, p.y + 9); g.stroke();
-      g.beginPath(); g.arc(p.x, p.y, 2, 0, 7); g.fill();
-    });
-    // plumb line through the hip, oriented by device tilt
+    if (el && wr) {
+      g.lineWidth = 2.5; g.strokeStyle = '#f59e0b';
+      g.beginPath(); g.moveTo(el.x, el.y); g.lineTo(wr.x, wr.y); g.stroke();
+    }
     const hp = P('hip');
     if (hp) {
       const rad = (tiltDeg * Math.PI) / 180;
       const dx = Math.sin(rad) * size.h, dy = -Math.cos(rad) * size.h;
-      g.strokeStyle = 'rgba(255,255,255,0.45)'; g.setLineDash([4, 4]); g.beginPath();
+      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1.25; g.setLineDash([4, 4]); g.beginPath();
       g.moveTo(hp.x - dx, hp.y - dy); g.lineTo(hp.x + dx, hp.y + dy); g.stroke(); g.setLineDash([]);
     }
-  }, [pts, size, photo, k, tiltDeg]);
+    STEPS.forEach((s) => {
+      const p = P(s.key); if (!p) return;
+      const isSel = s.key === selected;
+      // Halo + crosshair
+      g.strokeStyle = 'rgba(0,0,0,0.75)'; g.lineWidth = 3.5;
+      g.beginPath(); g.arc(p.x, p.y, isSel ? 11 : 7, 0, 7); g.stroke();
+      g.strokeStyle = s.color; g.fillStyle = s.color; g.lineWidth = 2;
+      g.beginPath(); g.arc(p.x, p.y, isSel ? 11 : 7, 0, 7); g.stroke();
+      g.beginPath(); g.arc(p.x, p.y, 2.5, 0, 7); g.fill();
+      // Pill label next to pin
+      g.font = '600 10px system-ui, sans-serif';
+      const tw = g.measureText(s.short).width;
+      const lx = p.x + 12 + tw + 8 > size.w ? p.x - tw - 18 : p.x + 11;
+      const ly = Math.max(12, Math.min(size.h - 8, p.y - 8));
+      g.fillStyle = isSel ? s.color : 'rgba(10,10,10,0.78)';
+      g.beginPath(); g.roundRect(lx, ly - 9, tw + 8, 15, 4); g.fill();
+      g.fillStyle = isSel ? '#0a0a0a' : s.color;
+      g.fillText(s.short, lx + 4, ly + 2);
+    });
+  }, [pts, size, photo, k, tiltDeg, selected]);
 
   const toImg = (e: React.PointerEvent) => {
     const r = canvas.current!.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * photo.width, y = ((e.clientY - r.top) / r.height) * photo.height;
     return { x: Math.max(0, Math.min(photo.width, x)), y: Math.max(0, Math.min(photo.height, y)), sx: e.clientX - r.left, sy: e.clientY - r.top };
   };
-  const drawLoupe = (p: { x: number; y: number }) => {
+  const drawLoupe = (p: { x: number; y: number }, color: string) => {
     const l = loupe.current; if (!l) return;
     const S = 96, Z = 3;
     const win = (S / Z) / k;
     l.width = S; l.height = S;
     const g = l.getContext('2d')!;
     g.drawImage(photo, p.x - win / 2, p.y - win / 2, win, win, 0, 0, S, S);
-    g.strokeStyle = '#f5c542'; g.lineWidth = 1; g.beginPath(); g.moveTo(S / 2, S / 2 - 10); g.lineTo(S / 2, S / 2 + 10); g.moveTo(S / 2 - 10, S / 2); g.lineTo(S / 2 + 10, S / 2); g.stroke();
+    g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath(); g.moveTo(S / 2, S / 2 - 10); g.lineTo(S / 2, S / 2 + 10); g.moveTo(S / 2 - 10, S / 2); g.lineTo(S / 2 + 10, S / 2); g.stroke();
   };
   const down = (e: React.PointerEvent) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const q = toImg(e);
-    const near = STEPS.map((s) => ({ s, p: pts[s.key] })).filter((o) => o.p && Math.hypot((o.p.x - q.x) * k, (o.p.y - q.y) * k) < (next ? 10 : 26)).sort((a, b) => Math.hypot((a.p!.x - q.x), (a.p!.y - q.y)) - Math.hypot((b.p!.x - q.x), (b.p!.y - q.y)))[0];
-    if (near) drag.current = near.s.key;
-    else if (next) { drag.current = next.key; setPts((p) => ({ ...p, [next.key]: { x: q.x, y: q.y } })); }
-    else return;
-    setActive(q); drawLoupe(q);
+    const near = STEPS.map((s) => ({ s, p: pts[s.key] }))
+      .filter((o) => o.p && Math.hypot((o.p.x - q.x) * k, (o.p.y - q.y) * k) < 30)
+      .sort((a, b) => Math.hypot(a.p!.x - q.x, a.p!.y - q.y) - Math.hypot(b.p!.x - q.x, b.p!.y - q.y))[0];
+    if (near) {
+      drag.current = near.s.key;
+      setSelected(near.s.key);
+    } else {
+      drag.current = selected;
+      const nextPts = { ...pts, [selected]: { x: q.x, y: q.y } };
+      setPts(() => nextPts);
+      const nextUnplaced = STEPS.find((s) => !nextPts[s.key]);
+      if (nextUnplaced) setSelected(nextUnplaced.key);
+    }
+    const col = STEP_BY_KEY[drag.current].color;
+    setActive({ ...q, color: col }); drawLoupe(q, col);
   };
   const move = (e: React.PointerEvent) => {
     if (!drag.current) return;
     const q = toImg(e); const key = drag.current;
-    setPts((p) => ({ ...p, [key]: { x: q.x, y: q.y } })); setActive(q); drawLoupe(q);
+    const col = STEP_BY_KEY[key].color;
+    setPts((p) => ({ ...p, [key]: { x: q.x, y: q.y } })); setActive({ ...q, color: col }); drawLoupe(q, col);
   };
   const up = () => { drag.current = null; setActive(null); };
 
   const ok = placed === STEPS.length;
   return (
     <>
-      <div className="mt-4 flex items-baseline justify-between">
-        <h1 className="text-xl font-semibold">{next ? next.label : 'All points set'}</h1>
-        <span className="text-sm text-muted-foreground">{placed} of {STEPS.length}</span>
+      <div className="mt-3 flex items-center gap-3">
+        <LandmarkPreview active={selected} facing={facing} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <h1 className="flex items-center gap-2 text-lg font-semibold">
+              <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: curStep.color }} />
+              {curStep.label}
+            </h1>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{placed} / {STEPS.length}</span>
+          </div>
+          <p className="mt-0.5 text-sm leading-snug text-muted-foreground">
+            {pts[selected] ? `Tap photo or drag pin to move ${curStep.short.toLowerCase()}.` : curStep.help}
+          </p>
+        </div>
       </div>
-      <p className="min-h-10 text-sm text-muted-foreground">{next ? next.help : 'Drag any point to fine-tune it. Zoom shows while you drag.'}</p>
-      <div ref={wrap} className="relative mt-3 flex justify-center">
+
+      <div ref={wrap} className="relative mt-2.5 flex justify-center">
         <canvas ref={canvas} style={{ width: size.w, height: size.h, touchAction: 'none' }} className="rounded-lg border" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Photo for marking points" />
         {active && (
-          <canvas ref={loupe} className="pointer-events-none absolute size-24 rounded-full border-2 border-white shadow-lg"
-            style={{ left: Math.max(0, Math.min(size.w - 96, active.sx - 48)) + (wrap.current ? (wrap.current.clientWidth - size.w) / 2 : 0), top: Math.max(0, active.sy - 130) }} />
+          <canvas ref={loupe} className="pointer-events-none absolute size-24 rounded-full border-2 shadow-lg"
+            style={{ borderColor: active.color, left: Math.max(0, Math.min(size.w - 96, active.sx - 48)) + (wrap.current ? (wrap.current.clientWidth - size.w) / 2 : 0), top: Math.max(0, active.sy - 130) }} />
         )}
       </div>
-      <div className="mt-4 flex items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">Forearm sets the scale</span>
-        <div className="flex overflow-hidden rounded-lg border text-sm" role="radiogroup" aria-label="Facing">
+
+      <div className="mt-2.5 grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Select landmark to place or edit">
+        {STEPS.map((s, i) => {
+          const isPlaced = !!pts[s.key];
+          const isSel = selected === s.key;
+          return (
+            <button
+              key={s.key}
+              type="button"
+              role="radio"
+              aria-checked={isSel}
+              onClick={() => setSelected(s.key)}
+              className={cn(
+                'flex items-center justify-between rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors',
+                isSel ? 'border-foreground bg-foreground/10 text-foreground' : 'border-border text-muted-foreground',
+              )}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
+                {i + 1}. {s.short}
+              </span>
+              {isPlaced && <span className="text-[10px]" style={{ color: s.color }}>✓</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="text-xs text-muted-foreground">Tap any pin above to edit it</span>
+        <div className="flex overflow-hidden rounded-lg border text-xs" role="radiogroup" aria-label="Facing">
           {([[-1, 'Facing left'], [1, 'Facing right']] as const).map(([v, l]) => (
-            <button key={v} role="radio" aria-checked={facing === v} onClick={() => setFacing(v)} className={cn('px-3 py-2', facing === v && 'bg-foreground text-background')}>{l}</button>
+            <button key={v} role="radio" aria-checked={facing === v} onClick={() => setFacing(v)} className={cn('px-2.5 py-1.5', facing === v && 'bg-foreground text-background')}>{l}</button>
           ))}
         </div>
       </div>
-      <div className="mt-4 flex gap-3 pb-4">
-        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={placed ? () => { const last = [...STEPS].reverse().find((s) => pts[s.key]); if (last) setPts((p) => { const q = { ...p }; delete q[last.key]; return q; }); } : onBack}>{placed ? 'Undo' : 'Back'}</Button>
-        <Button size="lg" className="h-14 flex-[2] text-base" disabled={!ok} onClick={onMeasure}>Measure</Button>
+      <div className="mt-3 flex gap-3 pb-4">
+        <Button variant="outline" size="lg" className="h-12 flex-1 text-base" onClick={onBack}>Back</Button>
+        <Button size="lg" className="h-12 flex-[2] text-base" disabled={!ok} onClick={onMeasure}>Measure</Button>
       </div>
     </>
   );

@@ -59,20 +59,20 @@ export function measurePosture(i: PostureInput): PostureMeasure {
   const cmPerPx = forearmCm / px;
 
   const tiltDeg = i.tiltDeg ?? 0;
-  if (Math.abs(tiltDeg) > 5) {
-    warnings.push(`The phone was tilted ${Math.round(Math.abs(tiltDeg))} degrees. Keep it level for the most reliable plumb line.`);
+  if (Math.abs(tiltDeg) > 8) {
+    warnings.push(`The phone was tilted ${Math.round(Math.abs(tiltDeg))} degrees, so the plumb line is approximate.`);
   }
   const rad = (tiltDeg * Math.PI) / 180;
   // unit vector pointing up along gravity, and r pointing visual right
   const u = { x: Math.sin(rad), y: -Math.cos(rad) };
   const r = { x: -u.y, y: u.x };
 
-  // Check forearm is hanging roughly straight down (along -u)
+  // Check forearm is hanging roughly down (along -u)
   const fa = { x: i.wrist.x - i.elbow.x, y: i.wrist.y - i.elbow.y };
   const armDotDown = (fa.x * -u.x + fa.y * -u.y) / px;
   const armAngleDeg = (Math.acos(Math.max(-1, Math.min(1, armDotDown))) * 180) / Math.PI;
-  if (armAngleDeg > 20) {
-    warnings.push(`Your forearm is angled ${Math.round(armAngleDeg)} degrees from vertical. Let your arm hang straight down at your side.`);
+  if (armAngleDeg > 30) {
+    warnings.push(`Your forearm looks angled (${Math.round(armAngleDeg)}°), which can slightly shrink the scale.`);
   }
 
   const at = (p: Pt) => ({
@@ -86,8 +86,8 @@ export function measurePosture(i: PostureInput): PostureMeasure {
   if (hp.v >= ac.v) warnings.push('The hip point is not below the shoulder point. Check your taps.');
 
   const trunkRatio = (c7.v - hp.v) / px;
-  if (trunkRatio < 1.0 || trunkRatio > 4.0) {
-    warnings.push('The forearm-to-torso proportions look off. Make sure your arm hangs straight at your side and check your taps.');
+  if (trunkRatio < 0.7 || trunkRatio > 5.0) {
+    warnings.push('The forearm-to-torso size looks unusual — double check your elbow, wrist, and hip taps.');
   }
 
   const cva = (Math.atan2(tr.v - c7.v, tr.f - c7.f) * 180) / Math.PI;
@@ -126,8 +126,8 @@ export function postureFindings(m: PostureMeasure): Finding[] {
 }
 
 export interface Change { cva: number; headOverShoulderCm: number; shoulderOverHipCm: number; beyondNoise: { cva: boolean; head: boolean; shoulder: boolean } }
-/** Retake noise is our estimate (about 2 degrees and 1 cm); measure twice on one day to learn your own. */
-export const RETAKE_NOISE = { cva: 2, cm: 1 } as const;
+/** Casual home-photo retake noise (~4 degrees and ~2 cm) so small tap variations aren't treated as real change. */
+export const RETAKE_NOISE = { cva: 4, cm: 2 } as const;
 
 export function comparePosture(prev: Pick<PostureMeasure, 'cva' | 'headOverShoulderCm' | 'shoulderOverHipCm'>, cur: Pick<PostureMeasure, 'cva' | 'headOverShoulderCm' | 'shoulderOverHipCm'>): Change {
   const d = (a: number, b: number) => round1(a - b);

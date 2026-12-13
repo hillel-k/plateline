@@ -32,6 +32,33 @@ const T = ({ on, children }: { on: boolean; children?: React.ReactNode }) => (on
 const TABS = [['training', 'Training'], ['workout', 'Workout'], ['reminders', 'Reminders'], ['app', 'App']] as const;
 type Tab = (typeof TABS)[number][0];
 
+const ADJECTIVES = ['Amber', 'Cobalt', 'Crimson', 'Emerald', 'Indigo', 'Jade', 'Ochre', 'Silver', 'Teal', 'Violet', 'Coral', 'Slate', 'Gold', 'Cyan', 'Ruby', 'Mint'];
+const ANIMALS = ['Fox', 'Hawk', 'Lynx', 'Wolf', 'Bear', 'Owl', 'Puma', 'Stag', 'Wren', 'Seal', 'Hare', 'Crow', 'Kite', 'Orca', 'Ibex', 'Swan'];
+const RELEASE_COLORS = [
+  'border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  'border-blue-500/40 bg-blue-500/15 text-blue-700 dark:text-blue-300',
+  'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300',
+  'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  'border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
+  'border-teal-500/40 bg-teal-500/15 text-teal-700 dark:text-teal-300',
+  'border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-300',
+  'border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300',
+  'border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300',
+  'border-lime-500/40 bg-lime-500/15 text-lime-700 dark:text-lime-300',
+  'border-pink-500/40 bg-pink-500/15 text-pink-700 dark:text-pink-300',
+  'border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-300',
+];
+function releaseTag(build: string) {
+  const sha = build.split('·')[0]?.trim() ?? build;
+  let h = 2166136261;
+  for (let i = 0; i < sha.length; i++) { h ^= sha.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const u = h >>> 0;
+  return {
+    name: `${ADJECTIVES[u % ADJECTIVES.length]} ${ANIMALS[(u >>> 4) % ANIMALS.length]}`,
+    cls: RELEASE_COLORS[(u >>> 8) % RELEASE_COLORS.length]!,
+  };
+}
+
 export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEditGym: () => void; sync: SyncApi }) {
   const [dark, toggle] = useTheme();
   const [confirm, setConfirm] = useState(false);
@@ -164,7 +191,17 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
             </Row>
           )}
           <Row label="Import" hint="Restore from a downloaded backup"><label className="cursor-pointer py-2 pl-3 text-sm underline underline-offset-4">Choose file<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { importData(e.target.files?.[0]); e.target.value = ''; }} /></label></Row>
-          <Row label="Version" hint="Compare with the latest build on GitHub"><span className="py-2 pl-3 text-sm tabular-nums text-muted-foreground">{__BUILD__}</span></Row>
+          <Row label="Version" hint={__BUILD__}>
+            {(() => {
+              const r = releaseTag(__BUILD__);
+              return (
+                <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold', r.cls)}>
+                  <span className="size-1.5 rounded-full bg-current" />
+                  {r.name}
+                </span>
+              );
+            })()}
+          </Row>
           <Row label="Reset" hint={confirm ? 'Deletes your program, history and settings.' : 'Start again from the beginning'}>
             {confirm ? (
               <span className="flex gap-4 text-sm"><button className="py-2 font-semibold underline underline-offset-4" onClick={() => { resetProfile(); setConfirm(false); }}>Delete all</button><button className="py-2 text-muted-foreground" onClick={() => setConfirm(false)}>Cancel</button></span>

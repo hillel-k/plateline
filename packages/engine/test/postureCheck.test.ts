@@ -54,9 +54,9 @@ describe('measurePosture', () => {
   });
 
   it('warns on tilted phone, angled forearm, and swapped taps', () => {
-    expect(measurePosture({ ...base(), tiltDeg: 8 }).warnings.join(' ')).toMatch(/tilted/);
+    expect(measurePosture({ ...base(), tiltDeg: 10 }).warnings.join(' ')).toMatch(/tilted/);
     const bent = base();
-    bent.wrist = { x: 540, y: 800 };
+    bent.wrist = { x: 580, y: 740 };
     expect(measurePosture(bent).warnings.join(' ')).toMatch(/angled/);
     const sw = base();
     [sw.tragus, sw.c7] = [sw.c7, sw.tragus];
@@ -85,7 +85,7 @@ describe('findings and comparison', () => {
 
   it('treats small changes as noise', () => {
     const a = { cva: 48, headOverShoulderCm: 5, shoulderOverHipCm: 4 };
-    const c = comparePosture(a, { ...a, cva: 49, headOverShoulderCm: 3.5 });
+    const c = comparePosture(a, { ...a, cva: 50, headOverShoulderCm: 2.5 });
     expect(c.beyondNoise.cva).toBe(false);
     expect(c.beyondNoise.head).toBe(true);
   });
