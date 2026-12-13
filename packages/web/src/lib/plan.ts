@@ -14,8 +14,10 @@ const GROUP: Record<string, string> = {
 };
 const pretty = (m: string) => { const g = GROUP[m] ?? m.replace(/_/g, ' '); return g.charAt(0).toUpperCase() + g.slice(1); };
 
-export interface PlanExercise { id: string; name: string; sets: number; repMin: number; repMax: number; kind: DemoExercise['kind']; }
-export interface PlanWorkout { id: string; /** yyyy-mm-dd */ date: string; day: string; today: boolean; name: string; status: 'done' | 'next' | 'upcoming'; minutes: number; exercises: PlanExercise[] }
+export interface PlanExercise { id: string; name: string; sets: number; repMin: number; repMax: number; kind: DemoExercise['kind']; muscles: { muscle: string; role: 'primary' | 'secondary' }[]; }
+/** The compressed version of a workout for days with little time. */
+export const SHORT_MINUTES = 15;
+export interface PlanWorkout { id: string; /** yyyy-mm-dd */ date: string; day: string; today: boolean; name: string; status: 'done' | 'next' | 'upcoming'; minutes: number; exercises: PlanExercise[]; short: { minutes: number; exercises: PlanExercise[] } }
 export interface Plan {
   posture: boolean;
   program: GeneratedProgram;
@@ -24,7 +26,7 @@ export interface Plan {
   cycle: number;
   next: PlanWorkout | null;
   volume: { muscle: string; done: number; planned: number }[];
-  exercisesFor: (workoutId: string) => DemoExercise[];
+  exercisesFor: (workoutId: string, short?: boolean) => DemoExercise[];
   /** exercises that can replace this one with your equipment */
   alternativesFor: (exerciseId: string) => { id: string; name: string; note: string; detail: string }[];
   detailOf: (exerciseId: string) => ExerciseDetail | null;
@@ -73,7 +75,23 @@ export function buildPlan(p: Profile): Plan {
   const fi = program.workouts.findIndex((w) => !p.completed.includes(w.id));
   // a late week slides forward so the next workout is never in the past
   const shift = fi >= 0 ? Math.max(0, diffDays(today, planned[fi]!)) : 0;
+  const restOf = (id: string) => restFor(SEED_BY_ID[id]!, p.settings.restSeconds);
+  const planEx = (e: { exerciseId: string; name: string; sets: number; repMin: number; repMax: number }): PlanExercise => ({
+    id: e.exerciseId, name: e.name, sets: e.sets, repMin: e.repMin, repMax: e.repMax, kind: kindOf(SEED_BY_ID[e.exerciseId]!),
+    muscles: SEED_BY_ID[e.exerciseId]!.muscles.map((m) => ({ muscle: m.muscle, role: m.role as 'primary' | 'secondary' })),
+  });
+  /** Two sets each; big lifts first, then whatever still fits in SHORT_MINUTES. Original order is kept. */
+  const shortOf = (w: (typeof program.workouts)[number]) => {
+    const ranked = w.exercises.map((x, i) => ({ x: { ...x, sets: Math.min(2, x.sets) }, i, c: SEED_BY_ID[x.exerciseId]!.mechanic === 'compound' ? 0 : 1 })).sort((a, b) => a.c - b.c || a.i - b.i);
+    const chosen: typeof ranked = [];
+    for (const r of ranked) {
+      const t = [...chosen, r];
+      if (chosen.length < 2 || estimateMinutes(t.map((q) => q.x.sets), t.map((q) => restOf(q.x.exerciseId))) <= SHORT_MINUTES) chosen.push(r);
+    }
+    return chosen.sort((a, b) => a.i - b.i).map((r) => r.x);
+  };
   const workouts: PlanWorkout[] = program.workouts.map((w, i) => {
+    const sx = shortOf(w);
     const done = p.completed.includes(w.id);
     const date = done ? (p.doneOn[w.id] ?? planned[i]!) : addDays(planned[i]!, shift);
     return {
@@ -84,7 +102,8 @@ export function buildPlan(p: Profile): Plan {
       name: w.name,
       status: done ? 'done' : w.id === firstUndone?.id ? 'next' : 'upcoming',
       minutes: estimateMinutes(w.exercises.map((e) => e.sets), w.exercises.map((e) => restFor(SEED_BY_ID[e.exerciseId]!, p.settings.restSeconds))),
-      exercises: w.exercises.map((e) => ({ id: e.exerciseId, name: e.name, sets: e.sets, repMin: e.repMin, repMax: e.repMax, kind: kindOf(SEED_BY_ID[e.exerciseId]!) })),
+      exercises: w.exercises.map(planEx),
+      short: { minutes: estimateMinutes(sx.map((e) => e.sets), sx.map((e) => restOf(e.exerciseId))), exercises: sx.map(planEx) },
     };
   });
 
@@ -130,9 +149,9 @@ export function buildPlan(p: Profile): Plan {
       rest: restFor(ex, p.settings.restSeconds),
     };
   };
-  const exercisesFor = (workoutId: string): DemoExercise[] => {
+  const exercisesFor = (workoutId: string, short = false): DemoExercise[] => {
     const w = program.workouts.find((x) => x.id === workoutId);
-    return w ? w.exercises.map((g) => defOf(SEED_BY_ID[g.exerciseId]!, g)) : [];
+    return w ? (short ? shortOf(w) : w.exercises).map((g) => defOf(SEED_BY_ID[g.exerciseId]!, g)) : [];
   };
 
   const equipmentText = (ex: Exercise) => {

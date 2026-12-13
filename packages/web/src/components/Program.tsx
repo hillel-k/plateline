@@ -1,4 +1,5 @@
-import { Camera, Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun } from 'lucide-react';
+import { Camera, Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun, Zap } from 'lucide-react';
+import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ function WorkoutDetail({ w, plan, swap, onStart }: { w: PlanWorkout; plan: Plan;
         <DrawerTitle>{w.name}</DrawerTitle>
         <DrawerDescription>{w.day} · about {w.minutes} min · {w.exercises.length} exercises</DrawerDescription>
       </DrawerHeader>
+      <MuscleMap exercises={w.exercises} className="mb-3" />
       <div className="mx-4 max-h-[50dvh] divide-y overflow-y-auto border-y">
         {w.exercises.map((e) => (
           <button key={e.id} disabled={!swap} onClick={() => setOpen(e.id)} className="flex w-full items-baseline justify-between py-3 text-left active:bg-muted/50">
@@ -50,7 +52,7 @@ function WorkoutDetail({ w, plan, swap, onStart }: { w: PlanWorkout; plan: Plan;
   );
 }
 
-export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobility, swap, posture }: { plan: Plan; days: number; onStart: (id: string) => void; onNextWeek: () => void; onProgress: () => void; onMobility?: () => void; swap?: SwapApi; posture?: PostureProp }) {
+export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobility, swap, posture }: { plan: Plan; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; onMobility?: () => void; swap?: SwapApi; posture?: PostureProp }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next, workouts } = plan;
   const c = block[cycle - 1]!;
@@ -85,7 +87,13 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
                   <p className="mt-3 text-sm">{preview}</p>
                 </button>
               </DrawerTrigger>
-              <Button size="lg" className="mt-3 h-14 w-full text-base" onClick={() => onStart(next.id)}>Start workout</Button>
+              <div className="mt-3 flex gap-3">
+                <Button size="lg" className="h-14 flex-1 text-base" onClick={() => onStart(next.id)}>Start workout</Button>
+                <Button size="lg" variant="outline" className="h-14 flex-col gap-0 px-5" onClick={() => onStart(next.id, true)} aria-label={`Short version, about ${next.short.minutes} minutes`}>
+                  <span className="flex items-center gap-1.5 text-base"><Zap className="size-4" />{next.short.minutes} min</span>
+                  <span className="text-xs font-normal text-muted-foreground">Short</span>
+                </Button>
+              </div>
             </section>
             <WorkoutDetail w={next} plan={plan} swap={swap} onStart={onStart} />
           </Drawer>

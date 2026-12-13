@@ -38,6 +38,7 @@ export default function App() {
   const [view, setView] = useState<View>('program');
   const startedAt = useRef(0);
   const [current, setCurrent] = useState<string | null>(null);
+  const [short, setShort] = useState(false);
   const plan = useMemo(() => buildPlan(profile), [profile]);
 
   const swap: SwapApi = useMemo(() => ({
@@ -78,7 +79,7 @@ export default function App() {
   else if (view === 'gym') body = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('program')} />;
   else if (view === 'workout' && current) {
     const w = plan.workouts.find((x) => x.id === current)!;
-    body = <Workout key={current} name={w.name} defs={plan.exercisesFor(current)} onExit={finish} swap={swap} />;
+    body = <Workout key={current + (short ? '-short' : '')} name={short ? `${w.name} (short)` : w.name} defs={plan.exercisesFor(current, short)} onExit={finish} swap={swap} />;
   } else if (view === 'mobility') body = <Mobility onExit={() => setView('program')} />;
   else if (view === 'posture') body = <PostureCheck onExit={() => setView('progress')} />;
   else if (view === 'progress') body = <Progress plan={plan} profile={profile} onPosture={() => setView('posture')} />;
@@ -86,7 +87,7 @@ export default function App() {
   else body = (
     <Program
       plan={plan} days={profile.days}
-      onStart={(id) => { startedAt.current = Date.now(); setCurrent(id); setView('workout'); }}
+      onStart={(id, s) => { startedAt.current = Date.now(); setShort(!!s); setCurrent(id); setView('workout'); }}
       onNextWeek={() => updateProfile((p) => ({ completed: [], doneOn: {}, weekStart: isoDate(), week: p.week + 1 }))}
       onProgress={() => setView('progress')}
       onMobility={profile.mobility ? () => setView('mobility') : undefined}
