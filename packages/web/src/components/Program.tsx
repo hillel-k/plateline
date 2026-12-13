@@ -4,10 +4,14 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, Dr
 import { cn } from '@/lib/utils';
 import { effortOf, type Plan, type PlanWorkout } from '@/lib/plan';
 import { useTheme } from '@/lib/theme';
+import { useState } from 'react';
+import { ExerciseSheet } from '@/components/ExerciseSheet';
+import type { SwapApi } from '@/lib/swap';
 import { summaryLine, type Selection } from '@/lib/gym';
 
-function WorkoutDetail({ w, plan }: { w: PlanWorkout; plan: Plan }) {
+function WorkoutDetail({ w, plan, swap }: { w: PlanWorkout; plan: Plan; swap?: SwapApi }) {
   const c = plan.block[plan.cycle - 1]!;
+  const [open, setOpen] = useState<string | null>(null);
   return (
     <DrawerContent>
       <DrawerHeader>
@@ -16,23 +20,26 @@ function WorkoutDetail({ w, plan }: { w: PlanWorkout; plan: Plan }) {
       </DrawerHeader>
       <div className="mx-4 mb-8 max-h-[60dvh] divide-y overflow-y-auto border-y">
         {w.exercises.map((e) => (
-          <div key={e.id} className="flex items-baseline justify-between py-3">
+          <button key={e.id} disabled={!swap} onClick={() => setOpen(e.id)} className="flex w-full items-baseline justify-between py-3 text-left active:bg-muted/50">
             <div>
               <div className="font-medium">{e.name}</div>
               <div className="text-sm text-muted-foreground">{e.kind === 'band' ? 'Band' : e.kind === 'bodyweight' ? 'Bodyweight' : 'Weights'}</div>
             </div>
             <div className="text-right text-sm tabular-nums">
-              <div>{c.sets} sets × {e.repMin}–{e.repMax}</div>
+              <div>{Math.min(c.sets, e.sets)} sets × {e.repMin}–{e.repMax}</div>
               <div className="text-muted-foreground">effort {effortOf(c.rirBySet[0]!)}</div>
             </div>
-          </div>
+          </button>
         ))}
       </div>
+      {swap && open && (
+        <ExerciseSheet id={open} open onOpenChange={(v) => !v && setOpen(null)} api={swap} session={false} onPick={(to) => swap.always(open, to)} />
+      )}
     </DrawerContent>
   );
 }
 
-export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMobility }: { plan: Plan; sel: Selection; days: number; onStart: () => void; onNextWeek: () => void; onEditGym: () => void; onMobility?: () => void }) {
+export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMobility, swap }: { plan: Plan; sel: Selection; days: number; onStart: () => void; onNextWeek: () => void; onEditGym: () => void; onMobility?: () => void; swap?: SwapApi }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next } = plan;
   const c = block[cycle - 1]!;
@@ -87,7 +94,7 @@ export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMob
                     <span className={cn('text-sm', w.status === 'next' ? 'font-semibold' : 'text-muted-foreground')}>{w.status === 'done' ? 'Done' : w.status === 'next' ? 'Next' : ''}</span>
                   </button>
                 </DrawerTrigger>
-                <WorkoutDetail w={w} plan={plan} />
+                <WorkoutDetail w={w} plan={plan} swap={swap} />
               </Drawer>
             ))}
           </div>

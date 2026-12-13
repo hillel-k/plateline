@@ -8,6 +8,7 @@ import { Onboarding } from '@/components/Onboarding';
 import { buildPlan } from '@/lib/plan';
 import { updateProfile, useProfile } from '@/lib/profile';
 import type { Run } from '@/lib/useWorkout';
+import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
 type View = 'gym' | 'program' | 'progress' | 'settings' | 'workout' | 'mobility';
@@ -33,6 +34,21 @@ export default function App() {
   const [current, setCurrent] = useState<string | null>(null);
   const plan = useMemo(() => buildPlan(profile), [profile]);
 
+  const swap: SwapApi = useMemo(() => ({
+    detail: plan.detailOf,
+    alternatives: plan.alternativesFor,
+    original: plan.originalOf,
+    make: plan.swapDef,
+    always: (oldId, newId) => updateProfile((p) => {
+      // keep one hop: if oldId is itself a replacement, point its original at the new choice
+      const from = Object.keys(p.swaps).find((k) => p.swaps[k] === oldId) ?? oldId;
+      const swaps = { ...p.swaps };
+      if (from === newId) delete swaps[from]; else swaps[from] = newId;
+      return { swaps };
+    }),
+    restore: (originalId) => updateProfile((p) => { const swaps = { ...p.swaps }; delete swaps[originalId]; return { swaps }; }),
+  }), [plan]);
+
   const finish = (runs: Run[] | null) => {
     if (runs && current) {
       const done = runs.filter((r) => r.logged.length > 0);
@@ -52,7 +68,7 @@ export default function App() {
   else if (view === 'gym') body = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('program')} />;
   else if (view === 'workout' && current) {
     const w = plan.workouts.find((x) => x.id === current)!;
-    body = <Workout key={current} name={w.name} defs={plan.exercisesFor(current)} onExit={finish} />;
+    body = <Workout key={current} name={w.name} defs={plan.exercisesFor(current)} onExit={finish} swap={swap} />;
   } else if (view === 'mobility') body = <Mobility onExit={() => setView('program')} />;
   else if (view === 'progress') body = <Progress plan={plan} profile={profile} />;
   else if (view === 'settings') body = <Settings profile={profile} onEditGym={() => setView('gym')} />;
@@ -63,6 +79,7 @@ export default function App() {
       onNextWeek={() => updateProfile((p) => ({ completed: [], week: p.week + 1 }))}
       onEditGym={() => setView('gym')}
       onMobility={profile.mobility ? () => setView('mobility') : undefined}
+      swap={swap}
     />
   );
 

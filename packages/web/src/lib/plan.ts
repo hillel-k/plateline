@@ -1,5 +1,5 @@
 import {
-  baselineFromMaxReps, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
+  alternatives, baselineFromMaxReps, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
   type CycleTarget, type Exercise, type GeneratedProgram, type VolumeSet,
 } from '@plateline/engine';
 import type { DemoExercise } from './demo';
@@ -25,7 +25,15 @@ export interface Plan {
   next: PlanWorkout | null;
   volume: { muscle: string; done: number; planned: number }[];
   exercisesFor: (workoutId: string) => DemoExercise[];
+  /** exercises that can replace this one with your equipment */
+  alternativesFor: (exerciseId: string) => { id: string; name: string; note: string; detail: string }[];
+  detailOf: (exerciseId: string) => ExerciseDetail | null;
+  /** a ready-to-log exercise for `newId`, in the slot of `old` */
+  swapDef: (old: DemoExercise, newId: string) => DemoExercise | null;
+  /** the exercise this one replaced, if the user swapped it for good */
+  originalOf: (exerciseId: string) => { id: string; name: string } | null;
 }
+export interface ExerciseDetail { id: string; name: string; primary: string[]; secondary: string[]; equipment: string; cue?: string; reps: string }
 
 const kindOf = (ex: Exercise): DemoExercise['kind'] => (ex.loadSource === 'bodyweight' ? 'bodyweight' : ex.loadSource === 'loop_band' || ex.loadSource === 'assist_band' ? 'band' : 'weights');
 
@@ -34,7 +42,25 @@ const BASELINE_FOR: Record<string, string> = { push_up: 'pushup', bodyweight_squ
 export function buildPlan(p: Profile): Plan {
   const gym = gymFromSelection('home', 'Home', p.sel);
   const exp = p.exp ?? 'under_1y';
-  const program = generateProgram({ gym, days: p.days, experience: exp, posture: p.posture });
+  const generated = generateProgram({ gym, days: p.days, experience: exp, posture: p.posture });
+  const feasible = (id: string) => { const e = SEED_BY_ID[id]; return !!e && resolveExercise(e, gym).feasible; };
+  const program: GeneratedProgram = {
+    ...generated,
+    workouts: generated.workouts.map((w) => {
+      const ids = new Set(w.exercises.map((x) => x.exerciseId));
+      return {
+        ...w,
+        exercises: w.exercises.map((x) => {
+          const to = p.swaps[x.exerciseId];
+          if (!to || !feasible(to) || ids.has(to)) return x;
+          const e = SEED_BY_ID[to]!;
+          const [lo, hi] = e.repRange ?? [x.repMin, x.repMax];
+          ids.add(to);
+          return { ...x, exerciseId: to, name: e.name, repMin: lo, repMax: hi };
+        }),
+      };
+    }),
+  };
   const baseRir = exp === 'new' ? 3 : 2;
   const block = expandBlock({ loadingCycles: 3, deload: 'last', sets: 3, repMin: 8, repMax: 15, rir: baseRir + 1, rirMode: 'wave' });
   const cycle = (p.week % block.length) + 1;
@@ -64,37 +90,63 @@ export function buildPlan(p: Profile): Plan {
     .map((muscle) => ({ muscle, done: doneV[muscle] ?? 0, planned: leftV[muscle] ?? 0 }))
     .sort((a, b) => b.done + b.planned - (a.done + a.planned));
 
+  const defOf = (ex: Exercise, g: { sets: number; repMin: number; repMax: number }): DemoExercise => {
+    const r = resolveExercise(ex, gym);
+    const bw = p.bodyweight; // body weight feeds any bwCoef exercise
+    const total = r.model.bwCoef * bw + r.model.base;
+    const baselineKey = BASELINE_FOR[ex.id];
+    const reps = baselineKey ? p.maxReps[baselineKey] : null;
+    const saved = p.states[ex.id];
+    const start = saved ?? (reps && total > 0 ? baselineFromMaxReps(total, reps, exp) : null);
+    return {
+      id: ex.id,
+      name: ex.name,
+      muscles: ex.muscles.filter((m) => m.role === 'primary').map((m) => pretty(m.muscle)).join(' · '),
+      sets: g.sets,
+      target: { repMin: g.repMin, repMax: g.repMax, rir: block[cycle - 1]!.rirBySet[0]! },
+      cue: p.cues ? ex.cue : undefined,
+      lastTime: saved ? 'Targets follow your last session' : reps && start ? `From your baseline of ${reps} reps` : 'First time doing this one',
+      weightMatch: true,
+      expandRepRange: true,
+      start,
+      prior: startingState(exp),
+      lattice: r.lattice,
+      kind: kindOf(ex),
+      model: r.model,
+      bodyweight: bw,
+    };
+  };
   const exercisesFor = (workoutId: string): DemoExercise[] => {
     const w = program.workouts.find((x) => x.id === workoutId);
-    if (!w) return [];
-    return w.exercises.map((g) => {
-      const ex = SEED_BY_ID[g.exerciseId]!;
-      const r = resolveExercise(ex, gym);
-      const bw = ex.loadSource === 'bodyweight' ? p.bodyweight : p.bodyweight; // body weight feeds any bwCoef exercise
-      const total = r.model.bwCoef * bw + r.model.base;
-      const baselineKey = BASELINE_FOR[ex.id];
-      const reps = baselineKey ? p.maxReps[baselineKey] : null;
-      const saved = p.states[ex.id];
-      const start = saved ?? (reps && total > 0 ? baselineFromMaxReps(total, reps, exp) : null);
-      return {
-        id: ex.id,
-        name: ex.name,
-        muscles: ex.muscles.filter((m) => m.role === 'primary').map((m) => pretty(m.muscle)).join(' · '),
-        sets: g.sets,
-        target: { repMin: g.repMin, repMax: g.repMax, rir: block[cycle - 1]!.rirBySet[0]! },
-        cue: p.cues ? ex.cue : undefined,
-        lastTime: saved ? 'Targets follow your last session' : reps && start ? `From your baseline of ${reps} reps` : 'First time doing this one',
-        weightMatch: true,
-        expandRepRange: true,
-        start,
-        prior: startingState(exp),
-        lattice: r.lattice,
-        kind: kindOf(ex),
-        model: r.model,
-        bodyweight: bw,
-      };
-    });
+    return w ? w.exercises.map((g) => defOf(SEED_BY_ID[g.exerciseId]!, g)) : [];
   };
 
-  return { posture: p.posture, program, workouts, block, cycle, next: workouts.find((w) => w.status === 'next') ?? null, volume, exercisesFor };
+  const equipmentText = (ex: Exercise) => {
+    const kind = ex.loadSource === 'bodyweight' ? 'Bodyweight' : ex.loadSource === 'loop_band' ? 'Band' : ex.loadSource === 'assist_band' ? 'Assist band' : ex.loadSource === 'dumbbells' ? 'Dumbbells' : ex.loadSource.replace(/_/g, ' ');
+    const need = (ex.requires ?? []).map((q) => q.replace(/_/g, ' '));
+    return [kind, ...need].join(' + ');
+  };
+  const detailOf = (id: string): ExerciseDetail | null => {
+    const ex = SEED_BY_ID[id];
+    if (!ex) return null;
+    const names = (role: 'primary' | 'secondary') => [...new Set(ex.muscles.filter((m) => m.role === role).map((m) => m.muscle.replace(/_/g, ' ')))];
+    const [lo, hi] = ex.repRange ?? [8, 15];
+    return { id, name: ex.name, primary: names('primary'), secondary: names('secondary'), equipment: equipmentText(ex), cue: ex.cue, reps: `${lo} to ${hi} reps` };
+  };
+  const alternativesFor = (id: string) => {
+    const ex = SEED_BY_ID[id];
+    return ex ? alternatives(ex, gym).map((a) => ({ id: a.exercise.id, name: a.exercise.name, note: a.note, detail: equipmentText(a.exercise) })) : [];
+  };
+  const swapDef = (old: DemoExercise, newId: string): DemoExercise | null => {
+    const ex = SEED_BY_ID[newId];
+    if (!ex || !feasible(newId)) return null;
+    const [lo, hi] = ex.repRange ?? [old.target.repMin, old.target.repMax];
+    return defOf(ex, { sets: old.sets, repMin: lo, repMax: hi });
+  };
+  const originalOf = (id: string) => {
+    const from = Object.keys(p.swaps).find((k) => p.swaps[k] === id);
+    return from && SEED_BY_ID[from] ? { id: from, name: SEED_BY_ID[from]!.name } : null;
+  };
+
+  return { posture: p.posture, program, workouts, block, cycle, next: workouts.find((w) => w.status === 'next') ?? null, volume, exercisesFor, alternativesFor, detailOf, swapDef, originalOf };
 }

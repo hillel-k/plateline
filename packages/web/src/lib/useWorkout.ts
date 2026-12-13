@@ -117,6 +117,13 @@ export function useWorkout(defs: DemoExercise[]) {
   const rx = useMemo(() => prescriptionFor(run), [run]);
   const done = run.logged.length >= run.def.sets;
 
+  /** swap the current exercise for another one; only before its first logged set */
+  const replaceCurrent = useCallback((def: DemoExercise) => {
+    setRuns((rs) => rs.map((r, i) => (i === exIdx && r.logged.length === 0 ? freshRuns([def])[0]! : r)));
+    setRestEndsAt(null);
+    setUndo(null);
+  }, [exIdx]);
+
   const patch = useCallback((fn: (r: Run) => Run) => setRuns((rs) => rs.map((r, i) => (i === exIdx ? fn(r) : r))), [exIdx]);
 
   const logSet = useCallback(
@@ -191,5 +198,5 @@ export function useWorkout(defs: DemoExercise[]) {
     return () => clearTimeout(t);
   }, [undo]);
 
-  return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, logSet, doUndo, applyFix, next, restart };
+  return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, replaceCurrent, logSet, doUndo, applyFix, next, restart };
 }

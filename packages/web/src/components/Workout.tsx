@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
+import { ArrowLeftRight, ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
 import type { FixOption, Prescription } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
@@ -9,6 +9,8 @@ import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } f
 import type { DemoExercise } from '@/lib/demo';
 import { getProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/theme';
+import { ExerciseSheet } from '@/components/ExerciseSheet';
+import type { SwapApi } from '@/lib/swap';
 
 type Ok = Extract<Prescription, { status: 'ok' | 'matched' | 'expanded' }>;
 const isOk = (p: Prescription): p is Ok => p.status === 'ok' || p.status === 'matched' || p.status === 'expanded';
@@ -134,8 +136,10 @@ function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescrip
   );
 }
 
-export function Workout({ name, defs, onExit }: { name: string; defs: DemoExercise[]; onExit: (runs: Run[] | null) => void }) {
+export function Workout({ name, defs, onExit, swap }: { name: string; defs: DemoExercise[]; onExit: (runs: Run[] | null) => void; swap?: SwapApi }) {
   const w = useWorkout(defs);
+  const [sheet, setSheet] = useState(false);
+  const origin = useRef<Record<number, string>>({});
   const { run, rx, done } = w;
   const now = useNow();
   const [loadIdx, setLoadIdx] = useState(0);
@@ -207,7 +211,26 @@ export function Workout({ name, defs, onExit }: { name: string; defs: DemoExerci
             <div key={r.def.id} className={cn('h-1 flex-1 rounded-full', i < w.exIdx ? 'bg-foreground/50' : i === w.exIdx ? 'bg-foreground' : 'bg-border')} />
           ))}
         </div>
-        <h1 className="mt-3 text-[2rem] font-bold leading-tight tracking-tight [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-2xl">{run.def.name}</h1>
+        <div className="mt-3 flex items-start justify-between gap-2 [@media(max-height:700px)]:mt-2">
+          <h1 className="text-[2rem] font-bold leading-tight tracking-tight [@media(max-height:700px)]:text-2xl">
+            {swap ? <button className="text-left" onClick={() => setSheet(true)} aria-label={`${run.def.name}, details and swap`}>{run.def.name}</button> : run.def.name}
+          </h1>
+          {swap && <button onClick={() => setSheet(true)} aria-label="Swap exercise" className="-mr-2 mt-1 shrink-0 p-2 text-muted-foreground"><ArrowLeftRight className="size-5" /></button>}
+        </div>
+        {swap && (
+          <ExerciseSheet
+            id={run.def.id} open={sheet} onOpenChange={setSheet} session
+            api={{ ...swap, restore: (id) => { swap.restore(id); const nd = swap.make(run.def, id); if (nd) w.replaceCurrent(nd); } }} canSwap={run.logged.length === 0}
+            onPick={(to, always) => {
+              const nd = swap.make(run.def, to);
+              if (!nd) return;
+              const from = origin.current[w.exIdx] ?? run.def.id;
+              origin.current[w.exIdx] = from;
+              if (always) swap.always(from, to);
+              w.replaceCurrent(nd);
+            }}
+          />
+        )}
         <p className="text-sm text-muted-foreground [@media(max-height:600px)]:hidden">{lastTimeText(run)}</p>
         {run.def.cue && <p className="mt-2 text-sm leading-snug text-muted-foreground/80 [@media(max-height:700px)]:hidden">{run.def.cue}</p>}
 

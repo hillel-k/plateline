@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Stepper } from '@/components/Onboarding';
+import { Switch } from '@/components/Bits';
 import { getProfile, resetProfile, updateProfile, type Profile } from '@/lib/profile';
 import { useTheme } from '@/lib/theme';
 import { summaryLine } from '@/lib/gym';
@@ -18,13 +19,6 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
       <div><div className="font-medium">{label}</div>{hint && <div className="text-sm text-muted-foreground">{hint}</div>}</div>
       {children}
     </div>
-  );
-}
-function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={cn('relative h-8 w-14 shrink-0 rounded-full border transition-colors', on ? 'border-foreground bg-foreground' : 'border-muted-foreground/60')}>
-      <span className={cn('absolute top-1 size-5 rounded-full transition-all', on ? 'left-7 bg-background' : 'left-1 bg-muted-foreground')} />
-    </button>
   );
 }
 const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 text-sm text-muted-foreground">{children}</h2>;

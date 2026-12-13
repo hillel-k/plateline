@@ -61,3 +61,11 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
     </div>
   );
 }
+
+export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} className={cn('relative h-8 w-14 shrink-0 rounded-full border transition-colors', on ? 'border-foreground bg-foreground' : 'border-muted-foreground/60')}>
+      <span className={cn('absolute top-1 size-5 rounded-full transition-all', on ? 'left-7 bg-background' : 'left-1 bg-muted-foreground')} />
+    </button>
+  );
+}

@@ -32,6 +32,8 @@ export interface Profile {
   mobility: boolean;
   /** show a one-line form cue under the exercise name */
   cues: boolean;
+  /** exercises the user always wants replaced: original id -> replacement id */
+  swaps: Record<string, string>;
 }
 
 export const DEFAULT_PROFILE: Profile = {
@@ -51,6 +53,7 @@ export const DEFAULT_PROFILE: Profile = {
   posture: true,
   mobility: true,
   cues: true,
+  swaps: {},
 };
 
 const KEY = 'plateline.v1';
