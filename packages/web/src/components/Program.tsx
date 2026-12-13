@@ -1,4 +1,4 @@
-import { Moon, Sun } from 'lucide-react';
+import { Camera, Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
@@ -64,14 +64,24 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
           <button onClick={toggle} aria-label="Toggle theme" className="-mr-2 p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
         </div>
 
+        <button onClick={onProgress} className="animate-rise mt-3 block w-full rounded-lg border px-4 py-3 text-left active:bg-muted/50" aria-label="Progress">
+          <div className="flex items-center justify-between text-sm">
+            <span className="text-muted-foreground">{c.isDeload ? 'Lighter week' : `Week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)}</span>
+            <span className="flex items-center gap-1 tabular-nums">{doneN} of {workouts.length} done<ChevronRight className="size-4 text-muted-foreground" /></span>
+          </div>
+          <div className="mt-2 flex gap-1.5">
+            {workouts.map((w) => <div key={w.id} className={cn('h-1.5 flex-1 rounded-full transition-colors duration-500', w.status === 'done' ? 'bg-foreground' : 'bg-border')} />)}
+          </div>
+        </button>
+
         {next ? (
           <Drawer>
-            <section className="mt-4" aria-label="Next workout">
+            <section className="animate-rise mt-3" style={{ ["--i" as string]: 1 }} aria-label="Next workout">
               <DrawerTrigger asChild>
                 <button className="block w-full rounded-lg border p-5 text-left active:bg-muted/50">
                   <div className="text-sm text-muted-foreground">{next.today ? 'Today' : `Next · ${next.day}`}</div>
                   <h1 className="mt-1 text-[2rem] font-bold leading-tight tracking-tight">{next.name}</h1>
-                  <p className="mt-1 text-sm text-muted-foreground">{next.exercises.length} exercises · about {next.minutes} min</p>
+                  <p className="mt-2 flex items-center gap-4 text-sm text-muted-foreground"><span className="flex items-center gap-1.5"><ListChecks className="size-4" />{next.exercises.length} exercises</span><span className="flex items-center gap-1.5"><Clock className="size-4" />about {next.minutes} min</span></p>
                   <p className="mt-3 text-sm">{preview}</p>
                 </button>
               </DrawerTrigger>
@@ -87,20 +97,7 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
           </section>
         )}
 
-        <button onClick={onProgress} className="mt-4 block w-full rounded-lg border p-4 text-left active:bg-muted/50" aria-label="Progress">
-          <div className="flex items-baseline justify-between">
-            <span className="text-sm text-muted-foreground">{c.isDeload ? 'Lighter week' : `Week ${cycle} of ${block.length}`}</span>
-            <span className="text-sm tabular-nums">{doneN} of {workouts.length} done</span>
-          </div>
-          <div className="mt-2 flex gap-1.5">
-            {workouts.map((w) => <div key={w.id} className={cn('h-1.5 flex-1 rounded-full', w.status === 'done' ? 'bg-foreground' : 'bg-border')} />)}
-          </div>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Effort {effortOf(c.rirBySet[0]!)} this week{plan.posture ? ` · pulling ${plan.program.balance.pull + plan.program.balance.posture} sets to pushing ${plan.program.balance.push}` : ''}
-          </p>
-        </button>
-
-        <section className="mt-6" aria-label="This week">
+        <section className="animate-rise mt-6" style={{ ["--i" as string]: 2 }} aria-label="This week">
           <h2 className="text-sm text-muted-foreground">This week · {days} workouts</h2>
           <div className="mt-1 divide-y border-y">
             {workouts.map((w) => (
@@ -111,7 +108,7 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
                       <div className={cn('text-lg', w.status === 'next' ? 'font-semibold' : w.status === 'done' ? 'text-muted-foreground' : 'font-medium')}>{w.name}</div>
                       <div className="text-sm text-muted-foreground">{w.today ? 'Today' : w.day} · {w.exercises.length} exercises · {w.minutes} min</div>
                     </div>
-                    <span className="text-sm text-muted-foreground">{w.status === 'done' ? 'Done' : ''}</span>
+                    {w.status === 'done' ? <Check className="size-5 text-muted-foreground" /> : <ChevronRight className="size-5 text-muted-foreground" />}
                   </button>
                 </DrawerTrigger>
                 <WorkoutDetail w={w} plan={plan} swap={swap} onStart={onStart} />
@@ -128,7 +125,7 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
             {posture?.due && (
               <button onClick={posture.onStart} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
                 <div>
-                  <div className="font-medium">Weekly posture check</div>
+                  <div className="flex items-center gap-2 font-medium"><Camera className="size-4 text-muted-foreground" />Weekly posture check</div>
                   <div className="text-sm text-muted-foreground">{posture.days === null ? 'Set your starting point' : `Last one ${posture.days} days ago`} · about 3 min</div>
                 </div>
                 <span className="text-sm text-muted-foreground">Start</span>
@@ -137,7 +134,7 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
             {onMobility && (
               <button onClick={onMobility} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
                 <div>
-                  <div className="font-medium">Mobility</div>
+                  <div className="flex items-center gap-2 font-medium"><PersonStanding className="size-4 text-muted-foreground" />Mobility</div>
                   <div className="text-sm text-muted-foreground">Optional · about 5 min</div>
                 </div>
                 <span className="text-sm text-muted-foreground">Start</span>

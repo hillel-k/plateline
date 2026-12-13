@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { ChartNoAxesColumn, Dumbbell, Settings as SettingsIcon } from 'lucide-react';
 import { Program } from '@/components/Program';
 import { Progress } from '@/components/Progress';
 import { Settings } from '@/components/Settings';
@@ -18,12 +19,12 @@ import { cn } from '@/lib/utils';
 type View = 'gym' | 'program' | 'progress' | 'settings' | 'workout' | 'mobility' | 'posture';
 
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
-  const tabs: [View, string][] = [['program', 'Program'], ['progress', 'Progress'], ['settings', 'Settings']];
+  const tabs: [View, string, typeof Dumbbell][] = [['program', 'Program', Dumbbell], ['progress', 'Progress', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]];
   return (
     <nav className="grid shrink-0 grid-cols-3 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
-      {tabs.map(([v, label]) => (
-        <button key={v} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined} className={cn('py-3', view === v ? 'font-semibold' : 'text-muted-foreground')}>
-          <div className={cn('mx-auto mb-1.5 h-0.5 w-8 rounded-full', view === v ? 'bg-foreground' : 'bg-transparent')} />
+      {tabs.map(([v, label, Icon]) => (
+        <button key={v} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined} className={cn('flex flex-col items-center gap-1 py-2.5 text-xs transition-colors', view === v ? 'font-semibold' : 'text-muted-foreground')}>
+          <Icon className={cn('size-5 transition-transform', view === v && 'scale-110')} strokeWidth={view === v ? 2.25 : 1.75} />
           {label}
         </button>
       ))}
@@ -93,10 +94,10 @@ export default function App() {
     />
   );
 
-  const showTabs = profile.onboarded && (view === 'program' || view === 'progress' || view === 'settings');
+  const showTabs = profile.onboarded && !sync.gate && (view === 'program' || view === 'progress' || view === 'settings');
   return (
     <div className="mx-auto flex h-dvh max-w-[430px] flex-col bg-background md:border-x">
-      <div className="min-h-0 flex-1">{body}</div>
+      <div key={profile.onboarded ? view : 'onb'} className="animate-view min-h-0 flex-1">{body}</div>
       {showTabs && <TabBar view={view} go={setView} />}
     </div>
   );
