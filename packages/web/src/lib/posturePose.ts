@@ -183,10 +183,10 @@ export function evaluateFraming(
   tilt: { pitch: number; roll: number } | null,
   prevAnchor: Pt | null,
 ): FramingStatus {
-  if (tilt && (Math.abs(tilt.pitch) > 5 || Math.abs(tilt.roll) > 5)) {
+  if (tilt && (Math.abs(tilt.pitch) > 18 || Math.abs(tilt.roll) > 5)) {
     const dir =
-      Math.abs(tilt.pitch) > 5
-        ? `Tilt phone ${tilt.pitch > 0 ? 'forward' : 'back'} (${Math.abs(tilt.pitch)}°)`
+      Math.abs(tilt.pitch) > 18
+        ? `Prop phone more upright (${Math.abs(tilt.pitch)}° lean)`
         : `Level phone sideways (${Math.abs(tilt.roll)}°)`;
     return { ok: false, still: false, facing: null, hint: dir };
   }

@@ -14,6 +14,8 @@ export interface PostureInput {
   forearmCm?: number;
   /** camera roll/tilt in degrees (0 = level; positive = rotated clockwise) */
   tiltDeg?: number;
+  /** camera pitch/lean in degrees (0 = upright; positive = leaned back on a table) */
+  pitchDeg?: number;
   /** +1 if the person faces the right edge of the image, -1 for the left */
   facing: 1 | -1;
   tragus: Pt;
@@ -62,21 +64,32 @@ export function measurePosture(i: PostureInput): PostureMeasure {
   if (Math.abs(tiltDeg) > 8) {
     warnings.push(`The phone was tilted ${Math.round(Math.abs(tiltDeg))} degrees, so the plumb line is approximate.`);
   }
+  const pitchDeg = i.pitchDeg ?? 0;
+  if (Math.abs(pitchDeg) > 20) {
+    warnings.push(`The phone was leaned ${Math.round(Math.abs(pitchDeg))} degrees, so perspective may slightly skew the angle.`);
+  }
+  const cosPitch = Math.cos((Math.max(-35, Math.min(35, pitchDeg)) * Math.PI) / 180);
   const rad = (tiltDeg * Math.PI) / 180;
   // unit vector pointing up along gravity, and r pointing visual right
   const u = { x: Math.sin(rad), y: -Math.cos(rad) };
   const r = { x: -u.y, y: u.x };
 
-  // Check forearm is hanging roughly down (along -u)
+  // Un-foreshorten vertical (u) axis when phone is leaned back/forward on a table
   const fa = { x: i.wrist.x - i.elbow.x, y: i.wrist.y - i.elbow.y };
-  const armDotDown = (fa.x * -u.x + fa.y * -u.y) / px;
+  const faU = (fa.x * u.x + fa.y * u.y) / cosPitch;
+  const faR = fa.x * r.x + fa.y * r.y;
+  const effPx = Math.hypot(faU, faR);
+  const effCmPerPx = forearmCm / effPx;
+
+  // Check forearm is hanging roughly down (along -u)
+  const armDotDown = -faU / effPx;
   const armAngleDeg = (Math.acos(Math.max(-1, Math.min(1, armDotDown))) * 180) / Math.PI;
   if (armAngleDeg > 30) {
     warnings.push(`Your forearm looks angled (${Math.round(armAngleDeg)}°), which can slightly shrink the scale.`);
   }
 
   const at = (p: Pt) => ({
-    v: p.x * u.x + p.y * u.y,
+    v: (p.x * u.x + p.y * u.y) / cosPitch,
     f: (p.x * r.x + p.y * r.y) * i.facing,
   });
   const tr = at(i.tragus), c7 = at(i.c7), ac = at(i.acromion), hp = at(i.hip);
@@ -85,7 +98,7 @@ export function measurePosture(i: PostureInput): PostureMeasure {
   if (ac.v >= tr.v) warnings.push('The shoulder point is above the ear point. Check your taps.');
   if (hp.v >= ac.v) warnings.push('The hip point is not below the shoulder point. Check your taps.');
 
-  const trunkRatio = (c7.v - hp.v) / px;
+  const trunkRatio = (c7.v - hp.v) / effPx;
   if (trunkRatio < 0.7 || trunkRatio > 5.0) {
     warnings.push('The forearm-to-torso size looks unusual — double check your elbow, wrist, and hip taps.');
   }
@@ -93,10 +106,10 @@ export function measurePosture(i: PostureInput): PostureMeasure {
   const cva = (Math.atan2(tr.v - c7.v, tr.f - c7.f) * 180) / Math.PI;
   return {
     cva: round1(cva),
-    headOverShoulderCm: round1((tr.f - ac.f) * cmPerPx),
-    shoulderOverHipCm: round1((ac.f - hp.f) * cmPerPx),
-    headOverShoulderRatio: round2((tr.f - ac.f) / px),
-    shoulderOverHipRatio: round2((ac.f - hp.f) / px),
+    headOverShoulderCm: round1((tr.f - ac.f) * effCmPerPx),
+    shoulderOverHipCm: round1((ac.f - hp.f) * effCmPerPx),
+    headOverShoulderRatio: round2((tr.f - ac.f) / effPx),
+    shoulderOverHipRatio: round2((ac.f - hp.f) / effPx),
     warnings,
   };
 }

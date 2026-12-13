@@ -27,12 +27,12 @@ const STEPS = [
 type Key = (typeof STEPS)[number]['key'];
 const STEP_BY_KEY = Object.fromEntries(STEPS.map((s) => [s.key, s])) as Record<Key, (typeof STEPS)[number]>;
 const PREVIEW_POS: Record<Key, [number, number]> = {
-  tragus: [50, 22],
-  c7: [45, 34],
-  acromion: [51, 39],
-  elbow: [48, 59],
-  wrist: [48, 79],
-  hip: [50, 82],
+  tragus: [38, 21],
+  c7: [32, 33],
+  acromion: [38, 39],
+  elbow: [36, 58],
+  wrist: [36, 77],
+  hip: [38, 82],
 };
 const MAX_SIDE = 1600;
 
@@ -56,13 +56,14 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
   const lastRec = useMemo(() => getProfile().postureChecks.at(-1), []);
   const [facing, setFacing] = useState<1 | -1>(lastRec?.facing ?? 1);
   const [tiltDeg, setTiltDeg] = useState(0);
+  const [pitchDeg, setPitchDeg] = useState(0);
   const [autoPlaced, setAutoPlaced] = useState(false);
   const [frame, setFrame] = useState<PostureRecord['frame']>(undefined);
   const [result, setResult] = useState<ReturnType<typeof measurePosture> | null>(null);
 
   useEffect(() => { warmupPoseLandmarker(); return () => wipe(photo.current); }, []);
 
-  const load = useCallback(async (blob: Blob, roll = 0, guess?: PoseGuess | null) => {
+  const load = useCallback(async (blob: Blob, roll = 0, pitch = 0, guess?: PoseGuess | null) => {
     try {
       wipe(photo.current);
       const c = await toCanvas(blob);
@@ -86,6 +87,7 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
         setAutoPlaced(false);
       }
       setTiltDeg(roll);
+      setPitchDeg(pitch);
       setReady(true); setErr(null); setStep('mark');
     } catch { setErr('That photo could not be opened.'); }
   }, []);
@@ -97,6 +99,7 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
       elbow: p.elbow!,
       wrist: p.wrist!,
       tiltDeg,
+      pitchDeg,
       facing,
       tragus: p.tragus!,
       c7: p.c7!,
@@ -134,8 +137,8 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
           <span>Posture check</span>
           <button className="-mr-2 p-2" onClick={() => { wipe(photo.current); photo.current = null; onExit(); }}>Close</button>
         </div>
-        {step === 'intro' && <Intro onFile={(b) => load(b, 0)} onCamera={() => setStep('camera')} err={err} />}
-        {step === 'camera' && <Camera onShot={(b, roll, guess) => load(b, roll, guess)} onBack={() => setStep('intro')} facing={facing} setFacing={setFacing} last={lastRec?.frame} />}
+        {step === 'intro' && <Intro onFile={(b) => load(b, 0, 0)} onCamera={() => setStep('camera')} err={err} />}
+        {step === 'camera' && <Camera onShot={(b, roll, pitch, guess) => load(b, roll, pitch, guess)} onBack={() => setStep('intro')} facing={facing} setFacing={setFacing} last={lastRec?.frame} />}
         {step === 'mark' && ready && photo.current && (
           <Mark photo={photo.current} pts={pts} setPts={setPts} autoPlaced={autoPlaced} tiltDeg={tiltDeg} facing={facing} setFacing={setFacing} onMeasure={measure} onBack={() => { wipe(photo.current); photo.current = null; setReady(false); setStep('intro'); }} />
         )}
@@ -167,49 +170,51 @@ function Intro({ onFile, onCamera, err }: { onFile: (b: Blob) => void; onCamera:
   );
 }
 
+// Clean waist-up side profile in 0..75 x 0..100 (3:4 portrait) coordinates, facing right (+1)
 const SILHOUETTE_BODY =
-  'M49,11 C55,11 58,15 58,19 L61,22.5 L58.5,24 L58.5,27.5 C58,29.5 56,30.5 54,30.5 L54,35.5 C57.5,37.5 60.5,42 59.5,51 C58.5,58 57,63 57.5,71 C58,78 59,84 58.5,91 L41.5,91 C40,84 39,77 40.5,69 C41.5,62 41.5,56 40.5,49 C39.5,42 41,37 44.5,35.5 L44.5,31 C42,29 41,25 41.5,20 C42,14.5 44.5,11 49,11 Z';
-const SILHOUETTE_ARM = 'M48.5,40.5 C47.5,49 47.5,56 47.5,61 C47.5,68 47.5,75 47.5,81';
+  'M37,10 C43,10 46.5,14 46.5,18.5 L49,21.5 L47,23 L46.5,26.5 C46,28.5 44,29.5 42,29.5 L41.5,34.5 C46,36.5 49,42 48.5,51 C47.5,58 46.5,64 47,72 C47.5,79 48.5,85 48,92 L27,92 C25.5,84 25,77 26.5,68 C27.5,61 27,54 25.5,46 C24.5,39.5 27.5,35.5 32,34 L32.5,29.5 C30,27.5 29,23.5 29.5,18.5 C30,13.5 33,10 37,10 Z';
+const SILHOUETTE_ARM = 'M37,40 C36,48.5 36,54 36,58.5 C36,65 36,71.5 36,77.5';
 
-/** Waist-up side silhouette guide in 0..100 coordinates, flipped by facing. */
+/** Waist-up side silhouette guide in 3:4 (0..75 x 0..100) coordinates, flipped by facing. */
 function Guide({ facing, last, live }: { facing: 1 | -1; last?: PostureRecord['frame']; live?: FramingStatus | null }) {
   const f = facing;
-  const n = (v: number) => (v * 100).toFixed(2);
+  const nx = (v: number) => (v * 75).toFixed(2);
+  const ny = (v: number) => (v * 100).toFixed(2);
   const g = last && last.hip && last.elbow && last.wrist ? last : null;
-  // Silhouette path authored facing right (+1), mirrored around x=50 when facing left (-1)
-  const tx = f === -1 ? 'translate(100 0) scale(-1 1)' : undefined;
+  // Silhouette path authored facing right (+1), mirrored around x=37.5 when facing left (-1)
+  const tx = f === -1 ? 'translate(75 0) scale(-1 1)' : undefined;
   const p = live?.preview;
   const dotCol = live?.ok ? '#34d399' : '#38bdf8';
   return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+    <svg viewBox="0 0 75 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
       {/* level horizon */}
-      <line x1="0" x2="100" y1="50" y2="50" stroke="rgba(255,255,255,0.16)" strokeWidth="0.4" strokeDasharray="1.5 1.5" vectorEffect="non-scaling-stroke" />
+      <line x1="0" x2="75" y1="50" y2="50" stroke="rgba(255,255,255,0.16)" strokeWidth="0.4" strokeDasharray="1.5 1.5" vectorEffect="non-scaling-stroke" />
       {/* vertical plumb line */}
-      <line x1="50" x2="50" y1="6" y2="96" stroke="rgba(255,255,255,0.4)" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+      <line x1="37.5" x2="37.5" y1="5" y2="96" stroke="rgba(255,255,255,0.4)" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
       <g transform={tx} strokeLinecap="round" strokeLinejoin="round">
         {/* subtle filled waist-up side profile silhouette */}
         <path d={SILHOUETTE_BODY} fill="rgba(255,255,255,0.06)" stroke={live?.ok ? 'rgba(52,211,153,0.85)' : 'rgba(255,255,255,0.65)'} strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
         {/* hanging near arm (forearm reference) */}
         <path d={SILHOUETTE_ARM} fill="none" stroke="#f5c542" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
-        <circle cx="47.5" cy="61" r="1.4" fill="#f5c542" />
-        <circle cx="47.5" cy="81" r="1.4" fill="#f5c542" />
+        <circle cx="36" cy="58.5" r="1.3" fill="#f5c542" />
+        <circle cx="36" cy="77.5" r="1.3" fill="#f5c542" />
       </g>
       {g && (
         <>
-          <line x1={n(g.elbow!.x)} y1={n(g.elbow!.y)} x2={n(g.wrist!.x)} y2={n(g.wrist!.y)} stroke="#f5c542" strokeWidth="2" strokeOpacity="0.6" vectorEffect="non-scaling-stroke" />
+          <line x1={nx(g.elbow!.x)} y1={ny(g.elbow!.y)} x2={nx(g.wrist!.x)} y2={ny(g.wrist!.y)} stroke="#f5c542" strokeWidth="2" strokeOpacity="0.6" vectorEffect="non-scaling-stroke" />
           {(['tragus', 'c7', 'acromion', 'hip'] as const).map((k) => g[k] && (
-            <circle key={k} cx={n(g[k]!.x)} cy={n(g[k]!.y)} r="1.2" fill="none" stroke="#7dd3fc" strokeWidth="1.5" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />
+            <circle key={k} cx={nx(g[k]!.x)} cy={ny(g[k]!.y)} r="1.1" fill="none" stroke="#7dd3fc" strokeWidth="1.5" strokeOpacity="0.65" vectorEffect="non-scaling-stroke" />
           ))}
         </>
       )}
       {p && (
-        <g stroke={dotCol} fill={dotCol} strokeOpacity="0.75" fillOpacity="0.85">
-          <line x1={n(p.ear.x)} y1={n(p.ear.y)} x2={n(p.shoulder.x)} y2={n(p.shoulder.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-          <line x1={n(p.shoulder.x)} y1={n(p.shoulder.y)} x2={n(p.hip.x)} y2={n(p.hip.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-          <line x1={n(p.shoulder.x)} y1={n(p.shoulder.y)} x2={n(p.elbow.x)} y2={n(p.elbow.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-          <line x1={n(p.elbow.x)} y1={n(p.elbow.y)} x2={n(p.wrist.x)} y2={n(p.wrist.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        <g stroke={dotCol} fill={dotCol} strokeOpacity="0.8" fillOpacity="0.9">
+          <line x1={nx(p.ear.x)} y1={ny(p.ear.y)} x2={nx(p.shoulder.x)} y2={ny(p.shoulder.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <line x1={nx(p.shoulder.x)} y1={ny(p.shoulder.y)} x2={nx(p.hip.x)} y2={ny(p.hip.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <line x1={nx(p.shoulder.x)} y1={ny(p.shoulder.y)} x2={nx(p.elbow.x)} y2={ny(p.elbow.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <line x1={nx(p.elbow.x)} y1={ny(p.elbow.y)} x2={nx(p.wrist.x)} y2={ny(p.wrist.y)} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
           {[p.ear, p.shoulder, p.elbow, p.wrist, p.hip].map((pt, i) => (
-            <circle key={i} cx={n(pt.x)} cy={n(pt.y)} r="1.6" />
+            <circle key={i} cx={nx(pt.x)} cy={ny(pt.y)} r="1.4" />
           ))}
         </g>
       )}
@@ -217,7 +222,7 @@ function Guide({ facing, last, live }: { facing: 1 | -1; last?: PostureRecord['f
   );
 }
 
-function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob, roll: number, guess: PoseGuess | null) => void; onBack: () => void; facing: 1 | -1; setFacing: (f: 1 | -1) => void; last?: PostureRecord['frame'] }) {
+function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob, roll: number, pitch: number, guess: PoseGuess | null) => void; onBack: () => void; facing: 1 | -1; setFacing: (f: 1 | -1) => void; last?: PostureRecord['frame'] }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -311,9 +316,10 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
     soundCues.shutter();
     try { navigator.vibrate?.(100); } catch { /* ignore */ }
     const roll = tiltRef.current?.roll ?? 0;
+    const pitch = tiltRef.current?.pitch ?? 0;
     // If cropped, re-run detection on the cropped canvas in IMAGE mode for exact alignment, else use burst median
     const guess = sx === 0 ? landmarksToPostureGuess(burstRef.current, c.width, c.height, true) : null;
-    c.toBlob((b) => { stop(); if (b) onShot(b, roll, guess); }, 'image/jpeg', 0.92);
+    c.toBlob((b) => { stop(); if (b) onShot(b, roll, pitch, guess); }, 'image/jpeg', 0.92);
   }, [onShot]);
 
   // Live MediaPipe PoseLandmarker framing loop (~12 FPS)
@@ -405,7 +411,7 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
     return () => clearTimeout(t);
   }, [left, snapPhoto]);
 
-  const isLevel = tilt !== null && Math.abs(tilt.pitch) <= 4 && Math.abs(tilt.roll) <= 4;
+  const isLevel = tilt !== null && Math.abs(tilt.pitch) <= 18 && Math.abs(tilt.roll) <= 4;
   const activeCount = autoCount ?? left;
 
   return (
@@ -442,8 +448,10 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
         {tilt === null
           ? 'Keep the phone upright and level.'
           : isLevel
-            ? 'Phone is level.'
-            : `Tilt: ${Math.abs(tilt.pitch) > 4 ? `${Math.abs(tilt.pitch)}° ${tilt.pitch > 0 ? 'back' : 'forward'}` : `${Math.abs(tilt.roll)}° sideways`}.`}
+            ? Math.abs(tilt.pitch) > 4
+              ? `Phone leaned ${Math.abs(tilt.pitch)}° (compensated).`
+              : 'Phone is level.'
+            : `Tilt: ${Math.abs(tilt.pitch) > 18 ? `${Math.abs(tilt.pitch)}° ${tilt.pitch > 0 ? 'back' : 'forward'}` : `${Math.abs(tilt.roll)}° sideways`}.`}
       </p>
       {msg && <p className="mt-2 text-sm text-destructive">{msg}</p>}
       <div className="mt-3 flex gap-2 pb-4">
@@ -480,10 +488,10 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
 function LandmarkPreview({ active, facing }: { active: Key; facing: 1 | -1 }) {
   const s = STEP_BY_KEY[active];
   const [px, py] = PREVIEW_POS[active];
-  const tx = facing === -1 ? 'translate(100 0) scale(-1 1)' : undefined;
+  const tx = facing === -1 ? 'translate(75 0) scale(-1 1)' : undefined;
   return (
     <div className="shrink-0 rounded-lg border bg-card/60 p-1.5" aria-hidden="true">
-      <svg viewBox="0 0 100 100" className="h-16 w-14">
+      <svg viewBox="0 0 75 100" className="h-16 w-12">
         <g transform={tx} strokeLinecap="round" strokeLinejoin="round">
           <path d={SILHOUETTE_BODY} fill="currentColor" fillOpacity="0.06" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
           <path d={SILHOUETTE_ARM} fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />

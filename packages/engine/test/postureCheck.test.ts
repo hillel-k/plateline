@@ -63,6 +63,17 @@ describe('measurePosture', () => {
     expect(measurePosture(sw).warnings.join(' ')).toMatch(/order/);
   });
 
+  it('compensates vertical foreshortening when phone is leaned back', () => {
+    const pitchDeg = 20;
+    const cosP = Math.cos((pitchDeg * Math.PI) / 180);
+    const b = base();
+    const foreshortened = map(b, (p) => ({ x: p.x, y: p.y * cosP }));
+    const m = measurePosture({ ...foreshortened, pitchDeg });
+    expect(m.cva).toBeCloseTo(50, 0);
+    expect(m.headOverShoulderCm).toBeCloseTo(8, 1);
+    expect(m.warnings).toHaveLength(0);
+  });
+
   it('rejects a missing or tiny forearm reference', () => {
     expect(Number.isNaN(measurePosture({ ...base(), wrist: base().elbow }).cva)).toBe(true);
     expect(Number.isNaN(measurePosture({ ...base(), forearmCm: 0 }).cva)).toBe(true);
