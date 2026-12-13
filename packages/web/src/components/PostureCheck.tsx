@@ -238,25 +238,46 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
   autoStateRef.current = autoState;
 
   const stop = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; };
-  const fit = () => {
+  const fit = useCallback(() => {
     const v = video.current; if (!v || !v.videoWidth || !v.videoHeight) return;
-    const W = Math.min(box.current?.clientWidth ?? 340, 390), H = Math.round(window.innerHeight * 0.55);
-    const k = Math.min(W / v.videoWidth, H / v.videoHeight);
-    setDim({ w: Math.round(v.videoWidth * k), h: Math.round(v.videoHeight * k) });
-  };
+    const W = Math.min(box.current?.clientWidth ?? 340, 390);
+    const H = Math.round(window.innerHeight * 0.56);
+    // Use the stream's aspect ratio when portrait; if a device returns landscape, frame a 3:4 portrait crop
+    const streamRatio = v.videoWidth / v.videoHeight;
+    const targetRatio = streamRatio <= 1 ? streamRatio : 3 / 4;
+    if (W / H > targetRatio) {
+      setDim({ w: Math.round(H * targetRatio), h: H });
+    } else {
+      setDim({ w: W, h: Math.round(W / targetRatio) });
+    }
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [fit]);
+
   useEffect(() => {
     let dead = false;
     stop();
     (async () => {
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 } }, audio: false });
+        const s = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 1200 },
+            height: { ideal: 1600 },
+            aspectRatio: { ideal: 3 / 4 },
+          },
+          audio: false,
+        });
         if (dead) { s.getTracks().forEach((t) => t.stop()); return; }
         stream.current = s;
         if (video.current) { video.current.srcObject = s; await video.current.play().catch(() => {}); fit(); }
       } catch { setMsg('The camera is not available here. You can choose a photo instead.'); }
     })();
     return () => { dead = true; stop(); };
-  }, []);
+  }, [fit]);
 
   // Phone level: pitch (beta - 90) and in-plane roll (gamma)
   useEffect(() => {
@@ -273,17 +294,25 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
 
   const snapPhoto = useCallback(() => {
     const v = video.current;
-    if (!v || !v.videoWidth) return;
-    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    if (!v || !v.videoWidth || !v.videoHeight) return;
+    // Match the portrait preview crop if the stream is landscape
+    const streamRatio = v.videoWidth / v.videoHeight;
+    const targetRatio = streamRatio <= 1 ? streamRatio : 3 / 4;
+    const sx = streamRatio > targetRatio ? Math.round((v.videoWidth - v.videoHeight * targetRatio) / 2) : 0;
+    const sw = streamRatio > targetRatio ? Math.round(v.videoHeight * targetRatio) : v.videoWidth;
+    const sh = v.videoHeight;
+
+    const c = document.createElement('canvas'); c.width = sw; c.height = sh;
     const g = c.getContext('2d')!;
     // Mirror horizontally to match the natural front-facing preview
     g.translate(c.width, 0);
     g.scale(-1, 1);
-    g.drawImage(v, 0, 0);
+    g.drawImage(v, sx, 0, sw, sh, 0, 0, sw, sh);
     soundCues.shutter();
     try { navigator.vibrate?.(100); } catch { /* ignore */ }
     const roll = tiltRef.current?.roll ?? 0;
-    const guess = landmarksToPostureGuess(burstRef.current, c.width, c.height, true);
+    // If cropped, re-run detection on the cropped canvas in IMAGE mode for exact alignment, else use burst median
+    const guess = sx === 0 ? landmarksToPostureGuess(burstRef.current, c.width, c.height, true) : null;
     c.toBlob((b) => { stop(); if (b) onShot(b, roll, guess); }, 'image/jpeg', 0.92);
   }, [onShot]);
 
