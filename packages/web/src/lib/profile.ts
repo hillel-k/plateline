@@ -53,6 +53,8 @@ export interface Profile {
   postureChecks: PostureRecord[];
   /** remind about a posture check once a week on the Program screen */
   postureWeekly: boolean;
+  /** workout reminder notification at a set time on training days */
+  reminders: { on: boolean; time: string };
 }
 
 export const DEFAULT_PROFILE: Profile = {
@@ -78,6 +80,7 @@ export const DEFAULT_PROFILE: Profile = {
   swaps: {},
   postureChecks: [],
   postureWeekly: true,
+  reminders: { on: false, time: '18:00' },
 };
 
 const KEY = 'plateline.v1';

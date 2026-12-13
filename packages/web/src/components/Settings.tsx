@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { askPermission, notify, remindersSupported } from '@/lib/reminders';
 import { Moon, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Stepper } from '@/components/Onboarding';
@@ -23,11 +24,17 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
   );
 }
 const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 text-sm text-muted-foreground">{children}</h2>;
+const T = ({ on, children }: { on: boolean; children?: React.ReactNode }) => (on ? <>{children}</> : null);
+const TABS = [['training', 'Training'], ['workout', 'Workout'], ['reminders', 'Reminders'], ['app', 'App']] as const;
+type Tab = (typeof TABS)[number][0];
 
 export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEditGym: () => void; sync: SyncApi }) {
   const [dark, toggle] = useTheme();
   const [confirm, setConfirm] = useState(false);
   const [pk, setPk] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('training');
+  const [perm, setPerm] = useState<string>(remindersSupported() ? Notification.permission : 'unsupported');
+  const rem = profile.reminders;
   const st = profile.settings;
   const set = (patch: Partial<Profile['settings']>) => updateProfile({ settings: { ...st, ...patch } });
 
@@ -55,7 +62,13 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
         <h1 className="mt-8 text-[2rem] font-bold leading-tight tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">Units are kilograms. {sync.user ? 'Saved to your account on your own server.' : 'Data stays on this device.'}</p>
 
-        <H>Training</H>
+        <div role="tablist" className="mt-5 grid grid-cols-4 rounded-lg border p-1 text-sm">
+          {TABS.map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn('rounded-md py-2 transition-colors', tab === id ? 'bg-foreground font-semibold text-background' : 'text-muted-foreground')}>{label}</button>
+          ))}
+        </div>
+
+        <T on={tab === 'training'}><H>Training</H>
         <div className="divide-y border-y">
           <Row label="Workouts per week">
             <div className="flex gap-1.5" role="radiogroup" aria-label="Workouts per week">
@@ -77,7 +90,7 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
         </div>
         <p className="mt-2 text-sm text-muted-foreground">Changing workouts per week or equipment rebuilds this week's program.</p>
 
-        <H>Focus</H>
+        </T><T on={tab === 'training'}><H>Focus</H>
         <div className="divide-y border-y">
           <Row label="Rounded shoulders focus" hint="Adds work for the mid back, shoulder blades and rear shoulders, and plans more pulling than pushing."><Switch on={profile.posture} onChange={(v) => updateProfile({ posture: v })} label="Rounded shoulders focus" /></Row>
           <Row label="Mobility routine" hint="Optional, about 5 minutes: chest, neck and upper back."><Switch on={profile.mobility} onChange={(v) => updateProfile({ mobility: v })} label="Mobility routine" /></Row>
@@ -86,20 +99,20 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
         </div>
         <p className="mt-2 text-sm text-muted-foreground">This builds the muscles that hold your shoulders back. Studies show exercise can change the curve a little, and stretching alone does not. See a physiotherapist if you have pain or a rigid curve.</p>
 
-        <H>During a workout</H>
+        </T><T on={tab === 'workout'}><H>During a workout</H>
         <div className="divide-y border-y">
           <Row label="Rest timer"><Stepper value={st.restSeconds} step={15} min={15} unit="s" label="Rest" onChange={(n) => set({ restSeconds: n })} /></Row>
           <Row label="Alert when rest ends" hint="Beep and vibration where supported"><Switch on={st.alerts} onChange={(v) => set({ alerts: v })} label="Alert when rest ends" /></Row>
         </div>
 
-        <H>Weekly volume target</H>
+        </T><T on={tab === 'training'}><H>Weekly volume target</H>
         <div className="divide-y border-y">
           <Row label="At least" hint="Hard sets per muscle per week"><Stepper value={st.targetMin} min={2} unit="sets" label="Minimum" onChange={(n) => set({ targetMin: Math.min(n, st.targetMax) })} /></Row>
           <Row label="No more than"><Stepper value={st.targetMax} min={st.targetMin} unit="sets" label="Maximum" onChange={(n) => set({ targetMax: n })} /></Row>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">A starting convention, not a rule. Change it to what works for you.</p>
 
-        <H>Effort scale</H>
+        </T><T on={tab === 'workout'}><H>Effort scale</H>
         <div className="divide-y border-y">
           {SCALE.map(([n, t]) => (
             <div key={n} className="flex items-baseline gap-4 py-2.5"><span className="w-12 font-semibold tabular-nums">{n}</span><span className="text-muted-foreground">{t}</span></div>
@@ -107,7 +120,28 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
         </div>
         <p className="mt-2 text-sm text-muted-foreground">Effort tells the app how much you had left. It uses that to set your next targets, so be honest rather than tough.</p>
 
-        <H>Appearance</H>
+        </T><T on={tab === 'reminders'}>
+          <H>Workout reminder</H>
+          <div className="divide-y border-y">
+            <Row label="Remind me" hint="A notification on the days a workout is planned, with the short version as an option.">
+              <Switch on={rem.on && perm === 'granted'} label="Workout reminder" onChange={async (v) => {
+                if (!v) return updateProfile({ reminders: { ...rem, on: false } });
+                const p = await askPermission();
+                setPerm(p);
+                updateProfile({ reminders: { ...rem, on: p === 'granted' } });
+              }} />
+            </Row>
+            <Row label="Time">
+              <input type="time" value={rem.time} onChange={(e) => e.target.value && updateProfile({ reminders: { ...rem, time: e.target.value } })} className="rounded-lg border bg-background px-3 py-2 text-base tabular-nums" aria-label="Reminder time" />
+            </Row>
+            <Row label="Send a test">
+              <button disabled={perm !== 'granted'} onClick={() => void notify('Plateline', 'Reminders work on this device.')} className="py-2 pl-3 text-sm underline underline-offset-4 disabled:opacity-40">Send</button>
+            </Row>
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {perm === 'unsupported' ? 'This browser cannot show notifications.' : perm === 'denied' ? 'Notifications are blocked. Allow them for this app in your phone or browser settings.' : 'Install the app to your home screen first. Reminders are sent by the app itself, so there is no server push: they arrive while the app is running or kept in the background.'}
+          </p>
+        </T><T on={tab === 'app'}><H>Appearance</H>
         <div className="border-y">
           <Row label="Theme">
             <button onClick={toggle} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">{dark ? <Moon className="size-4" /> : <Sun className="size-4" />}{dark ? 'Dark' : 'Light'}</button>
@@ -134,6 +168,7 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
           </Row>
         </div>
         <p className="mt-6 text-sm text-muted-foreground">Plateline prototype. Strength estimates are the app's own model, not a published formula.</p>
+      </T>
       </main>
     </div>
   );

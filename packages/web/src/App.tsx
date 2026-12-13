@@ -10,6 +10,7 @@ import { Login } from '@/components/Login';
 import { useSync } from '@/lib/sync';
 import { Onboarding } from '@/components/Onboarding';
 import { isoDate } from '@/lib/dates';
+import { useReminders } from '@/lib/reminders';
 import { buildPlan } from '@/lib/plan';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, useProfile } from '@/lib/profile';
 import { loadText, type Run } from '@/lib/useWorkout';
@@ -40,6 +41,7 @@ export default function App() {
   const [current, setCurrent] = useState<string | null>(null);
   const [short, setShort] = useState(false);
   const plan = useMemo(() => buildPlan(profile), [profile]);
+  useReminders(profile, plan);
 
   const swap: SwapApi = useMemo(() => ({
     detail: plan.detailOf,
