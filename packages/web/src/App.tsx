@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { Program } from '@/components/Program';
 import { Progress } from '@/components/Progress';
 import { Workout } from '@/components/Workout';
+import { Onboarding } from '@/components/Onboarding';
+import { PRESET_SELECTIONS, type Selection } from '@/lib/gym';
 import { cn } from '@/lib/utils';
 
-type View = 'program' | 'progress' | 'workout';
+type View = 'onboarding' | 'gym' | 'program' | 'progress' | 'workout';
 
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
   const tabs: [View, string][] = [['program', 'Program'], ['progress', 'Progress']];
@@ -21,13 +23,17 @@ function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
 }
 
 export default function App() {
-  const [view, setView] = useState<View>('program');
+  const [view, setView] = useState<View>('onboarding');
+  const [sel, setSel] = useState<Selection>(PRESET_SELECTIONS[1]!.sel);
   return (
     <div className="mx-auto flex h-dvh max-w-[430px] flex-col bg-background md:border-x">
       <div className="min-h-0 flex-1">
-        {view === 'workout' ? <Workout onExit={() => setView('program')} /> : view === 'program' ? <Program onStart={() => setView('workout')} /> : <Progress />}
+        {view === 'onboarding' || view === 'gym' ? <Onboarding key={view} mode={view === 'gym' ? 'edit' : 'onboarding'} sel={sel} setSel={setSel} onDone={() => setView('program')} />
+          : view === 'workout' ? <Workout onExit={() => setView('program')} />
+          : view === 'program' ? <Program onStart={() => setView('workout')} onEditGym={() => setView('gym')} sel={sel} />
+          : <Progress />}
       </div>
-      {view !== 'workout' && <TabBar view={view} go={setView} />}
+      {(view === 'program' || view === 'progress') && <TabBar view={view} go={setView} />}
     </div>
   );
 }

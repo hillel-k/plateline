@@ -4,6 +4,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, Dr
 import { cn } from '@/lib/utils';
 import { BLOCK, CURRENT_CYCLE, WEEK, effortOf, type PlanWorkout } from '@/lib/program';
 import { useTheme } from '@/lib/theme';
+import { summaryLine, type Selection } from '@/lib/gym';
 
 const cycle = BLOCK[CURRENT_CYCLE - 1]!;
 
@@ -33,7 +34,7 @@ function WorkoutDetail({ w }: { w: PlanWorkout }) {
   );
 }
 
-export function Program({ onStart }: { onStart: () => void }) {
+export function Program({ onStart, onEditGym, sel }: { onStart: () => void; onEditGym: () => void; sel: Selection }) {
   const [dark, toggle] = useTheme();
   const next = WEEK.find((w) => w.status === 'next')!;
   return (
@@ -91,8 +92,8 @@ export function Program({ onStart }: { onStart: () => void }) {
         <section className="mt-6 pb-2">
           <h2 className="text-sm text-muted-foreground">Equipment</h2>
           <div className="mt-1 flex items-baseline justify-between">
-            <span>Home: 4 bands, door anchor, pull-up bar</span>
-            <button className="-my-3 py-3 pl-4 text-sm text-muted-foreground underline underline-offset-4">Edit</button>
+            <span>{summaryLine(sel)}</span>
+            <button className="-my-3 py-3 pl-4 text-sm text-muted-foreground underline underline-offset-4" onClick={onEditGym}>Edit</button>
           </div>
         </section>
       </main>

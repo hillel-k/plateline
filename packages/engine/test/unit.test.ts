@@ -235,3 +235,14 @@ describe('equipment catalog', () => {
     expect(r.feasible).toBe(true);
   });
 });
+
+describe('equipment substitutes', () => {
+  it('adjustable dumbbells serve exercises written for fixed dumbbells', async () => {
+    const { resolveExercise, gymFromSelection, SEED_BY_ID } = await import('../src');
+    const ex = Object.values(SEED_BY_ID).find((e) => e.loadSource === 'dumbbells' && !(e.requires ?? []).length)!;
+    const gym = gymFromSelection('g', 'G', { adjustable_dumbbells: { min: 2.5, max: 10, step: 2.5 } });
+    const r = resolveExercise(ex, gym);
+    expect(r.feasible).toBe(true);
+    expect(r.lattice.length).toBeGreaterThan(1);
+  });
+});

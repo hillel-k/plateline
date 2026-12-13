@@ -164,6 +164,9 @@ export interface ResolvedExercise {
   source?: EquipmentItem;
 }
 
+/** Equipment that can stand in for a required load source (an adjustable set serves exercises written for fixed dumbbells). */
+const SUBSTITUTES: Record<string, string[]> = { dumbbells: ['adjustable_dumbbells'] };
+
 /** Which lattice and load model an exercise gets in a given gym. */
 export function resolveExercise(ex: Exercise, gym: Gym): ResolvedExercise {
   const have = new Set(gym.items.map((i) => i.kind));
@@ -177,14 +180,15 @@ export function resolveExercise(ex: Exercise, gym: Gym): ResolvedExercise {
     return { feasible: missing.length === 0, missing, lattice, model: { base, bwCoef: bw || 1, sign: 1 }, source: belt };
   }
   const kind = getEquipmentKind(ex.loadSource);
-  const src = gym.items.find((i) => i.kind === ex.loadSource);
+  const src = gym.items.find((i) => i.kind === ex.loadSource || (SUBSTITUTES[ex.loadSource] ?? []).includes(i.kind));
   if (!kind || !kind.build) return { feasible: false, missing: [...missing, ex.loadSource], lattice: [], model: PLAIN_LOAD };
   if (!src) return { feasible: false, missing: [...missing, ex.loadSource], lattice: [], model: PLAIN_LOAD };
-  const m = kind.loadModel ? kind.loadModel(src.params) : PLAIN_LOAD;
+  const sk = getEquipmentKind(src.kind) ?? kind;
+  const m = sk.loadModel ? sk.loadModel(src.params) : PLAIN_LOAD;
   return {
     feasible: missing.length === 0,
     missing,
-    lattice: kind.build(src.params),
+    lattice: (sk.build ?? kind.build)!(src.params),
     model: { base: m.base + base, bwCoef: m.bwCoef || bw, sign: m.sign },
     source: src,
   };
