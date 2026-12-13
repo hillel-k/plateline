@@ -70,6 +70,7 @@ export function Settings({ profile, onEditGym }: { profile: Profile; onEditGym: 
         <div className="divide-y border-y">
           <Row label="Rounded shoulders focus" hint="Adds work for the mid back, shoulder blades and rear shoulders, and plans more pulling than pushing."><Switch on={profile.posture} onChange={(v) => updateProfile({ posture: v })} label="Rounded shoulders focus" /></Row>
           <Row label="Mobility routine" hint="Optional, about 5 minutes: chest, neck and upper back."><Switch on={profile.mobility} onChange={(v) => updateProfile({ mobility: v })} label="Mobility routine" /></Row>
+          <Row label="Weekly posture check" hint="A reminder on the Program screen once a week, never during a workout."><Switch on={profile.postureWeekly} onChange={(v) => updateProfile({ postureWeekly: v })} label="Weekly posture check" /></Row>
           <Row label="Form cues" hint="One short line under each exercise name."><Switch on={profile.cues} onChange={(v) => updateProfile({ cues: v })} label="Form cues" /></Row>
         </div>
         <p className="mt-2 text-sm text-muted-foreground">This builds the muscles that hold your shoulders back. Studies show exercise can change the curve a little, and stretching alone does not. See a physiotherapist if you have pain or a rigid curve.</p>

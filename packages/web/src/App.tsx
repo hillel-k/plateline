@@ -7,7 +7,7 @@ import { PostureCheck } from '@/components/PostureCheck';
 import { Mobility } from '@/components/Mobility';
 import { Onboarding } from '@/components/Onboarding';
 import { buildPlan } from '@/lib/plan';
-import { updateProfile, useProfile } from '@/lib/profile';
+import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, useProfile } from '@/lib/profile';
 import type { Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
@@ -82,6 +82,7 @@ export default function App() {
       onEditGym={() => setView('gym')}
       onMobility={profile.mobility ? () => setView('mobility') : undefined}
       swap={swap}
+      posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => setView('posture') } : undefined}
     />
   );
 

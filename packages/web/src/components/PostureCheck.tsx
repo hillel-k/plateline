@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { comparePosture, measurePosture, postureFindings, RETAKE_NOISE, type Pt } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { getProfile, updateProfile } from '@/lib/profile';
+import { getProfile, updateProfile, type PostureRecord } from '@/lib/profile';
 
 type Step = 'intro' | 'camera' | 'mark' | 'result';
 const STEPS = [
@@ -33,8 +33,10 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
   const photo = useRef<HTMLCanvasElement | null>(null);
   const [ready, setReady] = useState(false);
   const [pts, setPts] = useState<Partial<Record<Key, Pt>>>({});
-  const [markerCm, setMarkerCm] = useState(29.7);
-  const [facing, setFacing] = useState<1 | -1>(1);
+  const lastRec = useMemo(() => getProfile().postureChecks.at(-1), []);
+  const [markerCm, setMarkerCm] = useState(lastRec?.markerCm ?? 29.7);
+  const [facing, setFacing] = useState<1 | -1>(lastRec?.facing ?? 1);
+  const [frame, setFrame] = useState<PostureRecord['frame']>(undefined);
   const [result, setResult] = useState<ReturnType<typeof measurePosture> | null>(null);
 
   useEffect(() => () => wipe(photo.current), []);
@@ -51,6 +53,8 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
     const p = pts;
     if (!STEPS.every((s) => p[s.key])) return;
     const m = measurePosture({ markerTop: p.markerTop!, markerBottom: p.markerBottom!, markerCm, facing, tragus: p.tragus!, c7: p.c7!, acromion: p.acromion!, ankle: p.ankle! });
+    const W = photo.current!.width, H = photo.current!.height;
+    setFrame(Object.fromEntries(STEPS.map((st) => [st.key, { x: Math.round((p[st.key]!.x / W) * 1000) / 1000, y: Math.round((p[st.key]!.y / H) * 1000) / 1000 }])) as PostureRecord['frame']);
     setResult(m);
     wipe(photo.current); photo.current = null; setReady(false); // the image is gone once measured
     setStep('result');
@@ -58,7 +62,7 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
 
   const save = () => {
     if (!result) return;
-    updateProfile((pr) => ({ postureChecks: [...pr.postureChecks, { date: new Date().toISOString(), cva: result.cva, headOverShoulderCm: result.headOverShoulderCm, shoulderOverAnkleCm: result.shoulderOverAnkleCm }] }));
+    updateProfile((pr) => ({ postureChecks: [...pr.postureChecks, { date: new Date().toISOString(), cva: result.cva, headOverShoulderCm: result.headOverShoulderCm, shoulderOverAnkleCm: result.shoulderOverAnkleCm, facing, markerCm, frame }] }));
     onExit();
   };
 
@@ -70,7 +74,7 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
           <button className="-mr-2 p-2" onClick={() => { wipe(photo.current); photo.current = null; onExit(); }}>Close</button>
         </div>
         {step === 'intro' && <Intro onFile={load} onCamera={() => setStep('camera')} err={err} />}
-        {step === 'camera' && <Camera onShot={load} onBack={() => setStep('intro')} />}
+        {step === 'camera' && <Camera onShot={load} onBack={() => setStep('intro')} facing={facing} setFacing={setFacing} last={lastRec?.frame} />}
         {step === 'mark' && ready && photo.current && (
           <Mark photo={photo.current} pts={pts} setPts={setPts} markerCm={markerCm} setMarkerCm={setMarkerCm} facing={facing} setFacing={setFacing} onMeasure={measure} onBack={() => { wipe(photo.current); photo.current = null; setReady(false); setStep('intro'); }} />
         )}
@@ -103,14 +107,59 @@ function Intro({ onFile, onCamera, err }: { onFile: (b: Blob) => void; onCamera:
   );
 }
 
-function Camera({ onShot, onBack }: { onShot: (b: Blob) => void; onBack: () => void }) {
+/** Guide drawn over the camera, in 0..1 frame coordinates. Same layout every week, or the last check's own points. */
+function Guide({ facing, last }: { facing: 1 | -1; last?: PostureRecord['frame'] }) {
+  const f = facing;
+  const X = (x: number) => (f === 1 ? x : 1 - x);
+  const n = (v: number) => (v * 100).toFixed(2);
+  const line = 'rgba(255,255,255,0.75)';
+  const g = last && last.ankle && last.markerTop && last.markerBottom ? last : null;
+  return (
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+      {/* level line: the camera horizon */}
+      <line x1="0" x2="100" y1="50" y2="50" stroke="rgba(255,255,255,0.25)" strokeWidth="0.3" strokeDasharray="1.5 1.5" vectorEffect="non-scaling-stroke" />
+      {g ? (
+        <>
+          <line x1={n(g.markerTop!.x)} y1={n(g.markerTop!.y)} x2={n(g.markerBottom!.x)} y2={n(g.markerBottom!.y)} stroke="#f5c542" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+          <line x1={n(g.ankle!.x)} x2={n(g.ankle!.x)} y1="0" y2="100" stroke={line} strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+          {(['tragus', 'c7', 'acromion', 'ankle'] as const).map((k) => g[k] && <circle key={k} cx={n(g[k]!.x)} cy={n(g[k]!.y)} r="1" fill="none" stroke="#7dd3fc" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />)}
+        </>
+      ) : (
+        <>
+          {/* marker box on the back side, plumb line, and the four landmarks stacked on it */}
+          <rect x={n(f === 1 ? 0.1 : 0.8)} y={n(0.72)} width={n(0.1)} height={n(0.14)} fill="none" stroke="#f5c542" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <line x1="50" x2="50" y1="8" y2="96" stroke={line} strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+          {[['ear', 0.24], ['shoulder', 0.36], ['hip', 0.58], ['ankle', 0.92]].map(([l, y]) => (
+            <g key={l as string}>
+              <circle cx="50" cy={n(y as number)} r="1.2" fill="none" stroke={line} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+              <text x={n(X(0.56))} y={n(y as number) + 1} fill={line} fontSize="3" textAnchor={f === 1 ? 'start' : 'end'}>{l as string}</text>
+            </g>
+          ))}
+          {/* feet point the way you face */}
+          <line x1="50" x2={n(X(0.62))} y1={n(0.93)} y2={n(0.93)} stroke={line} strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob) => void; onBack: () => void; facing: 1 | -1; setFacing: (f: 1 | -1) => void; last?: PostureRecord['frame'] }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [front, setFront] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
+  const [dim, setDim] = useState({ w: 340, h: 453 });
+  const [tilt, setTilt] = useState<number | null>(null);
 
   const stop = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; };
+  const fit = () => {
+    const v = video.current; if (!v || !v.videoWidth) return;
+    const W = Math.min(box.current?.clientWidth ?? 340, 390), H = Math.round(window.innerHeight * 0.55);
+    const k = Math.min(W / v.videoWidth, H / v.videoHeight);
+    setDim({ w: Math.round(v.videoWidth * k), h: Math.round(v.videoHeight * k) });
+  };
   useEffect(() => {
     let dead = false;
     stop();
@@ -119,11 +168,18 @@ function Camera({ onShot, onBack }: { onShot: (b: Blob) => void; onBack: () => v
         const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1920 } }, audio: false });
         if (dead) { s.getTracks().forEach((t) => t.stop()); return; }
         stream.current = s;
-        if (video.current) { video.current.srcObject = s; await video.current.play().catch(() => {}); }
+        if (video.current) { video.current.srcObject = s; await video.current.play().catch(() => {}); fit(); }
       } catch { setMsg('The camera is not available here. You can choose a photo instead.'); }
     })();
     return () => { dead = true; stop(); };
   }, [front]);
+
+  // phone level, where the device reports it (portrait upright reads about 90 degrees)
+  useEffect(() => {
+    const on = (e: DeviceOrientationEvent) => { if (typeof e.beta === 'number') setTilt(Math.round(e.beta - 90)); };
+    window.addEventListener('deviceorientation', on);
+    return () => window.removeEventListener('deviceorientation', on);
+  }, []);
 
   useEffect(() => {
     if (left === null) return;
@@ -144,16 +200,31 @@ function Camera({ onShot, onBack }: { onShot: (b: Blob) => void; onBack: () => v
 
   return (
     <>
-      <h1 className="mt-6 text-[2rem] font-bold leading-tight tracking-tight">Camera</h1>
-      <p className="text-muted-foreground">Set the phone down side-on, press start, then step into place.</p>
-      <div className="relative mt-4 overflow-hidden rounded-lg border bg-black">
-        <video ref={video} playsInline muted className="aspect-[3/4] w-full object-cover" />
-        {left !== null && <div className="absolute inset-0 flex items-center justify-center text-[6rem] font-bold text-white/90">{left}</div>}
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold">Guide</h1>
+        <div className="flex overflow-hidden rounded-lg border text-sm" role="radiogroup" aria-label="Facing">
+          {([[-1, 'Facing left'], [1, 'Facing right']] as const).map(([v, l]) => (
+            <button key={v} role="radio" aria-checked={facing === v} onClick={() => setFacing(v)} className={cn('px-3 py-2', facing === v && 'bg-foreground text-background')}>{l}</button>
+          ))}
+        </div>
       </div>
-      {msg && <p className="mt-3 text-sm text-destructive">{msg}</p>}
-      <div className="mt-4 flex gap-3 pb-4">
+      <p className="min-h-10 text-sm text-muted-foreground">
+        {last ? 'Yellow is where the paper was last time and the dashed line is your ankle. Match them, then step in.' : 'Put the paper in the yellow box, stand on the dashed line so ear, shoulder, hip and ankle stack over it, then use the timer.'}
+      </p>
+      <div ref={box} className="mt-2 flex justify-center">
+        <div className="relative overflow-hidden rounded-lg border bg-black" style={{ width: dim.w, height: dim.h }}>
+          <video ref={video} playsInline muted onLoadedMetadata={fit} className="size-full object-contain" />
+          <Guide facing={facing} last={last} />
+          {left !== null && <div className="absolute inset-0 flex items-center justify-center text-[6rem] font-bold text-white/90">{left}</div>}
+        </div>
+      </div>
+      <p className={cn('mt-2 text-center text-sm', tilt !== null && Math.abs(tilt) <= 2 ? 'text-foreground' : 'text-muted-foreground')}>
+        {tilt === null ? 'Keep the phone upright and level.' : Math.abs(tilt) <= 2 ? 'Phone is level.' : `Phone is tilted ${Math.abs(tilt)} degrees ${tilt > 0 ? 'back' : 'forward'}.`}
+      </p>
+      {msg && <p className="mt-2 text-sm text-destructive">{msg}</p>}
+      <div className="mt-3 flex gap-3 pb-4">
         <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={() => { stop(); onBack(); }}>Back</Button>
-        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={() => setFront((f) => !f)}>{front ? 'Back camera' : 'Front camera'}</Button>
+        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={() => setFront((f) => !f)}>Flip</Button>
         <Button size="lg" className="h-14 flex-[2] text-base" disabled={left !== null || !!msg} onClick={() => setLeft(10)}>Start 10 s</Button>
       </div>
     </>

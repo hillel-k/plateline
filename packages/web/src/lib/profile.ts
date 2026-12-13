@@ -8,7 +8,14 @@ export interface Settings {
   targetMin: number;
   targetMax: number;
 }
-export interface PostureRecord { date: string; cva: number; headOverShoulderCm: number; shoulderOverAnkleCm: number }
+export interface NormPt { x: number; y: number }
+export interface PostureRecord {
+  date: string; cva: number; headOverShoulderCm: number; shoulderOverAnkleCm: number;
+  /** setup used, so the next check can match it (numbers only) */
+  facing?: 1 | -1; markerCm?: number;
+  /** tapped points as 0..1 fractions of the photo; shown as a ghost guide on the camera next time */
+  frame?: Partial<Record<'markerTop' | 'markerBottom' | 'tragus' | 'c7' | 'acromion' | 'ankle', NormPt>>;
+}
 export interface Profile {
   onboarded: boolean;
   sel: Selection;
@@ -37,6 +44,8 @@ export interface Profile {
   swaps: Record<string, string>;
   /** side-photo posture checks: numbers only, the photo is never stored */
   postureChecks: PostureRecord[];
+  /** remind about a posture check once a week on the Program screen */
+  postureWeekly: boolean;
 }
 
 export const DEFAULT_PROFILE: Profile = {
@@ -58,6 +67,7 @@ export const DEFAULT_PROFILE: Profile = {
   cues: true,
   swaps: {},
   postureChecks: [],
+  postureWeekly: true,
 };
 
 const KEY = 'plateline.v1';
@@ -92,4 +102,11 @@ export function useProfile(): Profile {
     return () => void subs.delete(setP);
   }, []);
   return p;
+}
+
+export const POSTURE_INTERVAL_DAYS = 7;
+/** null when never checked; whole days since the last check otherwise */
+export function daysSincePostureCheck(p: Pick<Profile, 'postureChecks'>, now = Date.now()): number | null {
+  const last = p.postureChecks.at(-1);
+  return last ? Math.floor((now - new Date(last.date).getTime()) / 86400000) : null;
 }

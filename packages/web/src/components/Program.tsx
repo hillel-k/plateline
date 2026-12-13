@@ -9,7 +9,7 @@ import { ExerciseSheet } from '@/components/ExerciseSheet';
 import type { SwapApi } from '@/lib/swap';
 import { summaryLine, type Selection } from '@/lib/gym';
 
-function WorkoutDetail({ w, plan, swap }: { w: PlanWorkout; plan: Plan; swap?: SwapApi }) {
+function WorkoutDetail({ w, plan, swap }: { w: PlanWorkout; plan: Plan; swap?: SwapApi; posture?: { due: boolean; days: number | null; onStart: () => void } }) {
   const c = plan.block[plan.cycle - 1]!;
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -39,7 +39,7 @@ function WorkoutDetail({ w, plan, swap }: { w: PlanWorkout; plan: Plan; swap?: S
   );
 }
 
-export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMobility, swap }: { plan: Plan; sel: Selection; days: number; onStart: () => void; onNextWeek: () => void; onEditGym: () => void; onMobility?: () => void; swap?: SwapApi }) {
+export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMobility, swap, posture }: { plan: Plan; sel: Selection; days: number; onStart: () => void; onNextWeek: () => void; onEditGym: () => void; onMobility?: () => void; swap?: SwapApi; posture?: { due: boolean; days: number | null; onStart: () => void } }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next } = plan;
   const c = block[cycle - 1]!;
@@ -102,6 +102,15 @@ export function Program({ plan, sel, days, onStart, onNextWeek, onEditGym, onMob
 
         {plan.posture && (
           <p className="mt-3 text-sm text-muted-foreground">Weekly hard sets: pushing {plan.program.balance.push}, pulling {plan.program.balance.pull}, shoulder-blade and back work {plan.program.balance.posture}.</p>
+        )}
+        {posture?.due && (
+          <button onClick={posture.onStart} className="mt-6 flex w-full items-baseline justify-between border-y py-4 text-left active:bg-muted/50">
+            <div>
+              <div className="text-lg font-medium">Weekly posture check</div>
+              <div className="text-sm text-muted-foreground">{posture.days === null ? 'Set your starting point' : `Last one ${posture.days} days ago`} · about 3 min</div>
+            </div>
+            <span className="text-sm text-muted-foreground">Start</span>
+          </button>
         )}
         {onMobility && (
           <button onClick={onMobility} className="mt-6 flex w-full items-baseline justify-between border-y py-4 text-left active:bg-muted/50">

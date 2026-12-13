@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { SAMPLE_LIFTS, SAMPLE_RECENT, type Lift } from '@/lib/program';
 import { Spark } from '@/components/Spark';
-import { updateProfile, type Profile } from '@/lib/profile';
+import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, type Profile } from '@/lib/profile';
 import type { Plan } from '@/lib/plan';
 import { SEED_BY_ID } from '@plateline/engine';
 
@@ -23,7 +23,7 @@ function PostureSummary({ checks }: { checks: Profile['postureChecks'] }) {
         </div>
       ))}
       {checks.length >= 3 && <div className="py-3"><div className="mb-1 text-sm text-muted-foreground">Neck angle over {checks.length} checks</div><Spark values={checks.map((c) => c.cva)} /></div>}
-      <p className="py-3 text-sm text-muted-foreground">Last check {new Date(last.date).toLocaleDateString()}. {checks.length} saved.</p>
+      <p className="py-3 text-sm text-muted-foreground">Last check {new Date(last.date).toLocaleDateString()}. {checks.length} saved. {(() => { const d = daysSincePostureCheck({ postureChecks: checks }) ?? 0; return d >= POSTURE_INTERVAL_DAYS ? 'A new check is due.' : `Next one in ${POSTURE_INTERVAL_DAYS - d} day${POSTURE_INTERVAL_DAYS - d === 1 ? '' : 's'}.`; })()}</p>
     </div>
   );
 }
