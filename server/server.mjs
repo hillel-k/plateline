@@ -18,7 +18,7 @@ if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(
 const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
 
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; manifest-src 'self'; worker-src 'self'; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
-const BASE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()' };
+const BASE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()', 'Cross-Origin-Resource-Policy': 'same-origin' };
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
@@ -47,6 +47,7 @@ function checkClient(req, clientDataB64, type) {
 }
 
 const fails = new Map(); // ip -> [timestamps]
+setInterval(() => { for (const [k, v] of fails) if (!v.some((t) => Date.now() - t < 15 * 60e3)) fails.delete(k); }, 10 * 60e3).unref();
 const tooMany = (ip) => (fails.get(ip) ?? []).filter((t) => Date.now() - t < 15 * 60e3).length >= 10;
 const fail = (ip) => fails.set(ip, [...(fails.get(ip) ?? []).filter((t) => Date.now() - t < 15 * 60e3), Date.now()]);
 
@@ -61,7 +62,8 @@ function body(req, limit) {
 const json = (res, code, obj) => { res.writeHead(code, { ...BASE, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
 
 async function api(req, res, url) {
-  const ip = String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim();
+  // Only Cloudflare's own header is trusted for the client address; X-Forwarded-For can be forged by anyone who reaches the port.
+  const ip = String(req.headers['cf-connecting-ip'] ?? req.socket.remoteAddress).trim();
   if (url.pathname === '/api/auth' && req.method === 'POST') {
     if (tooMany(ip)) return json(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
     let d; try { d = JSON.parse(await body(req, 4096)); } catch { return json(res, 400, { error: 'Bad request' }); }
@@ -140,11 +142,12 @@ async function api(req, res, url) {
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
+    if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
     let rel = decodeURIComponent(url.pathname);
     let file = path.join(PUBLIC, rel);
-    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html');
+    if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html');
     const ext = path.extname(file);
     const headers = { ...BASE, 'Content-Type': MIME[ext] ?? 'application/octet-stream', 'Cache-Control': ['.html', '.webmanifest'].includes(ext) || file.endsWith('sw.js') ? 'no-cache' : 'public, max-age=86400' };
     if (ext === '.html') headers['Content-Security-Policy'] = CSP;

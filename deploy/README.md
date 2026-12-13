@@ -44,3 +44,13 @@ Rebuild (`npm run build` in `packages/web`), replace the contents of `site/` wit
 ## Back up your data
 
 Settings, Export saves a JSON file of everything (numbers only, no photos). There is no import button yet, so keep exports as a record. Clearing the browser's site data erases the app's data.
+
+## Publishing on the web (Cloudflare tunnel) and installing on a phone
+
+1. In your existing tunnel, add a public hostname, for example `plateline.haos.online`, with the service `http://192.168.1.25:8480`.
+2. Do not forward port 8480 on the router. Only the tunnel should reach it. The login rate limit trusts the `CF-Connecting-IP` header that Cloudflare adds.
+3. Keep `PLATELINE_ALLOW_SIGNUP=0` once your account exists.
+4. On the phone, open the https address in Chrome, sign in, then menu, Install app. Add a passkey in Settings, App so you can sign in with the fingerprint.
+5. Optional: put Cloudflare Access (one-time email code) in front of the hostname. Set the session length to the maximum, otherwise the installed app will show a Cloudflare page when the session expires. The manifest link already sends credentials so installing keeps working behind Access.
+
+What the server does: scrypt password hashing, 10 failed sign-ins per 15 minutes per address, signed 90-day tokens, strict CSP, HSTS over https, no third-party requests. Data lives in `/DATA/AppData/plateline/data`: back that folder up.
