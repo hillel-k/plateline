@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildMobility, type MobilityFocus } from '@plateline/engine';
+import { buildMobility } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export function Mobility({ minutes = 5, focus = 'upper', onExit }: { minutes?: number; focus?: MobilityFocus; onExit: () => void }) {
-  const steps = useMemo(() => buildMobility(minutes, focus), [minutes, focus]);
+export function Mobility({ minutes = 5, onExit }: { minutes?: number; onExit: () => void }) {
+  const steps = useMemo(() => buildMobility(minutes), [minutes]);
   const [i, setI] = useState(0);
   const [left, setLeft] = useState(steps[0]!.seconds);
   const [running, setRunning] = useState(false);
@@ -38,7 +38,7 @@ export function Mobility({ minutes = 5, focus = 'upper', onExit }: { minutes?: n
     <div className="flex h-full flex-col">
       <main className="flex-1 overflow-y-auto px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>{focus === 'pelvic' ? 'Pelvic tilt routine' : 'Mobility'} · {i + 1} of {steps.length}</span>
+          <span>Mobility · {i + 1} of {steps.length}</span>
           <button className="-mr-2 p-2" onClick={onExit}>Leave</button>
         </div>
         <div className="mt-2 flex gap-1" aria-hidden>

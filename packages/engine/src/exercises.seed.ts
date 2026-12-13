@@ -36,6 +36,7 @@ const RAW: Exercise[] = [
   { id: 'band_squat', name: 'Band squat', pattern: 'squat', mechanic: 'compound', loadSource: 'loop_band', muscles: [P('quads'), P('glutes')], repRange: [10, 20] },
   { id: 'band_rdl', name: 'Band Romanian deadlift', pattern: 'hinge', mechanic: 'compound', loadSource: 'loop_band', muscles: [P('hamstrings'), P('glutes'), S('lower_back')], repRange: [10, 20] },
   { id: 'band_hip_thrust', name: 'Band hip thrust', pattern: 'hip_extension', mechanic: 'compound', loadSource: 'loop_band', requires: ['bench'], muscles: [P('glutes'), S('hamstrings')], repRange: [10, 20] },
+  { id: 'banded_glute_bridge', name: 'Banded glute bridge', pattern: 'hip_extension', mechanic: 'isolation', loadSource: 'loop_band', bwCoef: 0.5, muscles: [P('glutes'), S('hamstrings')], repRange: [12, 25] },
   { id: 'band_face_pull', name: 'Band face pull', pattern: 'rear_delt', mechanic: 'isolation', loadSource: 'loop_band', requires: ['door_anchor'], muscles: [P('rear_delts'), S('upper_back')], repRange: [12, 25] },
   // ---- dumbbells
   { id: 'db_bench_press', name: 'Dumbbell bench press', pattern: 'h_push', mechanic: 'compound', loadSource: 'dumbbells', requires: ['bench'], muscles: [P('chest'), S('front_delts'), S('triceps')], repRange: [6, 12] },
@@ -202,7 +203,9 @@ const CUES: Record<string, string> = {
   db_bent_over_row: 'Hinge with a long spine and pull the elbows back, shoulder blades together.',
   db_chest_supported_reverse_fly: 'Chest on the bench, lead with the elbows and keep the neck long.',
   pike_push_up: 'Ribs down, push the floor away, head between the arms.',
-  dead_bug: 'Low back stays flat. Move slowly.',
+  dead_bug: 'Low back stays flat against the floor. Move slowly without arching.',
+  glute_bridge: 'Tuck pelvis slightly at the top, squeeze glutes without arching your lower back.',
+  banded_glute_bridge: 'Band above knees, press knees out, tuck pelvis slightly at the top without arching your lower back.',
   bird_dog: 'Hips level. Do not arch the lower back.',
   split_squat: 'Hips level, torso tall, push through the front heel.',
   single_leg_rdl_bw: 'Hips back, spine long, hips level.',

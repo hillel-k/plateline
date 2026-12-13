@@ -51,6 +51,12 @@ export function estimateMinutes(sets: number[], restSeconds: number | number[] =
 }
 /** Dropped first when a session runs long; everything else keeps its slot order. */
 const DROP_FIRST = ['calf', 'core', 'biceps', 'chest_iso', 'lat_iso'];
+const DROP_FIRST_POSTURE = ['calf', 'biceps', 'chest_iso', 'lat_iso', 'core'];
+/** Europe PMC-backed pelvic-control priority when posture focus is on (anti-extension core & glute bridges). */
+const APT_PREFERRED = new Set([
+  'dead_bug', 'bird_dog', 'band_pallof_press', 'reverse_crunch',
+  'banded_glute_bridge', 'glute_bridge', 'band_hip_thrust', 'db_hip_thrust', 'single_leg_glute_bridge', 'shoulder_elevated_hip_thrust',
+]);
 
 type Kind = GeneratedWorkout['kind'];
 const SLOTS: Record<Kind, string[][]> = {
@@ -116,13 +122,22 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
     const inWorkout = new Set<string>();
     const groups = new Set<string>();
     const exs: GeneratedExercise[] = [];
-    const base = o.posture ? SLOTS[kind].map((sl) => (sl.includes('side_delt') && sl.includes('rear_delt') ? ['rear_delt'] : sl.includes('biceps') && sl.includes('triceps') ? ['triceps'] : sl)) : SLOTS[kind];
+    const base = o.posture
+      ? (kind === 'legs' ? [...SLOTS[kind], ['core']] : SLOTS[kind]).map((sl) =>
+          sl.includes('side_delt') && sl.includes('rear_delt') ? ['rear_delt'] : sl.includes('biceps') && sl.includes('triceps') ? ['triceps'] : sl,
+        )
+      : SLOTS[kind];
     const rot = (sl: string[]) => (sl.length === 2 && nth % 2 === 0 ? [sl[1]!, sl[0]!] : sl);
     const slots = [...base, ...(o.posture ? POSTURE_SLOTS[kind].map(rot) : [])];
     for (const slot of slots) {
       const cands = pool
         .filter((e) => slot.includes(e.pattern) && !inWorkout.has(e.id) && !(e.progressionGroup && groups.has(e.progressionGroup)))
-        .sort((a, b) => (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0) || rank(a) - rank(b) || a.name.localeCompare(b.name));
+        .sort((a, b) =>
+          (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0) ||
+          (o.posture ? (APT_PREFERRED.has(a.id) ? 0 : 1) - (APT_PREFERRED.has(b.id) ? 0 : 1) : 0) ||
+          rank(a) - rank(b) ||
+          a.name.localeCompare(b.name),
+        );
       const pick = cands[0];
       if (!pick) continue;
       inWorkout.add(pick.id);
@@ -139,7 +154,7 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
     const minutes = () => estimateMinutes(exs.map((x) => x.sets), exs.map((x) => restFor(byIdAll.get(x.exerciseId) ?? { mechanic: 'isolation' as const }, o.restSeconds)));
     while (exs.length > 4 && minutes() > cap) {
       let at = -1;
-      for (const pat of DROP_FIRST) { at = exs.map(patOf).lastIndexOf(pat); if (at >= 0) break; }
+      for (const pat of o.posture ? DROP_FIRST_POSTURE : DROP_FIRST) { at = exs.map(patOf).lastIndexOf(pat); if (at >= 0) break; }
       if (at < 0) { // shave a set off a 3-set posture exercise before losing any exercise (trials used 2 to 3)
         const cut = exs.findIndex((x) => x.sets > 2 && POSTURE_WORK.includes(patOf(x)));
         if (cut >= 0) { exs[cut]!.sets = 2; continue; }

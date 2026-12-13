@@ -9,12 +9,10 @@ import { cn } from '@/lib/utils';
 export function PosturePage({
   profile,
   onNewCheck,
-  onPelvicRoutine,
   onBack,
 }: {
   profile: Profile;
   onNewCheck: () => void;
-  onPelvicRoutine?: () => void;
   onBack?: () => void;
 }) {
   const checks = profile.postureChecks;
@@ -177,21 +175,6 @@ export function PosturePage({
               <li>• Shoulder over hip: 0–3 cm</li>
             </ul>
           </div>
-        )}
-
-        {onPelvicRoutine && (
-          <section className="mt-6 rounded-lg border p-4" aria-label="Anterior pelvic tilt routine">
-            <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-medium">Anterior pelvic tilt routine</h2>
-              <span className="text-xs text-muted-foreground">~5 min · 3×/wk</span>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Pelvic tilt isn’t measured by the camera because clothes hide hip landmarks. This optional routine pairs posterior-tilt hip flexor stretching with banded glute and deep-core control.
-            </p>
-            <Button variant="outline" size="sm" className="mt-3 w-full" onClick={onPelvicRoutine}>
-              Start pelvic tilt routine
-            </Button>
-          </section>
         )}
       </main>
     </div>

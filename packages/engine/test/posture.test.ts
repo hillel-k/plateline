@@ -30,6 +30,12 @@ describe('posture emphasis', () => {
       expect(count(['back_ext'])).toBeGreaterThanOrEqual(2);
     }
   });
+  it('prioritizes pelvic-control core and glute bridges in main workouts when posture is on', () => {
+    const p = generateProgram({ gym: PRESETS.bands_starter!, days: 4, posture: true });
+    const ids = p.workouts.flatMap((w) => w.exercises.map((x) => x.exerciseId));
+    expect(ids.some((id) => id === 'dead_bug' || id === 'band_pallof_press' || id === 'bird_dog')).toBe(true);
+    expect(ids.some((id) => id === 'banded_glute_bridge' || id === 'glute_bridge' || id === 'band_hip_thrust')).toBe(true);
+  });
   it('works with bodyweight only', () => {
     const g = PRESETS.bodyweight_only!;
     const p = generateProgram({ gym: g, days: 3, posture: true });
@@ -47,14 +53,6 @@ describe('mobility routine', () => {
     const sided = steps.filter((s) => s.side === 1).length;
     expect(steps.filter((s) => s.side === 2).length).toBe(sided);
   });
-  it('builds the pelvic tilt routine with both sides and honest evidence', () => {
-    const steps = buildMobility(6, 'pelvic');
-    expect(steps.length).toBeGreaterThanOrEqual(4);
-    const sided = steps.filter((s) => s.side === 1).length;
-    expect(steps.filter((s) => s.side === 2).length).toBe(sided);
-    expect(steps.every((s) => s.item.focus === 'pelvic')).toBe(true);
-  });
-
   it('items have honest evidence labels and cues', () => {
     for (const i of MOBILITY_ITEMS) { expect(['weak', 'weak-moderate']).toContain(i.evidence); expect(i.cue.length).toBeGreaterThan(20); }
   });
