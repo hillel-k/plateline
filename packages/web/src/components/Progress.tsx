@@ -10,13 +10,16 @@ const RANGES = [{ label: '4 weeks', n: 4 }, { label: '12 weeks', n: 12 }] as con
 const SCALE = 24;
 
 function PostureSummary({ checks }: { checks: Profile['postureChecks'] }) {
-  if (checks.length === 0) return <p className="mt-1 border-t py-3 text-sm text-muted-foreground">No checks yet. A side photo every few weeks, measured on this phone and deleted.</p>;
+  if (checks.length === 0) return <p className="mt-1 border-t py-3 text-sm text-muted-foreground">No checks yet. A waist-up side photo every few weeks, measured on this phone and deleted.</p>;
   const last = checks[checks.length - 1]!;
   const prev = checks[checks.length - 2];
   const d = (a: number, b: number | undefined, u: string) => (b === undefined ? '' : ` (${a - b > 0 ? '+' : a - b < 0 ? '−' : ''}${Math.abs(Math.round((a - b) * 10) / 10)}${u})`);
+  const shCur = last.shoulderOverHipCm ?? last.shoulderOverAnkleCm ?? 0;
+  const shPrev = prev ? (prev.shoulderOverHipCm ?? prev.shoulderOverAnkleCm) : undefined;
+  const shLabel = last.shoulderOverHipCm !== undefined ? 'Shoulder in front of hip' : 'Shoulder in front of ankle line';
   return (
     <div className="mt-1 divide-y border-y">
-      {[['Neck angle', last.cva, prev?.cva, '°'], ['Ear in front of shoulder', last.headOverShoulderCm, prev?.headOverShoulderCm, ' cm'], ['Shoulder in front of ankle line', last.shoulderOverAnkleCm, prev?.shoulderOverAnkleCm, ' cm']].map(([l, v, p, u]) => (
+      {[['Neck angle', last.cva, prev?.cva, '°'], ['Ear in front of shoulder', last.headOverShoulderCm, prev?.headOverShoulderCm, ' cm'], [shLabel, shCur, shPrev, ' cm']].map(([l, v, p, u]) => (
         <div key={l as string} className="flex items-baseline justify-between py-3">
           <span>{l}</span>
           <span className="tabular-nums"><span className="text-lg font-semibold">{(v as number).toFixed(1)}{u}</span><span className="text-sm text-muted-foreground">{d(v as number, p as number | undefined, u as string)}</span></span>

@@ -1,64 +1,102 @@
 /**
- * Side-photo posture measurement. Pure geometry, no image handling.
- * An upright edge of known length that does not move (a door frame) gives the scale and the vertical.
- * Measures head and shoulder position against a plumb line. It does NOT measure the thoracic curve:
- * a photo of the skin surface cannot give a reliable kyphosis angle.
+ * Side-photo posture measurement (waist-up). Pure geometry, no image handling.
+ * Uses the forearm (elbow tip to wrist) as a rigid, non-deforming anatomical scale reference,
+ * and the phone's level orientation for the vertical plumb line.
+ * It does NOT measure the thoracic curve: a photo of the skin surface cannot give a reliable kyphosis angle.
  */
 export interface Pt { x: number; y: number }
 
 export interface PostureInput {
-  /** top and bottom of the upright marker, in image pixels (y grows downward) */
-  markerTop: Pt;
-  markerBottom: Pt;
-  markerCm: number;
+  /** elbow tip (olecranon) and wrist bone in image pixels (y grows downward) */
+  elbow: Pt;
+  wrist: Pt;
+  /** assumed forearm length in cm (default 26 cm for average adult) */
+  forearmCm?: number;
+  /** camera roll/tilt in degrees (0 = level; positive = rotated clockwise) */
+  tiltDeg?: number;
   /** +1 if the person faces the right edge of the image, -1 for the left */
   facing: 1 | -1;
   tragus: Pt;
   c7: Pt;
   acromion: Pt;
-  ankle: Pt;
+  hip: Pt;
 }
 
 export interface PostureMeasure {
   /** craniovertebral angle: horizontal through C7 to the line C7 -> tragus, degrees */
   cva: number;
-  /** ear in front of the shoulder tip, cm (negative = behind) */
+  /** ear in front of the shoulder tip, estimated cm (negative = behind) */
   headOverShoulderCm: number;
-  /** shoulder tip in front of the ankle plumb line, cm */
-  shoulderOverAnkleCm: number;
+  /** shoulder tip in front of the hip plumb line, estimated cm */
+  shoulderOverHipCm: number;
+  /** ear in front of shoulder as a fraction of forearm length */
+  headOverShoulderRatio: number;
+  /** shoulder in front of hip as a fraction of forearm length */
+  shoulderOverHipRatio: number;
   warnings: string[];
 }
 
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const round1 = (n: number) => Math.round(n * 10) / 10;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export const DEFAULT_FOREARM_CM = 26;
 
 export function measurePosture(i: PostureInput): PostureMeasure {
   const warnings: string[] = [];
-  const px = dist(i.markerTop, i.markerBottom);
-  if (!(i.markerCm > 0) || px < 20) return { cva: NaN, headOverShoulderCm: NaN, shoulderOverAnkleCm: NaN, warnings: ['The reference points are too close together or its length is missing.'] };
-  const cmPerPx = i.markerCm / px;
-  // unit vector along the marker, pointing up; r is its 90 degree turn to the visual right
-  const u = { x: (i.markerTop.x - i.markerBottom.x) / px, y: (i.markerTop.y - i.markerBottom.y) / px };
+  const forearmCm = i.forearmCm ?? DEFAULT_FOREARM_CM;
+  const px = dist(i.elbow, i.wrist);
+  if (!(forearmCm > 0) || px < 20) {
+    return {
+      cva: NaN,
+      headOverShoulderCm: NaN,
+      shoulderOverHipCm: NaN,
+      headOverShoulderRatio: NaN,
+      shoulderOverHipRatio: NaN,
+      warnings: ['The forearm points are too close together or the reference length is missing.'],
+    };
+  }
+  const cmPerPx = forearmCm / px;
+
+  const tiltDeg = i.tiltDeg ?? 0;
+  if (Math.abs(tiltDeg) > 5) {
+    warnings.push(`The phone was tilted ${Math.round(Math.abs(tiltDeg))} degrees. Keep it level for the most reliable plumb line.`);
+  }
+  const rad = (tiltDeg * Math.PI) / 180;
+  // unit vector pointing up along gravity, and r pointing visual right
+  const u = { x: Math.sin(rad), y: -Math.cos(rad) };
   const r = { x: -u.y, y: u.x };
-  const tiltDeg = Math.abs((Math.atan2(u.x, -u.y) * 180) / Math.PI);
-  if (tiltDeg > 8) warnings.push(`The reference edge leans ${Math.round(tiltDeg)} degrees in the photo. Results assume it is straight up and down.`);
 
-  const at = (p: Pt) => {
-    const d = { x: p.x - i.markerBottom.x, y: p.y - i.markerBottom.y };
-    return { v: (d.x * u.x + d.y * u.y) * cmPerPx, f: (d.x * r.x + d.y * r.y) * cmPerPx * i.facing };
-  };
-  const tr = at(i.tragus), c7 = at(i.c7), ac = at(i.acromion), an = at(i.ankle);
+  // Check forearm is hanging roughly straight down (along -u)
+  const fa = { x: i.wrist.x - i.elbow.x, y: i.wrist.y - i.elbow.y };
+  const armDotDown = (fa.x * -u.x + fa.y * -u.y) / px;
+  const armAngleDeg = (Math.acos(Math.max(-1, Math.min(1, armDotDown))) * 180) / Math.PI;
+  if (armAngleDeg > 20) {
+    warnings.push(`Your forearm is angled ${Math.round(armAngleDeg)} degrees from vertical. Let your arm hang straight down at your side.`);
+  }
 
-  const heightCm = tr.v - an.v;
-  if (heightCm < 100 || heightCm > 210) warnings.push('The scale looks off: ankle to ear should be about 120 to 190 cm for most adults. Check the reference length and that you stand in line with it (in the doorway).');
+  const at = (p: Pt) => ({
+    v: p.x * u.x + p.y * u.y,
+    f: (p.x * r.x + p.y * r.y) * i.facing,
+  });
+  const tr = at(i.tragus), c7 = at(i.c7), ac = at(i.acromion), hp = at(i.hip);
+
   if (tr.v <= c7.v) warnings.push('The ear point is not above the neck point. Check the order of your taps.');
   if (ac.v >= tr.v) warnings.push('The shoulder point is above the ear point. Check your taps.');
+  if (hp.v >= ac.v) warnings.push('The hip point is not below the shoulder point. Check your taps.');
+
+  const trunkRatio = (c7.v - hp.v) / px;
+  if (trunkRatio < 1.0 || trunkRatio > 4.0) {
+    warnings.push('The forearm-to-torso proportions look off. Make sure your arm hangs straight at your side and check your taps.');
+  }
 
   const cva = (Math.atan2(tr.v - c7.v, tr.f - c7.f) * 180) / Math.PI;
   return {
     cva: round1(cva),
-    headOverShoulderCm: round1(tr.f - ac.f),
-    shoulderOverAnkleCm: round1(ac.f - an.f),
+    headOverShoulderCm: round1((tr.f - ac.f) * cmPerPx),
+    shoulderOverHipCm: round1((ac.f - hp.f) * cmPerPx),
+    headOverShoulderRatio: round2((tr.f - ac.f) / px),
+    shoulderOverHipRatio: round2((ac.f - hp.f) / px),
     warnings,
   };
 }
@@ -80,19 +118,30 @@ export function postureFindings(m: PostureMeasure): Finding[] {
   out.push(headFwd
     ? { area: 'head', status: 'address', text: `Your ear sits ${Math.abs(m.headOverShoulderCm).toFixed(1)} cm ${m.headOverShoulderCm >= 0 ? 'in front of' : 'behind'} your shoulder, and the neck angle is ${m.cva.toFixed(0)} degrees.`, actions: ['Chin tuck', 'Upper-back extension over a roll', 'Rows and rear-delt work'] }
     : { area: 'head', status: 'ok', text: `Your ear sits ${m.headOverShoulderCm.toFixed(1)} cm from the shoulder line, neck angle ${m.cva.toFixed(0)} degrees. Nothing to chase here.`, actions: [] });
-  const shFwd = m.shoulderOverAnkleCm > POSTURE_REFERENCE.offsetCm;
+  const shFwd = m.shoulderOverHipCm > POSTURE_REFERENCE.offsetCm;
   out.push(shFwd
-    ? { area: 'shoulders', status: 'address', text: `Your shoulder tip sits ${m.shoulderOverAnkleCm.toFixed(1)} cm in front of the plumb line from your ankle.`, actions: ['Doorway chest stretch', 'Wall slides and serratus punches', 'Y raises and prone cobra'] }
-    : { area: 'shoulders', status: 'ok', text: `Your shoulder tip sits ${m.shoulderOverAnkleCm.toFixed(1)} cm from the plumb line. Nothing to chase here.`, actions: [] });
+    ? { area: 'shoulders', status: 'address', text: `Your shoulder tip sits ${m.shoulderOverHipCm.toFixed(1)} cm in front of the plumb line from your hip.`, actions: ['Doorway chest stretch', 'Wall slides and serratus punches', 'Y raises and prone cobra'] }
+    : { area: 'shoulders', status: 'ok', text: `Your shoulder tip sits ${m.shoulderOverHipCm.toFixed(1)} cm from the hip line. Nothing to chase here.`, actions: [] });
   return out;
 }
 
-export interface Change { cva: number; headOverShoulderCm: number; shoulderOverAnkleCm: number; beyondNoise: { cva: boolean; head: boolean; shoulder: boolean } }
+export interface Change { cva: number; headOverShoulderCm: number; shoulderOverHipCm: number; beyondNoise: { cva: boolean; head: boolean; shoulder: boolean } }
 /** Retake noise is our estimate (about 2 degrees and 1 cm); measure twice on one day to learn your own. */
 export const RETAKE_NOISE = { cva: 2, cm: 1 } as const;
 
-export function comparePosture(prev: PostureMeasure, cur: PostureMeasure): Change {
+export function comparePosture(prev: Pick<PostureMeasure, 'cva' | 'headOverShoulderCm' | 'shoulderOverHipCm'>, cur: Pick<PostureMeasure, 'cva' | 'headOverShoulderCm' | 'shoulderOverHipCm'>): Change {
   const d = (a: number, b: number) => round1(a - b);
-  const c = { cva: d(cur.cva, prev.cva), headOverShoulderCm: d(cur.headOverShoulderCm, prev.headOverShoulderCm), shoulderOverAnkleCm: d(cur.shoulderOverAnkleCm, prev.shoulderOverAnkleCm) };
-  return { ...c, beyondNoise: { cva: Math.abs(c.cva) > RETAKE_NOISE.cva, head: Math.abs(c.headOverShoulderCm) > RETAKE_NOISE.cm, shoulder: Math.abs(c.shoulderOverAnkleCm) > RETAKE_NOISE.cm } };
+  const c = {
+    cva: d(cur.cva, prev.cva),
+    headOverShoulderCm: d(cur.headOverShoulderCm, prev.headOverShoulderCm),
+    shoulderOverHipCm: d(cur.shoulderOverHipCm, prev.shoulderOverHipCm),
+  };
+  return {
+    ...c,
+    beyondNoise: {
+      cva: Math.abs(c.cva) > RETAKE_NOISE.cva,
+      head: Math.abs(c.headOverShoulderCm) > RETAKE_NOISE.cm,
+      shoulder: Math.abs(c.shoulderOverHipCm) > RETAKE_NOISE.cm,
+    },
+  };
 }

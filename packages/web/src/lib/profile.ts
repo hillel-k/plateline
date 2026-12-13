@@ -10,11 +10,18 @@ export interface Settings {
 }
 export interface NormPt { x: number; y: number }
 export interface PostureRecord {
-  date: string; cva: number; headOverShoulderCm: number; shoulderOverAnkleCm: number;
+  date: string;
+  cva: number;
+  headOverShoulderCm: number;
+  shoulderOverHipCm?: number;
+  /** @deprecated legacy full-body doorway metric */
+  shoulderOverAnkleCm?: number;
+  headOverShoulderRatio?: number;
+  shoulderOverHipRatio?: number;
   /** setup used, so the next check can match it (numbers only) */
-  facing?: 1 | -1; markerCm?: number;
+  facing?: 1 | -1;
   /** tapped points as 0..1 fractions of the photo; shown as a ghost guide on the camera next time */
-  frame?: Partial<Record<'markerTop' | 'markerBottom' | 'tragus' | 'c7' | 'acromion' | 'ankle', NormPt>>;
+  frame?: Partial<Record<'elbow' | 'wrist' | 'tragus' | 'c7' | 'acromion' | 'hip' | 'markerTop' | 'markerBottom' | 'ankle', NormPt>>;
 }
 export interface HistoryEntry { d: string; s: { r: number; l: string; e: number }[] }
 export interface Profile {

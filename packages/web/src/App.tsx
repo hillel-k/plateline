@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
-import { ChartNoAxesColumn, Dumbbell, Settings as SettingsIcon } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumn, Dumbbell, Settings as SettingsIcon } from 'lucide-react';
 import { Program } from '@/components/Program';
+import { Exercises } from '@/components/Exercises';
 import { Progress } from '@/components/Progress';
 import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
@@ -17,12 +18,12 @@ import { loadText, type Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'progress' | 'settings' | 'workout' | 'mobility' | 'posture';
+type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'mobility' | 'posture';
 
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
-  const tabs: [View, string, typeof Dumbbell][] = [['program', 'Program', Dumbbell], ['progress', 'Progress', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]];
+  const tabs: [View, string, typeof Dumbbell][] = [['program', 'Program', Dumbbell], ['exercises', 'Exercises', BookOpen], ['progress', 'Progress', ChartNoAxesColumn], ['settings', 'Settings', SettingsIcon]];
   return (
-    <nav className="grid shrink-0 grid-cols-3 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
+    <nav className="relative z-10 grid shrink-0 grid-cols-4 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
       {tabs.map(([v, label, Icon]) => (
         <button key={v} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined} className={cn('flex flex-col items-center gap-1 py-2.5 text-xs transition-colors', view === v ? 'font-semibold' : 'text-muted-foreground')}>
           <Icon className={cn('size-5 transition-transform', view === v && 'scale-110')} strokeWidth={view === v ? 2.25 : 1.75} />
@@ -37,6 +38,7 @@ export default function App() {
   const profile = useProfile();
   const sync = useSync();
   const [view, setView] = useState<View>('program');
+  const [selectedExercise, setSelectedExercise] = useState<string | null>(null);
   const startedAt = useRef(0);
   const [current, setCurrent] = useState<string | null>(null);
   const [short, setShort] = useState(false);
@@ -84,6 +86,7 @@ export default function App() {
     body = <Workout key={current + (short ? '-short' : '')} name={short ? `${w.name} (short)` : w.name} defs={plan.exercisesFor(current, short)} onExit={finish} swap={swap} />;
   } else if (view === 'mobility') body = <Mobility onExit={() => setView('program')} />;
   else if (view === 'posture') body = <PostureCheck onExit={() => setView('progress')} />;
+  else if (view === 'exercises') body = <Exercises profile={profile} selectedId={selectedExercise} onSelect={setSelectedExercise} />;
   else if (view === 'progress') body = <Progress plan={plan} profile={profile} onPosture={() => setView('posture')} />;
   else if (view === 'settings') body = <Settings profile={profile} onEditGym={() => setView('gym')} sync={sync} />;
   else body = (
@@ -98,11 +101,15 @@ export default function App() {
     />
   );
 
-  const showTabs = profile.onboarded && !sync.gate && (view === 'program' || view === 'progress' || view === 'settings');
+  const showTabs = profile.onboarded && !sync.gate && (view === 'program' || view === 'exercises' || view === 'progress' || view === 'settings');
+  const goTab = (v: View) => {
+    if (v === 'exercises') setSelectedExercise(null);
+    setView(v);
+  };
   return (
-    <div className="mx-auto flex h-dvh max-w-[430px] flex-col bg-background md:border-x">
-      <div key={profile.onboarded ? view : 'onb'} className="animate-view min-h-0 flex-1">{body}</div>
-      {showTabs && <TabBar view={view} go={setView} />}
+    <div className="mx-auto flex h-full max-w-[430px] flex-col overflow-hidden bg-background md:border-x">
+      <div key={profile.onboarded ? view : 'onb'} className="animate-view flex min-h-0 flex-1 flex-col overflow-hidden">{body}</div>
+      {showTabs && <TabBar view={view} go={goTab} />}
     </div>
   );
 }
