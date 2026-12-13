@@ -7,6 +7,7 @@ import { EffortPicker, RepsStepper, rirToEffort } from '@/components/Bits';
 import { cn } from '@/lib/utils';
 import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
 import { DEMO_WORKOUT } from '@/lib/demo';
+import { useTheme } from '@/lib/theme';
 
 type Ok = Extract<Prescription, { status: 'ok' | 'matched' | 'expanded' }>;
 const isOk = (p: Prescription): p is Ok => p.status === 'ok' || p.status === 'matched' || p.status === 'expanded';
@@ -132,14 +133,14 @@ function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescrip
   );
 }
 
-export function Workout() {
+export function Workout({ onExit }: { onExit: () => void }) {
   const w = useWorkout();
   const { run, rx, done } = w;
   const now = useNow();
   const [loadIdx, setLoadIdx] = useState(0);
   const [reps, setReps] = useState(10);
   const [rir, setRir] = useState<number | null>(null);
-  const [dark, setDark] = useState(true);
+  const [dark, toggleTheme] = useTheme();
   const [workStart, setWorkStart] = useState(Date.now());
   const [changing, setChanging] = useState(false);
   const j = run.logged.length + 1;
@@ -155,7 +156,6 @@ export function Workout() {
     setChanging(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  useEffect(() => { document.documentElement.classList.toggle('dark', dark); }, [dark]);
   useEffect(() => { if (!w.restEndsAt) setWorkStart(Date.now()); }, [w.restEndsAt, w.exIdx]);
 
   const prevResting = useRef(false);
@@ -170,7 +170,7 @@ export function Workout() {
     return () => { lock?.release().catch(() => {}); };
   }, []);
 
-  if (w.finished) return <Summary w={w} />;
+  if (w.finished) return <Summary w={w} onExit={onExit} />;
 
   const entry = run.lattice[Math.min(loadIdx, run.lattice.length - 1)]!;
   const calibrating = rx.status === 'calibrate' || free;
@@ -194,10 +194,10 @@ export function Workout() {
   })();
 
   return (
-    <div className="flex h-dvh flex-col">
+    <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center [@media(max-height:600px)]:hidden justify-between px-5 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <span className="text-sm text-muted-foreground">{DEMO_WORKOUT.name} · {w.exIdx + 1} of {w.runs.length}</span>
-        <button onClick={() => setDark(!dark)} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+        <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
       </header>
 
       <main className="flex-1 overflow-y-auto px-5 pb-2">
@@ -286,9 +286,9 @@ export function Workout() {
   );
 }
 
-function Summary({ w }: { w: ReturnType<typeof useWorkout> }) {
+function Summary({ w, onExit }: { w: ReturnType<typeof useWorkout>; onExit: () => void }) {
   return (
-    <div className="flex min-h-dvh flex-col px-5 pb-6 pt-[max(1rem,env(safe-area-inset-top))]">
+    <div className="flex h-full flex-col overflow-y-auto px-5 pb-6 pt-[max(1rem,env(safe-area-inset-top))]">
       <h1 className="text-[2rem] font-bold tracking-tight">Workout done</h1>
       <p className="mb-4 text-sm text-muted-foreground">What changes next time, based on what you logged.</p>
       <div className="flex-1 divide-y border-y">
@@ -304,7 +304,7 @@ function Summary({ w }: { w: ReturnType<typeof useWorkout> }) {
           </div>
         ))}
       </div>
-      <Button size="lg" variant="outline" className="mt-4 h-12" onClick={w.restart}>Restart demo</Button>
+      <Button size="lg" className="mt-4 h-14 text-base" onClick={() => { w.restart(); onExit(); }}>Back to program</Button>
     </div>
   );
 }
