@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
-  fatigued, observe, predictedReps, prescribe, PLAIN_LOAD, roundHalfDown,
+  fatigued, observe, predictedReps, prescribe, totalLoad, roundHalfDown,
   type ExerciseState, type FixOption, type LatticeEntry, type LoggedSet, type Prescription, type Target,
 } from '@plateline/engine';
 import { DEMO_WORKOUT, type DemoExercise } from './demo';
@@ -35,7 +35,6 @@ export interface Snapshot {
   rest: number | null;
 }
 
-const ctx = { model: PLAIN_LOAD, bodyweight: 0 };
 const initialRuns = (): Run[] =>
   DEMO_WORKOUT.exercises.map((def) => ({
     def,
@@ -58,8 +57,8 @@ export function prescriptionFor(run: Run): Prescription {
     state: run.st,
     day: 0,
     lattice: run.lattice,
-    model: PLAIN_LOAD,
-    bodyweight: 0,
+    model: run.def.model,
+    bodyweight: run.def.bodyweight,
     target: run.target,
     workingIndex: j,
     prevExt: last?.ext ?? null,
@@ -68,14 +67,20 @@ export function prescriptionFor(run: Run): Prescription {
   });
 }
 
+/** Human wording for a load entry: bands are named, bodyweight shows added weight. */
+export function loadText(kind: 'band' | 'bodyweight', label: string, ext: number): string {
+  if (kind === 'band') return `${label} band`;
+  return ext === 0 ? 'Bodyweight' : `Bodyweight ${label}`;
+}
+
 /** What the app would ask for next session, from the updated estimate. */
 export function nextTime(run: Run): string {
   const p = prescribe({
-    state: run.st, day: 2, lattice: run.lattice, model: PLAIN_LOAD, bodyweight: 0,
+    state: run.st, day: 2, lattice: run.lattice, model: run.def.model, bodyweight: run.def.bodyweight,
     target: run.target, workingIndex: 1, prefs: { weightMatch: run.def.weightMatch, expandRepRange: run.def.expandRepRange },
   });
   if (p.status === 'calibrate' || p.status === 'fix') return 'Pick a load you can control';
-  return `${p.entry.label} × ${p.reps}`;
+  return `${loadText(run.def.kind, p.entry.label, p.entry.ext)} × ${p.reps}`;
 }
 
 export function lastTimeText(run: Run): string {
@@ -90,7 +95,7 @@ export function ladderTable(run: Run): { label: string; ext: number; reps: numbe
   const eSet = fatigued(eNow, run.st.f, j);
   return run.lattice
     .map((l) => {
-      const reps = roundHalfDown(predictedReps(eSet, l.ext, run.st.k, run.target.rir));
+      const reps = roundHalfDown(predictedReps(eSet, totalLoad(run.def.model, l.ext, run.def.bodyweight), run.st.k, run.target.rir));
       return { label: l.label, ext: l.ext, reps, inRange: reps >= run.target.repMin && reps <= run.target.repMax };
     })
     .filter((r) => r.reps >= 1 && r.reps <= 40);
@@ -117,7 +122,7 @@ export function useWorkout() {
       const planned = rx.status === 'ok' || rx.status === 'matched' || rx.status === 'expanded' ? rx : null;
       patch((r) => ({
         ...r,
-        st: observe(r.st, set, ctx).state,
+        st: observe(r.st, set, { model: r.def.model, bodyweight: r.def.bodyweight }).state,
         forced: null,
         logged: [
           ...r.logged,

@@ -6,7 +6,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, Dr
 import { Figure, hasFigure } from '@/components/Figure';
 import { EffortPicker, RepsStepper, rirToEffort } from '@/components/Bits';
 import { cn } from '@/lib/utils';
-import { ladderTable, lastTimeText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
+import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
 import { DEMO_WORKOUT } from '@/lib/demo';
 
 type Ok = Extract<Prescription, { status: 'ok' | 'matched' | 'expanded' }>;
@@ -56,7 +56,7 @@ function Why({ run, rx }: { run: Run; rx: Ok }) {
             <div className="divide-y border-y">
               {rows.map((r) => (
                 <div key={r.ext} className={cn('flex justify-between py-2', r.label === rx.entry.label && 'font-semibold')}>
-                  <span>{r.label}</span>
+                  <span>{loadText(run.def.kind, r.label, r.ext)}</span>
                   <span className={cn('tabular-nums', !r.inRange && 'text-muted-foreground')}>{r.reps}{r.inRange ? '' : ' (outside range)'}</span>
                 </div>
               ))}
@@ -74,8 +74,8 @@ function FixPanel({ rx, onApply, onFree }: { rx: Extract<Prescription, { status:
   return (
     <section className="space-y-4 py-5">
       <div>
-        <h2 className="text-xl font-semibold">No band fits</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{rx.explanation.replace(/(\d+) RIR/, (_, n) => `effort ${10 - Number(n)}`)} Your bands jump in large steps here.</p>
+        <h2 className="text-xl font-semibold">No load fits</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{rx.explanation.replace(/(\d+) RIR/, (_, n) => `effort ${10 - Number(n)}`)} Your available loads jump in large steps here.</p>
       </div>
       {primary && (
         <Button size="lg" className="h-auto w-full flex-col items-start gap-0 py-3" onClick={() => onApply(primary)}>
@@ -134,7 +134,7 @@ export function Workout() {
 
   if (w.finished) return <Summary w={w} />;
 
-  const entry = run.lattice[loadIdx]!;
+  const entry = run.lattice[Math.min(loadIdx, run.lattice.length - 1)]!;
   const calibrating = rx.status === 'calibrate' || free;
   const resting = !!w.restEndsAt && now < w.restEndsAt && !done;
   const restLeft = w.restEndsAt ? Math.max(0, Math.ceil((w.restEndsAt - now) / 1000)) : 0;
@@ -158,7 +158,7 @@ export function Workout() {
         </div>
         <h1 className="mt-3 text-[2rem] font-bold leading-tight tracking-tight">{run.def.name}</h1>
         <p className="text-sm text-muted-foreground">{lastTimeText(run)}</p>
-        {hasFigure(run.def.id) && <div className="-ml-1 mt-2"><Figure id={run.def.id} /></div>}
+        {hasFigure(run.def.id) && <div className="mt-1"><Figure id={run.def.id} /></div>}
 
         <div className="mt-5 flex items-end justify-between border-b pb-4">
           <div>
@@ -204,8 +204,8 @@ export function Workout() {
                 {planned && <Why run={run} rx={planned} />}
               </div>
               <div className="mt-0.5 flex items-center justify-between text-sm text-muted-foreground">
-                <span>{entry.label}{calibrating ? '' : ' band'}</span>
-                {!calibrating && <button className="text-xs text-muted-foreground/70" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : 'Change band'}</button>}
+                <span>{loadText(run.def.kind, entry.label, entry.ext)}</span>
+                {!calibrating && <button className="text-xs text-muted-foreground/70" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : run.def.kind === 'band' ? 'Change band' : 'Change load'}</button>}
               </div>
               {(changing || calibrating) && (
                 <div className="mt-3 flex items-center justify-between gap-2">
@@ -221,19 +221,17 @@ export function Workout() {
         )}
       </main>
 
-      <div className="sticky bottom-0 border-t bg-background px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
-        {done ? (
-          <Button size="lg" className="h-14 w-full text-base" onClick={w.next}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
-        ) : showFix ? (
-          <p className="py-4 text-center text-sm text-muted-foreground">Choose an option above</p>
-        ) : (
-          <div className="space-y-2">
-            <Button size="lg" className="h-14 w-full text-base" disabled={rir === null} onClick={() => rir !== null && w.logSet(entry.ext, entry.label, reps, rir, false)}>
-              {rir === null ? 'Rate effort to log' : `Log set ${j}`}
+      {(done || rir !== null) && !showFix && (
+        <div className="sticky bottom-0 border-t bg-background px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+          {done ? (
+            <Button size="lg" className="h-14 w-full text-base" onClick={w.next}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
+          ) : (
+            <Button size="lg" className="h-14 w-full text-base" onClick={() => rir !== null && w.logSet(entry.ext, entry.label, reps, rir, false)}>
+              {j >= run.def.sets ? 'Finish exercise' : 'Next set'}
             </Button>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
