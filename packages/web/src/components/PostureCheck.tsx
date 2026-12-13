@@ -1,0 +1,318 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { comparePosture, measurePosture, postureFindings, RETAKE_NOISE, type Pt } from '@plateline/engine';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { getProfile, updateProfile } from '@/lib/profile';
+
+type Step = 'intro' | 'camera' | 'mark' | 'result';
+const STEPS = [
+  { key: 'markerTop', label: 'Top of the marker', help: 'The upper end of the upright sheet or ruler.' },
+  { key: 'markerBottom', label: 'Bottom of the marker', help: 'The lower end of the same marker.' },
+  { key: 'tragus', label: 'Ear', help: 'The small flap in front of the ear opening.' },
+  { key: 'c7', label: 'Base of the neck', help: 'The bump at the base of the neck (C7). A sticker there helps.' },
+  { key: 'acromion', label: 'Shoulder tip', help: 'The bony point at the top of the shoulder.' },
+  { key: 'ankle', label: 'Ankle bone', help: 'The bony bump on the outside of the ankle.' },
+] as const;
+type Key = (typeof STEPS)[number]['key'];
+const MAX_SIDE = 1600;
+
+async function toCanvas(blob: Blob): Promise<HTMLCanvasElement> {
+  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  const k = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  return c;
+}
+const wipe = (c: HTMLCanvasElement | null) => { if (c) { c.width = 0; c.height = 0; } };
+
+export function PostureCheck({ onExit }: { onExit: () => void }) {
+  const [step, setStep] = useState<Step>('intro');
+  const [err, setErr] = useState<string | null>(null);
+  const photo = useRef<HTMLCanvasElement | null>(null);
+  const [ready, setReady] = useState(false);
+  const [pts, setPts] = useState<Partial<Record<Key, Pt>>>({});
+  const [markerCm, setMarkerCm] = useState(29.7);
+  const [facing, setFacing] = useState<1 | -1>(1);
+  const [result, setResult] = useState<ReturnType<typeof measurePosture> | null>(null);
+
+  useEffect(() => () => wipe(photo.current), []);
+
+  const load = useCallback(async (blob: Blob) => {
+    try {
+      wipe(photo.current);
+      photo.current = await toCanvas(blob);
+      setPts({}); setReady(true); setErr(null); setStep('mark');
+    } catch { setErr('That photo could not be opened.'); }
+  }, []);
+
+  const measure = () => {
+    const p = pts;
+    if (!STEPS.every((s) => p[s.key])) return;
+    const m = measurePosture({ markerTop: p.markerTop!, markerBottom: p.markerBottom!, markerCm, facing, tragus: p.tragus!, c7: p.c7!, acromion: p.acromion!, ankle: p.ankle! });
+    setResult(m);
+    wipe(photo.current); photo.current = null; setReady(false); // the image is gone once measured
+    setStep('result');
+  };
+
+  const save = () => {
+    if (!result) return;
+    updateProfile((pr) => ({ postureChecks: [...pr.postureChecks, { date: new Date().toISOString(), cva: result.cva, headOverShoulderCm: result.headOverShoulderCm, shoulderOverAnkleCm: result.shoulderOverAnkleCm }] }));
+    onExit();
+  };
+
+  return (
+    <div className="flex h-full flex-col">
+      <main className="flex-1 overflow-y-auto px-5 pb-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
+          <span>Posture check</span>
+          <button className="-mr-2 p-2" onClick={() => { wipe(photo.current); photo.current = null; onExit(); }}>Close</button>
+        </div>
+        {step === 'intro' && <Intro onFile={load} onCamera={() => setStep('camera')} err={err} />}
+        {step === 'camera' && <Camera onShot={load} onBack={() => setStep('intro')} />}
+        {step === 'mark' && ready && photo.current && (
+          <Mark photo={photo.current} pts={pts} setPts={setPts} markerCm={markerCm} setMarkerCm={setMarkerCm} facing={facing} setFacing={setFacing} onMeasure={measure} onBack={() => { wipe(photo.current); photo.current = null; setReady(false); setStep('intro'); }} />
+        )}
+        {step === 'result' && result && <Result m={result} onSave={save} onDiscard={onExit} />}
+      </main>
+    </div>
+  );
+}
+
+function Intro({ onFile, onCamera, err }: { onFile: (b: Blob) => void; onCamera: () => void; err: string | null }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <h1 className="mt-6 text-[2rem] font-bold leading-tight tracking-tight">Side photo</h1>
+      <p className="mt-1 text-muted-foreground">Measures where your head and shoulders sit. The photo is processed on this phone, never sent anywhere, and deleted once you have your numbers.</p>
+      <ol className="mt-6 list-decimal space-y-3 pl-5 text-base">
+        <li>Tape a sheet of A4 paper upright on a wall as the marker, and stand beside it, shoulder close to the wall.</li>
+        <li>Put the phone level at chest height, 2 to 3 metres away, facing you side-on. Use the timer.</li>
+        <li>Stand as you normally do, look straight ahead, take three relaxed breaths. Do not correct your posture.</li>
+        <li>Stickers on your ear, the bump at the base of your neck, shoulder tip and ankle bone make the taps easier.</li>
+      </ol>
+      <p className="mt-4 text-sm text-muted-foreground">This tracks head and shoulder position, not the curve of your spine. Use it to compare month to month, in the same spot with the same clothes.</p>
+      {err && <p className="mt-3 text-sm text-destructive">{err}</p>}
+      <div className="mt-6 space-y-3 pb-4">
+        <Button size="lg" className="h-14 w-full text-base" onClick={onCamera}>Take photo with a timer</Button>
+        <Button variant="outline" size="lg" className="h-14 w-full text-base" onClick={() => input.current?.click()}>Choose a photo</Button>
+        <input ref={input} type="file" accept="image/*" className="hidden" aria-label="Choose a photo" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f); }} />
+      </div>
+    </>
+  );
+}
+
+function Camera({ onShot, onBack }: { onShot: (b: Blob) => void; onBack: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [front, setFront] = useState(false);
+  const [left, setLeft] = useState<number | null>(null);
+
+  const stop = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; };
+  useEffect(() => {
+    let dead = false;
+    stop();
+    (async () => {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1920 } }, audio: false });
+        if (dead) { s.getTracks().forEach((t) => t.stop()); return; }
+        stream.current = s;
+        if (video.current) { video.current.srcObject = s; await video.current.play().catch(() => {}); }
+      } catch { setMsg('The camera is not available here. You can choose a photo instead.'); }
+    })();
+    return () => { dead = true; stop(); };
+  }, [front]);
+
+  useEffect(() => {
+    if (left === null) return;
+    if (left <= 0) {
+      const v = video.current;
+      if (v && v.videoWidth) {
+        const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+        c.getContext('2d')!.drawImage(v, 0, 0);
+        try { navigator.vibrate?.(100); } catch { /* ignore */ }
+        c.toBlob((b) => { stop(); if (b) onShot(b); }, 'image/jpeg', 0.92);
+      }
+      setLeft(null);
+      return;
+    }
+    const t = setTimeout(() => setLeft((l) => (l === null ? null : l - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [left, onShot]);
+
+  return (
+    <>
+      <h1 className="mt-6 text-[2rem] font-bold leading-tight tracking-tight">Camera</h1>
+      <p className="text-muted-foreground">Set the phone down side-on, press start, then step into place.</p>
+      <div className="relative mt-4 overflow-hidden rounded-lg border bg-black">
+        <video ref={video} playsInline muted className="aspect-[3/4] w-full object-cover" />
+        {left !== null && <div className="absolute inset-0 flex items-center justify-center text-[6rem] font-bold text-white/90">{left}</div>}
+      </div>
+      {msg && <p className="mt-3 text-sm text-destructive">{msg}</p>}
+      <div className="mt-4 flex gap-3 pb-4">
+        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={() => { stop(); onBack(); }}>Back</Button>
+        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={() => setFront((f) => !f)}>{front ? 'Back camera' : 'Front camera'}</Button>
+        <Button size="lg" className="h-14 flex-[2] text-base" disabled={left !== null || !!msg} onClick={() => setLeft(10)}>Start 10 s</Button>
+      </div>
+    </>
+  );
+}
+
+function Mark({ photo, pts, setPts, markerCm, setMarkerCm, facing, setFacing, onMeasure, onBack }: {
+  photo: HTMLCanvasElement; pts: Partial<Record<Key, Pt>>; setPts: (f: (p: Partial<Record<Key, Pt>>) => Partial<Record<Key, Pt>>) => void;
+  markerCm: number; setMarkerCm: (n: number) => void; facing: 1 | -1; setFacing: (f: 1 | -1) => void; onMeasure: () => void; onBack: () => void;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const loupe = useRef<HTMLCanvasElement>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 340, h: 450 });
+  const drag = useRef<Key | null>(null);
+  const [active, setActive] = useState<{ x: number; y: number; sx: number; sy: number } | null>(null);
+  const placed = STEPS.filter((s) => pts[s.key]).length;
+  const next = STEPS.find((s) => !pts[s.key]);
+
+  useEffect(() => {
+    const w = Math.min(wrap.current?.clientWidth ?? 340, 390);
+    const maxH = Math.round(window.innerHeight * 0.52);
+    const k = Math.min(w / photo.width, maxH / photo.height);
+    setSize({ w: Math.round(photo.width * k), h: Math.round(photo.height * k) });
+  }, [photo]);
+
+  const k = size.w / photo.width;
+  useEffect(() => {
+    const c = canvas.current!; const dpr = window.devicePixelRatio || 1;
+    c.width = size.w * dpr; c.height = size.h * dpr;
+    const g = c.getContext('2d')!; g.scale(dpr, dpr);
+    g.drawImage(photo, 0, 0, size.w, size.h);
+    const P = (key: Key) => pts[key] && { x: pts[key]!.x * k, y: pts[key]!.y * k };
+    const mt = P('markerTop'), mb = P('markerBottom');
+    g.lineWidth = 2; g.strokeStyle = '#f5c542';
+    if (mt && mb) { g.beginPath(); g.moveTo(mt.x, mt.y); g.lineTo(mb.x, mb.y); g.stroke(); }
+    STEPS.forEach((s, i) => {
+      const p = P(s.key); if (!p) return;
+      g.strokeStyle = i < 2 ? '#f5c542' : '#7dd3fc'; g.fillStyle = g.strokeStyle; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(p.x - 9, p.y); g.lineTo(p.x + 9, p.y); g.moveTo(p.x, p.y - 9); g.lineTo(p.x, p.y + 9); g.stroke();
+      g.beginPath(); g.arc(p.x, p.y, 2, 0, 7); g.fill();
+    });
+    // plumb line through the ankle, for orientation
+    const an = P('ankle'), tp = P('markerTop'), bt = P('markerBottom');
+    if (an && tp && bt) {
+      const dx = tp.x - bt.x, dy = tp.y - bt.y;
+      g.strokeStyle = 'rgba(255,255,255,0.45)'; g.setLineDash([4, 4]); g.beginPath();
+      g.moveTo(an.x - dx * 5, an.y - dy * 5); g.lineTo(an.x + dx * 5, an.y + dy * 5); g.stroke(); g.setLineDash([]);
+    }
+  }, [pts, size, photo, k]);
+
+  const toImg = (e: React.PointerEvent) => {
+    const r = canvas.current!.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * photo.width, y = ((e.clientY - r.top) / r.height) * photo.height;
+    return { x: Math.max(0, Math.min(photo.width, x)), y: Math.max(0, Math.min(photo.height, y)), sx: e.clientX - r.left, sy: e.clientY - r.top };
+  };
+  const drawLoupe = (p: { x: number; y: number }) => {
+    const l = loupe.current; if (!l) return;
+    const S = 96, Z = 3, src = S / Z / k * k; // source window in photo pixels: S/Z screen px -> photo px
+    const win = (S / Z) / k;
+    l.width = S; l.height = S;
+    const g = l.getContext('2d')!;
+    g.drawImage(photo, p.x - win / 2, p.y - win / 2, win, win, 0, 0, S, S);
+    g.strokeStyle = '#f5c542'; g.lineWidth = 1; g.beginPath(); g.moveTo(S / 2, S / 2 - 10); g.lineTo(S / 2, S / 2 + 10); g.moveTo(S / 2 - 10, S / 2); g.lineTo(S / 2 + 10, S / 2); g.stroke();
+    void src;
+  };
+  const down = (e: React.PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const q = toImg(e);
+    const near = STEPS.map((s) => ({ s, p: pts[s.key] })).filter((o) => o.p && Math.hypot((o.p.x - q.x) * k, (o.p.y - q.y) * k) < (next ? 10 : 26)).sort((a, b) => Math.hypot((a.p!.x - q.x), (a.p!.y - q.y)) - Math.hypot((b.p!.x - q.x), (b.p!.y - q.y)))[0];
+    if (near) drag.current = near.s.key;
+    else if (next) { drag.current = next.key; setPts((p) => ({ ...p, [next.key]: { x: q.x, y: q.y } })); }
+    else return;
+    setActive(q); drawLoupe(q);
+  };
+  const move = (e: React.PointerEvent) => {
+    if (!drag.current) return;
+    const q = toImg(e); const key = drag.current;
+    setPts((p) => ({ ...p, [key]: { x: q.x, y: q.y } })); setActive(q); drawLoupe(q);
+  };
+  const up = () => { drag.current = null; setActive(null); };
+
+  const ok = placed === STEPS.length && markerCm > 0;
+  return (
+    <>
+      <div className="mt-4 flex items-baseline justify-between">
+        <h1 className="text-xl font-semibold">{next ? next.label : 'All points set'}</h1>
+        <span className="text-sm text-muted-foreground">{placed} of {STEPS.length}</span>
+      </div>
+      <p className="min-h-10 text-sm text-muted-foreground">{next ? next.help : 'Drag any point to fine-tune it. Zoom shows while you drag.'}</p>
+      <div ref={wrap} className="relative mt-3 flex justify-center">
+        <canvas ref={canvas} style={{ width: size.w, height: size.h, touchAction: 'none' }} className="rounded-lg border" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Photo for marking points" />
+        {active && (
+          <canvas ref={loupe} className="pointer-events-none absolute size-24 rounded-full border-2 border-white shadow-lg"
+            style={{ left: Math.max(0, Math.min(size.w - 96, active.sx - 48)) + (wrap.current ? (wrap.current.clientWidth - size.w) / 2 : 0), top: Math.max(0, active.sy - 130) }} />
+        )}
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <label className="flex items-center gap-2 text-sm">Marker length
+          <input inputMode="decimal" value={markerCm} onChange={(e) => setMarkerCm(Number(e.target.value.replace(',', '.')) || 0)} className="w-20 rounded-lg border bg-background px-2 py-2 text-base tabular-nums" aria-label="Marker length in centimetres" /> cm
+        </label>
+        <div className="flex overflow-hidden rounded-lg border text-sm" role="radiogroup" aria-label="Facing">
+          {([[-1, 'Facing left'], [1, 'Facing right']] as const).map(([v, l]) => (
+            <button key={v} role="radio" aria-checked={facing === v} onClick={() => setFacing(v)} className={cn('px-3 py-2', facing === v && 'bg-foreground text-background')}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-4 flex gap-3 pb-4">
+        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={placed ? () => { const last = [...STEPS].reverse().find((s) => pts[s.key]); if (last) setPts((p) => { const q = { ...p }; delete q[last.key]; return q; }); } : onBack}>{placed ? 'Undo' : 'Back'}</Button>
+        <Button size="lg" className="h-14 flex-[2] text-base" disabled={!ok} onClick={onMeasure}>Measure</Button>
+      </div>
+    </>
+  );
+}
+
+function Result({ m, onSave, onDiscard }: { m: ReturnType<typeof measurePosture>; onSave: () => void; onDiscard: () => void }) {
+  const prev = useMemo(() => getProfile().postureChecks.at(-1), []);
+  const findings = postureFindings(m);
+  const ch = prev ? comparePosture({ cva: prev.cva, headOverShoulderCm: prev.headOverShoulderCm, shoulderOverAnkleCm: prev.shoulderOverAnkleCm, warnings: [] }, m) : null;
+  const sign = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
+  const bad = Number.isNaN(m.cva);
+  return (
+    <>
+      <h1 className="mt-6 text-[2rem] font-bold leading-tight tracking-tight">Your numbers</h1>
+      <p className="text-sm text-muted-foreground">The photo is already deleted. Only these numbers can be saved.</p>
+      {bad ? <p className="mt-4">{m.warnings[0]}</p> : (
+        <>
+          <dl className="mt-5 divide-y border-y">
+            {[
+              ['Neck angle', `${m.cva.toFixed(1)}°`, ch ? `${sign(ch.cva)}°` : null, ch?.beyondNoise.cva],
+              ['Ear in front of shoulder', `${m.headOverShoulderCm.toFixed(1)} cm`, ch ? `${sign(ch.headOverShoulderCm)} cm` : null, ch?.beyondNoise.head],
+              ['Shoulder in front of ankle line', `${m.shoulderOverAnkleCm.toFixed(1)} cm`, ch ? `${sign(ch.shoulderOverAnkleCm)} cm` : null, ch?.beyondNoise.shoulder],
+            ].map(([l, v, d, real]) => (
+              <div key={l as string} className="flex items-baseline justify-between gap-3 py-3">
+                <dt>{l}</dt>
+                <dd className="text-right"><span className="text-xl font-semibold tabular-nums">{v}</span>{d && <span className={cn('ml-2 text-sm tabular-nums', real ? '' : 'text-muted-foreground')}>{d}{real ? '' : ' (within retake noise)'}</span>}</dd>
+              </div>
+            ))}
+          </dl>
+          {m.warnings.length > 0 && <ul className="mt-3 space-y-1 text-sm">{m.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+          <section className="mt-6">
+            <h2 className="text-sm text-muted-foreground">What to work on</h2>
+            <div className="mt-1 divide-y border-y">
+              {findings.map((f) => (
+                <div key={f.area} className="py-3">
+                  <div className="font-medium">{f.area === 'head' ? 'Head' : 'Shoulders'}</div>
+                  <p className="text-sm">{f.text}</p>
+                  {f.actions.length > 0 && <p className="mt-1 text-sm text-muted-foreground">Related in the app: {f.actions.join(', ')}.</p>}
+                </div>
+              ))}
+            </div>
+          </section>
+          <p className="mt-4 text-sm text-muted-foreground">The 50° and 3 cm marks are rough rules of thumb, not published cutoffs. Changes under about {RETAKE_NOISE.cva}° or {RETAKE_NOISE.cm} cm are probably just retake noise (my estimate). Take two photos on one day once, to see your own noise. This does not measure the curve of the spine.</p>
+        </>
+      )}
+      <div className="mt-6 flex gap-3 pb-4">
+        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={onDiscard}>Discard</Button>
+        <Button size="lg" className="h-14 flex-[2] text-base" disabled={bad} onClick={onSave}>Save numbers</Button>
+      </div>
+    </>
+  );
+}

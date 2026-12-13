@@ -3,6 +3,7 @@ import { Program } from '@/components/Program';
 import { Progress } from '@/components/Progress';
 import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
+import { PostureCheck } from '@/components/PostureCheck';
 import { Mobility } from '@/components/Mobility';
 import { Onboarding } from '@/components/Onboarding';
 import { buildPlan } from '@/lib/plan';
@@ -11,7 +12,7 @@ import type { Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'progress' | 'settings' | 'workout' | 'mobility';
+type View = 'gym' | 'program' | 'progress' | 'settings' | 'workout' | 'mobility' | 'posture';
 
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
   const tabs: [View, string][] = [['program', 'Program'], ['progress', 'Progress'], ['settings', 'Settings']];
@@ -70,7 +71,8 @@ export default function App() {
     const w = plan.workouts.find((x) => x.id === current)!;
     body = <Workout key={current} name={w.name} defs={plan.exercisesFor(current)} onExit={finish} swap={swap} />;
   } else if (view === 'mobility') body = <Mobility onExit={() => setView('program')} />;
-  else if (view === 'progress') body = <Progress plan={plan} profile={profile} />;
+  else if (view === 'posture') body = <PostureCheck onExit={() => setView('progress')} />;
+  else if (view === 'progress') body = <Progress plan={plan} profile={profile} onPosture={() => setView('posture')} />;
   else if (view === 'settings') body = <Settings profile={profile} onEditGym={() => setView('gym')} />;
   else body = (
     <Program

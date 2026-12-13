@@ -8,6 +8,7 @@ export interface Settings {
   targetMin: number;
   targetMax: number;
 }
+export interface PostureRecord { date: string; cva: number; headOverShoulderCm: number; shoulderOverAnkleCm: number }
 export interface Profile {
   onboarded: boolean;
   sel: Selection;
@@ -34,6 +35,8 @@ export interface Profile {
   cues: boolean;
   /** exercises the user always wants replaced: original id -> replacement id */
   swaps: Record<string, string>;
+  /** side-photo posture checks: numbers only, the photo is never stored */
+  postureChecks: PostureRecord[];
 }
 
 export const DEFAULT_PROFILE: Profile = {
@@ -54,6 +57,7 @@ export const DEFAULT_PROFILE: Profile = {
   mobility: true,
   cues: true,
   swaps: {},
+  postureChecks: [],
 };
 
 const KEY = 'plateline.v1';
