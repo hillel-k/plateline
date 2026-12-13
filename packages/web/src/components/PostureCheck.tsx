@@ -3,6 +3,7 @@ import { comparePosture, measurePosture, postureFindings, type Pt } from '@plate
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { haptic } from '@/lib/haptics';
 import { getProfile, updateProfile, type PostureRecord } from '@/lib/profile';
 import {
   evaluateFraming,
@@ -110,11 +111,13 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
     setFrame(Object.fromEntries(STEPS.map((st) => [st.key, { x: Math.round((p[st.key]!.x / W) * 1000) / 1000, y: Math.round((p[st.key]!.y / H) * 1000) / 1000 }])) as PostureRecord['frame']);
     setResult(m);
     wipe(photo.current); photo.current = null; setReady(false); // the image is gone once measured
+    if (!Number.isNaN(m.cva)) haptic(40);
     setStep('result');
   };
 
   const save = () => {
     if (!result) return;
+    haptic(40);
     updateProfile((pr) => ({
       postureChecks: [...pr.postureChecks, {
         date: new Date().toISOString(),
@@ -314,7 +317,7 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
     g.scale(-1, 1);
     g.drawImage(v, sx, 0, sw, sh, 0, 0, sw, sh);
     soundCues.shutter();
-    try { navigator.vibrate?.(100); } catch { /* ignore */ }
+    haptic(100);
     const roll = tiltRef.current?.roll ?? 0;
     const pitch = tiltRef.current?.pitch ?? 0;
     // If cropped, re-run detection on the cropped canvas in IMAGE mode for exact alignment, else use burst median
