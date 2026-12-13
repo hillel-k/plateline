@@ -140,7 +140,7 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
         </T><T on={tab === 'training'}><H>Focus</H>
         <div className="divide-y border-y">
           <Row label="Posture focus (kyphosis, shoulders, APT)" hint="Prioritizes upper-back/lower-trap/rotator-cuff pulling, glutes and anti-extension core, and keeps pull >= push."><Switch on={profile.posture} onChange={(v) => updateProfile({ posture: v })} label="Posture focus" /></Row>
-          <Row label="Mobility routine" hint="Optional, about 5 minutes: hip flexors (APT), thoracic extension, chest, neck & Wall Angels."><Switch on={profile.mobility} onChange={(v) => updateProfile({ mobility: v })} label="Mobility routine" /></Row>
+          <Row label="Include 5-min warm-up" hint="Starts regular workouts with hips, thoracic extension, chest, neck & Wall Angels (1-tap skip anytime)."><Switch on={profile.mobility} onChange={(v) => updateProfile({ mobility: v })} label="Include 5-min warm-up" /></Row>
           <Row label="Monthly posture check reminder" hint="A reminder on the Program screen every 4 weeks, never during a workout."><Switch on={profile.postureWeekly} onChange={(v) => updateProfile({ postureWeekly: v })} label="Monthly posture check reminder" /></Row>
           <Row label="Form cues" hint="One short line under each exercise name."><Switch on={profile.cues} onChange={(v) => updateProfile({ cues: v })} label="Form cues" /></Row>
         </div>

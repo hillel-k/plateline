@@ -112,7 +112,7 @@ const RUNS_KEY = 'plateline.workoutRuns.v1';
 export function clearActiveWorkout() {
   try { localStorage.removeItem(RUNS_KEY); } catch { /* ignore */ }
 }
-function loadSavedRuns(key: string | undefined): { exIdx: number; runs: Run[]; restEndsAt: number | null; finished: boolean } | null {
+function loadSavedRuns(key: string | undefined): { exIdx: number; runs: Run[]; restEndsAt: number | null; finished: boolean; warmUpDone?: boolean } | null {
   if (!key) return null;
   try {
     const raw = localStorage.getItem(RUNS_KEY);
@@ -123,18 +123,19 @@ function loadSavedRuns(key: string | undefined): { exIdx: number; runs: Run[]; r
   return null;
 }
 
-export function useWorkout(defs: DemoExercise[], sessionKey?: string) {
+export function useWorkout(defs: DemoExercise[], sessionKey?: string, includeWarmUp = false) {
   const saved = useMemo(() => loadSavedRuns(sessionKey), [sessionKey]);
   const [exIdx, setExIdx] = useState(() => Math.min(saved?.exIdx ?? 0, Math.max(0, (saved?.runs ?? defs).length - 1)));
   const [runs, setRuns] = useState<Run[]>(() => saved?.runs ?? freshRuns(defs));
   const [restEndsAt, setRestEndsAt] = useState<number | null>(() => saved?.restEndsAt ?? null);
   const [undo, setUndo] = useState<Snapshot | null>(null);
   const [finished, setFinished] = useState(() => saved?.finished ?? false);
+  const [warmUpDone, setWarmUpDone] = useState(() => saved?.warmUpDone ?? !includeWarmUp);
 
   useEffect(() => {
     if (!sessionKey) return;
-    try { localStorage.setItem(RUNS_KEY, JSON.stringify({ key: sessionKey, exIdx, runs, restEndsAt, finished })); } catch { /* ignore */ }
-  }, [sessionKey, exIdx, runs, restEndsAt, finished]);
+    try { localStorage.setItem(RUNS_KEY, JSON.stringify({ key: sessionKey, exIdx, runs, restEndsAt, finished, warmUpDone })); } catch { /* ignore */ }
+  }, [sessionKey, exIdx, runs, restEndsAt, finished, warmUpDone]);
 
   const run = runs[exIdx]!;
   const rx = useMemo(() => prescriptionFor(run), [run]);
@@ -258,5 +259,7 @@ export function useWorkout(defs: DemoExercise[], sessionKey?: string) {
     return () => clearTimeout(t);
   }, [undo]);
 
-  return { exIdx, runs, run, rx, done, finished, restEndsAt, setRestEndsAt, undo, setUndo, replaceCurrent, skipCurrent, adjustRest, finishNow, minutesLeft, logSet, doUndo, applyFix, next, restart };
+  const finishWarmUp = useCallback(() => setWarmUpDone(true), []);
+
+  return { exIdx, runs, run, rx, done, finished, warmUpDone, finishWarmUp, restEndsAt, setRestEndsAt, undo, setUndo, replaceCurrent, skipCurrent, adjustRest, finishNow, minutesLeft, logSet, doUndo, applyFix, next, restart };
 }

@@ -11,6 +11,7 @@ import { getProfile } from '@/lib/profile';
 import { soundCues } from '@/lib/sound';
 import { useTheme } from '@/lib/theme';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
+import { Mobility } from '@/components/Mobility';
 import type { SwapApi } from '@/lib/swap';
 
 type Ok = Extract<Prescription, { status: 'ok' | 'matched' | 'expanded' }>;
@@ -125,8 +126,8 @@ function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescrip
   );
 }
 
-export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string; defs: DemoExercise[]; sessionKey?: string; onExit: (runs: Run[] | null) => void; swap?: SwapApi }) {
-  const w = useWorkout(defs, sessionKey);
+export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }: { name: string; defs: DemoExercise[]; sessionKey?: string; warmUp?: boolean; onExit: (runs: Run[] | null) => void; swap?: SwapApi }) {
+  const w = useWorkout(defs, sessionKey, warmUp);
   const [sheet, setSheet] = useState(false);
   const origin = useRef<Record<number, string>>({});
   const { run, rx, done } = w;
@@ -141,7 +142,6 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
   const j = run.logged.length + 1;
   const free = run.forced !== null;
   const repOnly = run.def.trackLoad === false;
-  const anyLogged = w.runs.some((r) => r.logged.length > 0);
 
   const key = `${w.exIdx}|${j}|${rx.status}|${isOk(rx) ? `${rx.entry.ext}|${rx.reps}` : ''}|${run.forced?.ext ?? ''}|${run.lattice.length}|${repOnly}`;
   useEffect(() => {
@@ -171,7 +171,11 @@ export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string
     return () => { lock?.release().catch(() => {}); };
   }, []);
 
+  const anyLogged = w.runs.some((r) => r.logged.length > 0);
   if (w.finished) return <Summary w={w} swap={swap} onExit={onExit} />;
+  if (!w.warmUpDone && !anyLogged) {
+    return <Mobility minutes={5} workoutName={name} onSkipToWorkout={w.finishWarmUp} onExit={() => onExit(null)} />;
+  }
 
   const entry = run.lattice[Math.min(loadIdx, run.lattice.length - 1)]!;
   const calibrating = !repOnly && (rx.status === 'calibrate' || free);

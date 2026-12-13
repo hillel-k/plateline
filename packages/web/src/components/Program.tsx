@@ -53,7 +53,7 @@ function WorkoutDetail({ w, plan, swap, onStart }: { w: PlanWorkout; plan: Plan;
   );
 }
 
-export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobility, swap, posture }: { plan: Plan; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; onMobility?: () => void; swap?: SwapApi; posture?: PostureProp }) {
+export function Program({ plan, days, onStart, onNextWeek, onProgress, swap, posture }: { plan: Plan; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; swap?: SwapApi; posture?: PostureProp }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next, workouts } = plan;
   const c = block[cycle - 1]!;
@@ -77,64 +77,48 @@ export function Program({ plan, days, onStart, onNextWeek, onProgress, onMobilit
           </div>
         </button>
 
-        {(posture || onMobility) && (
+        {posture && (
           <Drawer>
             <DrawerTrigger asChild>
-              <button className="animate-rise mt-2.5 flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left active:bg-muted/50" aria-label="Posture and mobility">
+              <button className="animate-rise mt-2.5 flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left active:bg-muted/50" aria-label="Posture">
                 <div className="flex items-center gap-2.5">
                   <PersonStanding className="size-4 shrink-0 text-muted-foreground" />
                   <div>
-                    <div className="text-sm font-medium">Posture &amp; Mobility</div>
+                    <div className="text-sm font-medium">Posture</div>
                     <div className="text-xs text-muted-foreground">
-                      {posture?.due
-                        ? (posture.days === null ? 'Set posture baseline' : `Check due (${posture.days}d ago)`)
-                        : posture
-                          ? `Next check in ${Math.max(1, POSTURE_INTERVAL_DAYS - (posture.days ?? 0))}d`
-                          : 'Warm-up & posture check'}
-                      {onMobility ? ' · 5-min routine' : ''}
+                      {posture.due
+                        ? (posture.days === null ? 'Set baseline check' : `Check due (${posture.days}d ago)`)
+                        : `Next check in ${Math.max(1, POSTURE_INTERVAL_DAYS - (posture.days ?? 0))}d`}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  {posture?.due && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] font-medium text-background">Due</span>}
+                  {posture.due && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] font-medium text-background">Due</span>}
                   <ChevronRight className="size-4 text-muted-foreground" />
                 </div>
               </button>
             </DrawerTrigger>
             <DrawerContent>
               <DrawerHeader>
-                <DrawerTitle>Posture &amp; Mobility</DrawerTitle>
+                <DrawerTitle>Posture focus</DrawerTitle>
                 <DrawerDescription>
                   {plan.posture
                     ? `This week: ${plan.program.balance.pull + plan.program.balance.posture} pull & posture sets vs ${plan.program.balance.push} push sets.`
-                    : 'Optional warm-up and posture tracking.'}
+                    : 'Track alignment, mobility, and postural hold endurance.'}
                 </DrawerDescription>
               </DrawerHeader>
               <div className="mx-4 mb-8 divide-y border-y">
-                {onMobility && (
-                  <DrawerClose asChild>
-                    <button onClick={onMobility} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
-                      <div>
-                        <div className="font-medium">Mobility warm-up</div>
-                        <div className="text-sm text-muted-foreground">Hips, thoracic extension, chest, neck &amp; Wall Angels · about 5 min</div>
+                <DrawerClose asChild>
+                  <button onClick={posture.onStart} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
+                    <div>
+                      <div className="font-medium">Posture check</div>
+                      <div className="text-sm text-muted-foreground">
+                        {posture.days === null ? 'Set your starting point (wall/floor cm, holds & optional mirror)' : `Last check ${posture.days} days ago · ${posture.due ? 'retest due' : 'view trends'}`}
                       </div>
-                      <span className="text-sm font-medium underline underline-offset-4">Start</span>
-                    </button>
-                  </DrawerClose>
-                )}
-                {posture && (
-                  <DrawerClose asChild>
-                    <button onClick={posture.onStart} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
-                      <div>
-                        <div className="font-medium">Posture check</div>
-                        <div className="text-sm text-muted-foreground">
-                          {posture.days === null ? 'Set your starting point (wall/floor cm, holds & optional mirror)' : `Last check ${posture.days} days ago · ${posture.due ? 'retest due' : 'view trends'}`}
-                        </div>
-                      </div>
-                      <span className="text-sm font-medium underline underline-offset-4">{posture.due ? 'Start' : 'Open'}</span>
-                    </button>
-                  </DrawerClose>
-                )}
+                    </div>
+                    <span className="text-sm font-medium underline underline-offset-4">{posture.due ? 'Start' : 'Open'}</span>
+                  </button>
+                </DrawerClose>
               </div>
             </DrawerContent>
           </Drawer>

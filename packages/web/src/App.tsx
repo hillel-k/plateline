@@ -7,7 +7,6 @@ import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
 import { PostureCheck } from '@/components/PostureCheck';
 import { PosturePage } from '@/components/PosturePage';
-import { Mobility } from '@/components/Mobility';
 import { Login } from '@/components/Login';
 import { useSync } from '@/lib/sync';
 import { Onboarding } from '@/components/Onboarding';
@@ -20,7 +19,7 @@ import { clearActiveWorkout, loadText, type Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'mobility' | 'posture' | 'posture-page';
+type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page';
 
 const ACTIVE_KEY = 'plateline.activeWorkout.v1';
 function loadActiveWorkout(): { current: string; short: boolean; startedAt: number } | null {
@@ -114,7 +113,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'mobility' || view === 'posture' ||
+    view === 'gym' || view === 'workout' || view === 'posture' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -174,9 +173,8 @@ export default function App() {
   else if (view === 'workout' && current) {
     const w = plan.workouts.find((x) => x.id === current)!;
     const sessionKey = current + (short ? '-short' : '');
-    subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${w.name} (short)` : w.name} defs={plan.exercisesFor(current, short)} onExit={finish} swap={swap} />;
-  } else if (view === 'mobility') subView = <Mobility onExit={() => setView('program')} />;
-  else if (view === 'posture') subView = <PostureCheck onExit={() => setView('posture-page')} />;
+    subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${w.name} (short)` : w.name} defs={plan.exercisesFor(current, short)} warmUp={profile.mobility && !short} onExit={finish} swap={swap} />;
+  } else if (view === 'posture') subView = <PostureCheck onExit={() => setView('posture-page')} />;
 
   return (
     <div className="mx-auto flex h-full max-w-[430px] flex-col overflow-hidden bg-background md:border-x">
@@ -197,7 +195,6 @@ export default function App() {
               }}
               onNextWeek={() => updateProfile((p) => ({ completed: [], doneOn: {}, weekStart: isoDate(), week: p.week + 1 }))}
               onProgress={() => setView('progress')}
-              onMobility={profile.mobility ? () => setView('mobility') : undefined}
               swap={swap}
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => setView('posture-page') } : undefined}
             />
