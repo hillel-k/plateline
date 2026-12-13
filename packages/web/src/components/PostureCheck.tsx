@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { comparePosture, measurePosture, postureFindings, RETAKE_NOISE, type Pt } from '@plateline/engine';
+import { comparePosture, measurePosture, postureFindings, type Pt } from '@plateline/engine';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { getProfile, updateProfile, type PostureRecord } from '@/lib/profile';
@@ -150,7 +151,7 @@ function Guide({ facing, last }: { facing: 1 | -1; last?: PostureRecord['frame']
   // Silhouette path authored facing right (+1), mirrored around x=50 when facing left (-1)
   const tx = f === -1 ? 'translate(100 0) scale(-1 1)' : undefined;
   return (
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
       {/* level horizon */}
       <line x1="0" x2="100" y1="50" y2="50" stroke="rgba(255,255,255,0.16)" strokeWidth="0.4" strokeDasharray="1.5 1.5" vectorEffect="non-scaling-stroke" />
       {/* vertical plumb line */}
@@ -187,7 +188,7 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
 
   const stop = () => { stream.current?.getTracks().forEach((t) => t.stop()); stream.current = null; };
   const fit = () => {
-    const v = video.current; if (!v || !v.videoWidth) return;
+    const v = video.current; if (!v || !v.videoWidth || !v.videoHeight) return;
     const W = Math.min(box.current?.clientWidth ?? 340, 390), H = Math.round(window.innerHeight * 0.55);
     const k = Math.min(W / v.videoWidth, H / v.videoHeight);
     setDim({ w: Math.round(v.videoWidth * k), h: Math.round(v.videoHeight * k) });
@@ -258,7 +259,7 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
       </p>
       <div ref={box} className="mt-2 flex justify-center">
         <div className="relative overflow-hidden rounded-lg border bg-black" style={{ width: dim.w, height: dim.h }}>
-          <video ref={video} playsInline muted onLoadedMetadata={fit} className="size-full -scale-x-100 object-contain" />
+          <video ref={video} playsInline muted onLoadedMetadata={fit} onCanPlay={fit} onResize={fit} className="size-full -scale-x-100 object-cover" />
           <Guide facing={facing} last={last} />
           {left !== null && <div className="absolute inset-0 flex items-center justify-center text-[6rem] font-bold text-white/90">{left}</div>}
         </div>
@@ -307,6 +308,7 @@ function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBac
   const [size, setSize] = useState({ w: 340, h: 450 });
   const [selected, setSelected] = useState<Key>('elbow');
   const drag = useRef<Key | null>(null);
+  const advanceOnUp = useRef(false);
   const [active, setActive] = useState<{ x: number; y: number; sx: number; sy: number; color: string } | null>(null);
   const placed = STEPS.filter((s) => pts[s.key]).length;
   const curStep = STEP_BY_KEY[selected];
@@ -325,16 +327,28 @@ function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBac
     const g = c.getContext('2d')!; g.scale(dpr, dpr);
     g.drawImage(photo, 0, 0, size.w, size.h);
     const P = (key: Key) => pts[key] && { x: pts[key]!.x * k, y: pts[key]!.y * k };
-    const el = P('elbow'), wr = P('wrist');
+    const el = P('elbow'), wr = P('wrist'), tr = P('tragus'), c7 = P('c7'), ac = P('acromion'), hp = P('hip');
+    // Faint skeleton connecting locked joints so user can verify alignment looks natural
+    const seg = (a: { x: number; y: number } | undefined, b: { x: number; y: number } | undefined, col = 'rgba(255,255,255,0.45)') => {
+      if (!a || !b) return;
+      g.strokeStyle = col; g.lineWidth = 2; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+    };
+    seg(tr, c7, 'rgba(56,189,248,0.55)');
+    seg(c7, ac);
+    seg(ac, hp);
+    seg(ac, el);
+    if (c7 && tr) {
+      g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 1; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(c7.x - 28, c7.y); g.lineTo(c7.x + 28, c7.y); g.stroke(); g.setLineDash([]);
+    }
     if (el && wr) {
       g.lineWidth = 2.5; g.strokeStyle = '#f59e0b';
       g.beginPath(); g.moveTo(el.x, el.y); g.lineTo(wr.x, wr.y); g.stroke();
     }
-    const hp = P('hip');
     if (hp) {
       const rad = (tiltDeg * Math.PI) / 180;
       const dx = Math.sin(rad) * size.h, dy = -Math.cos(rad) * size.h;
-      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 1.25; g.setLineDash([4, 4]); g.beginPath();
+      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.25; g.setLineDash([4, 4]); g.beginPath();
       g.moveTo(hp.x - dx, hp.y - dy); g.lineTo(hp.x + dx, hp.y + dy); g.stroke(); g.setLineDash([]);
     }
     STEPS.forEach((s) => {
@@ -381,12 +395,11 @@ function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBac
     if (near) {
       drag.current = near.s.key;
       setSelected(near.s.key);
+      advanceOnUp.current = false;
     } else {
       drag.current = selected;
-      const nextPts = { ...pts, [selected]: { x: q.x, y: q.y } };
-      setPts(() => nextPts);
-      const nextUnplaced = STEPS.find((s) => !nextPts[s.key]);
-      if (nextUnplaced) setSelected(nextUnplaced.key);
+      advanceOnUp.current = !pts[selected];
+      setPts((p) => ({ ...p, [selected]: { x: q.x, y: q.y } }));
     }
     const col = STEP_BY_KEY[drag.current].color;
     setActive({ ...q, color: col }); drawLoupe(q, col);
@@ -397,7 +410,15 @@ function Mark({ photo, pts, setPts, tiltDeg, facing, setFacing, onMeasure, onBac
     const col = STEP_BY_KEY[key].color;
     setPts((p) => ({ ...p, [key]: { x: q.x, y: q.y } })); setActive({ ...q, color: col }); drawLoupe(q, col);
   };
-  const up = () => { drag.current = null; setActive(null); };
+  const up = () => {
+    if (advanceOnUp.current) {
+      const nextUnplaced = STEPS.find((s) => s.key !== drag.current && !pts[s.key]);
+      if (nextUnplaced) setSelected(nextUnplaced.key);
+    }
+    advanceOnUp.current = false;
+    drag.current = null;
+    setActive(null);
+  };
 
   const ok = placed === STEPS.length;
   return (
@@ -477,24 +498,61 @@ function Result({ m, onSave, onDiscard }: { m: ReturnType<typeof measurePosture>
     : null;
   const sign = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}`;
   const bad = Number.isNaN(m.cva);
+  const metrics = [
+    {
+      label: 'Neck angle',
+      value: `${m.cva.toFixed(0)}°`,
+      healthy: m.cva >= 50,
+      target: 'Healthy: 50°+',
+      delta: ch ? `${sign(ch.cva)}°` : null,
+      real: ch?.beyondNoise.cva,
+    },
+    {
+      label: 'Head over shoulder',
+      value: `${m.headOverShoulderCm.toFixed(1)} cm`,
+      healthy: m.headOverShoulderCm <= 3,
+      target: 'Healthy: 0–3 cm',
+      delta: ch ? `${sign(ch.headOverShoulderCm)} cm` : null,
+      real: ch?.beyondNoise.head,
+    },
+    {
+      label: 'Shoulder over hip',
+      value: `${m.shoulderOverHipCm.toFixed(1)} cm`,
+      healthy: m.shoulderOverHipCm <= 3,
+      target: 'Healthy: 0–3 cm',
+      delta: ch ? `${sign(ch.shoulderOverHipCm)} cm` : null,
+      real: ch?.beyondNoise.shoulder,
+    },
+  ];
   return (
     <>
-      <h1 className="mt-6 text-[2rem] font-bold leading-tight tracking-tight">Your numbers</h1>
-      <p className="text-sm text-muted-foreground">The photo is already deleted. Only these numbers can be saved.</p>
+      <h1 className="mt-6 text-[2rem] font-bold leading-tight tracking-tight">Your check</h1>
+      <p className="text-sm text-muted-foreground">Photo deleted. Watch the multi-week trend rather than one exact number.</p>
       {bad ? <p className="mt-4">{m.warnings[0]}</p> : (
         <>
-          <dl className="mt-5 divide-y border-y">
-            {[
-              ['Neck angle', `${m.cva.toFixed(1)}°`, ch ? `${sign(ch.cva)}°` : null, ch?.beyondNoise.cva],
-              ['Ear in front of shoulder', `${m.headOverShoulderCm.toFixed(1)} cm`, ch ? `${sign(ch.headOverShoulderCm)} cm` : null, ch?.beyondNoise.head],
-              ['Shoulder in front of hip', `${m.shoulderOverHipCm.toFixed(1)} cm`, ch ? `${sign(ch.shoulderOverHipCm)} cm` : null, ch?.beyondNoise.shoulder],
-            ].map(([l, v, d, real]) => (
-              <div key={l as string} className="flex items-baseline justify-between gap-3 py-3">
-                <dt>{l}</dt>
-                <dd className="text-right"><span className="text-xl font-semibold tabular-nums">{v}</span>{d && <span className={cn('ml-2 text-sm tabular-nums', real ? '' : 'text-muted-foreground')}>{d}{real ? '' : ' (within retake noise)'}</span>}</dd>
+          <div className="mt-5 divide-y border-y">
+            {metrics.map((x) => (
+              <div key={x.label} className="flex items-center justify-between gap-3 py-3.5">
+                <div>
+                  <div className="font-medium">{x.label}</div>
+                  <div className="text-xs text-muted-foreground">{x.target}</div>
+                </div>
+                <div className="text-right">
+                  <div className="flex items-center justify-end gap-2">
+                    <span className="text-xl font-semibold tabular-nums">{x.value}</span>
+                    <Badge variant={x.healthy ? 'secondary' : 'outline'} className={x.healthy ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
+                      {x.healthy ? 'Healthy' : 'Forward'}
+                    </Badge>
+                  </div>
+                  {x.delta && (
+                    <div className="text-xs tabular-nums text-muted-foreground">
+                      {x.delta}{x.real ? ' vs last' : ' (within tap noise)'}
+                    </div>
+                  )}
+                </div>
               </div>
             ))}
-          </dl>
+          </div>
           {m.warnings.length > 0 && <ul className="mt-3 space-y-1 text-sm text-warning">{m.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
           <section className="mt-6">
             <h2 className="text-sm text-muted-foreground">What to work on</h2>
@@ -503,17 +561,16 @@ function Result({ m, onSave, onDiscard }: { m: ReturnType<typeof measurePosture>
                 <div key={f.area} className="py-3">
                   <div className="font-medium">{f.area === 'head' ? 'Head' : 'Shoulders'}</div>
                   <p className="text-sm">{f.text}</p>
-                  {f.actions.length > 0 && <p className="mt-1 text-sm text-muted-foreground">Related in the app: {f.actions.join(', ')}.</p>}
+                  {f.actions.length > 0 && <p className="mt-1 text-sm text-muted-foreground">In the app: {f.actions.join(', ')}.</p>}
                 </div>
               ))}
             </div>
           </section>
-          <p className="mt-4 text-sm text-muted-foreground">The 50° and 3 cm marks are rough rules of thumb, not published cutoffs. Distances are scaled to an average 26 cm forearm so checks stay comparable without a doorway. Changes under about {RETAKE_NOISE.cva}° or {RETAKE_NOISE.cm} cm are within retake noise. This does not measure the curve of the spine.</p>
         </>
       )}
       <div className="mt-6 flex gap-3 pb-4">
         <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={onDiscard}>Discard</Button>
-        <Button size="lg" className="h-14 flex-[2] text-base" disabled={bad} onClick={onSave}>Save numbers</Button>
+        <Button size="lg" className="h-14 flex-[2] text-base" disabled={bad} onClick={onSave}>Save check</Button>
       </div>
     </>
   );

@@ -82,7 +82,7 @@ export function Progress({ plan, profile, onPosture }: { plan: Plan; profile: Pr
         <section className="mt-6" aria-label="Posture">
           <div className="flex items-baseline justify-between">
             <h2 className="text-sm text-muted-foreground">Posture</h2>
-            <button className="-my-2 py-2 pl-3 text-sm underline underline-offset-4" onClick={onPosture}>New check</button>
+            <button className="-my-2 py-2 pl-3 text-sm underline underline-offset-4" onClick={onPosture}>Open posture</button>
           </div>
           <PostureSummary checks={profile.postureChecks} />
         </section>
