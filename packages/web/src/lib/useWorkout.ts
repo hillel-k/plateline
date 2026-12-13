@@ -3,7 +3,8 @@ import {
   fatigued, observe, predictedReps, prescribe, totalLoad, roundHalfDown,
   type ExerciseState, type FixOption, type LatticeEntry, type LoggedSet, type Prescription, type Target,
 } from '@plateline/engine';
-import { DEMO_WORKOUT, type DemoExercise } from './demo';
+import type { DemoExercise } from './demo';
+import { getProfile } from './profile';
 
 export interface LoggedRow {
   j: number;
@@ -37,8 +38,8 @@ export interface Snapshot {
   rest: number | null;
 }
 
-const initialRuns = (): Run[] =>
-  DEMO_WORKOUT.exercises.map((def) => ({
+const initialRuns = (defs: DemoExercise[]): Run[] =>
+  defs.map((def) => ({
     def,
     st: def.start ?? ({} as ExerciseState),
     startE: def.start?.e ?? null,
@@ -51,7 +52,7 @@ const initialRuns = (): Run[] =>
 
 // newState() is needed for first-time exercises; import lazily to keep the top of file readable
 import { newState } from '@plateline/engine';
-const freshRuns = (): Run[] => initialRuns().map((r) => (r.def.start ? r : { ...r, st: newState() }));
+const freshRuns = (defs: DemoExercise[]): Run[] => initialRuns(defs).map((r) => (r.def.start ? r : { ...r, st: r.def.prior ?? newState() }));
 
 export function prescriptionFor(run: Run): Prescription {
   const j = run.logged.length + 1;
@@ -71,8 +72,9 @@ export function prescriptionFor(run: Run): Prescription {
 }
 
 /** Human wording for a load entry: bands are named, bodyweight shows added weight. */
-export function loadText(kind: 'band' | 'bodyweight', label: string, ext: number): string {
+export function loadText(kind: 'band' | 'bodyweight' | 'weights', label: string, ext: number): string {
   if (kind === 'band') return `${label} band`;
+  if (kind === 'weights') return label;
   return ext === 0 ? 'Bodyweight' : `Bodyweight ${label}`;
 }
 
@@ -104,9 +106,9 @@ export function ladderTable(run: Run): { label: string; ext: number; reps: numbe
     .filter((r) => r.reps >= 1 && r.reps <= 40);
 }
 
-export function useWorkout() {
+export function useWorkout(defs: DemoExercise[]) {
   const [exIdx, setExIdx] = useState(0);
-  const [runs, setRuns] = useState<Run[]>(freshRuns);
+  const [runs, setRuns] = useState<Run[]>(() => freshRuns(defs));
   const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
   const [undo, setUndo] = useState<Snapshot | null>(null);
   const [finished, setFinished] = useState(false);
@@ -132,7 +134,7 @@ export function useWorkout() {
           { j, ext, label, reps, rir, plannedReps: planned?.reps ?? null, plannedExt: planned?.entry.ext ?? null, plannedLabel: planned?.entry.label ?? null, asPlanned },
         ],
       }));
-      setRestEndsAt(j < run.def.sets ? Date.now() + 60_000 : null);
+      setRestEndsAt(j < run.def.sets ? Date.now() + getProfile().settings.restSeconds * 1000 : null);
     },
     [exIdx, run, rx, patch, runs, restEndsAt],
   );
@@ -168,7 +170,7 @@ export function useWorkout() {
   }, [exIdx, runs.length]);
 
   const restart = useCallback(() => {
-    setRuns(freshRuns());
+    setRuns(freshRuns(defs));
     setExIdx(0);
     setRestEndsAt(null);
     setUndo(null);

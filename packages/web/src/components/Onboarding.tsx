@@ -3,6 +3,8 @@ import { Check, Minus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { addedLoadLattice, baselineFromMaxReps, prescribe, type Experience } from '@plateline/engine';
+import { updateProfile, type Profile } from '@/lib/profile';
+import { buildPlan } from '@/lib/plan';
 import { ACCESSORIES, DEFAULTS, HINTS, LOAD_KINDS, PRESET_SELECTIONS, SHORT, gymStats, summaryLine, type Selection } from '@/lib/gym';
 
 type Mode = 'onboarding' | 'edit';
@@ -46,7 +48,7 @@ function Round({ on, onClick, label }: { on: boolean; onClick: () => void; label
   );
 }
 
-function Stepper({ value, onChange, step = 1, min = 0, unit, label }: { value: number; onChange: (v: number) => void; step?: number; min?: number; unit: string; label: string }) {
+export function Stepper({ value, onChange, step = 1, min = 0, unit, label }: { value: number; onChange: (v: number) => void; step?: number; min?: number; unit: string; label: string }) {
   const btn = 'flex size-11 items-center justify-center rounded-full border active:bg-muted disabled:opacity-30';
   return (
     <div className="flex items-center gap-2">
@@ -105,19 +107,21 @@ function KindEditor({ kind, params, onChange }: { kind: string; params: any; onC
   );
 }
 
-export function Onboarding({ mode, sel, setSel, onDone }: { mode: Mode; sel: Selection; setSel: (s: Selection) => void; onDone: () => void }) {
+export function Onboarding({ mode, profile, onDone }: { mode: Mode; profile: Profile; onDone: () => void }) {
   const [step, setStep] = useState(0);
-  const [bodyweight, setBodyweight] = useState(75);
-  const [days, setDays] = useState(4);
-  const [exp, setExp] = useState<Experience | null>(null);
-  const [maxReps, setMaxReps] = useState<Record<string, number | null>>({});
+  const { sel, bodyweight, days, exp, maxReps } = profile;
+  const setSel = (s: Selection) => updateProfile({ sel: s, completed: [] });
+  const setBodyweight = (n: number) => updateProfile({ bodyweight: n });
+  const setDays = (n: number) => updateProfile({ days: n, completed: [] });
+  const setExp = (e: Experience) => updateProfile({ exp: e });
+  const setMaxReps = (m: Record<string, number | null>) => updateProfile({ maxReps: m });
   const stats = useMemo(() => gymStats(sel), [sel]);
   const editable = Object.keys(sel).filter((k) => EDITABLE.includes(k));
   const steps = mode === 'edit' ? ['gear', 'values'] : ['gear', 'values', 'you', 'ready'];
   const cur = steps[step]!;
   const toggle = (k: string) => {
     const next = { ...sel };
-    if (k in next) delete next[k]; else next[k] = DEFAULTS[k];
+    if (k in next) delete next[k]; else next[k] = DEFAULTS[k] ?? null;
     setSel(next);
   };
   const advance = () => {
@@ -268,7 +272,14 @@ export function Onboarding({ mode, sel, setSel, onDone }: { mode: Mode; sel: Sel
               </section>
             )}
             <p className="mt-4 text-sm text-muted-foreground">The first time you do a lift, you pick a starting load and rate the effort. Targets are rough until you have done each lift twice, then they sharpen with every set.</p>
-            <p className="mt-3 text-sm text-muted-foreground">Prototype: the next screen shows a sample program, not one generated from these answers.</p>
+            {(() => { const pr = buildPlan(profile).program; return (
+              <section className="mt-6">
+                <h2 className="text-sm text-muted-foreground">Your program</h2>
+                <p className="mt-1 font-medium">{pr.split}</p>
+                {pr.note && <p className="mt-1 text-sm text-muted-foreground">{pr.note}</p>}
+                {pr.gaps.length > 0 && <p className="mt-1 text-sm text-muted-foreground">Nothing yet for {pr.gaps.join(' or ')}. Go back to add equipment that unlocks it.</p>}
+              </section>
+            ); })()}
           </>
         )}
       </main>

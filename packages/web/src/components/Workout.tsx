@@ -6,7 +6,8 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, Dr
 import { EffortPicker, RepsStepper, rirToEffort } from '@/components/Bits';
 import { cn } from '@/lib/utils';
 import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
-import { DEMO_WORKOUT } from '@/lib/demo';
+import type { DemoExercise } from '@/lib/demo';
+import { getProfile } from '@/lib/profile';
 import { useTheme } from '@/lib/theme';
 
 type Ok = Extract<Prescription, { status: 'ok' | 'matched' | 'expanded' }>;
@@ -133,8 +134,8 @@ function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescrip
   );
 }
 
-export function Workout({ onExit }: { onExit: () => void }) {
-  const w = useWorkout();
+export function Workout({ name, defs, onExit }: { name: string; defs: DemoExercise[]; onExit: (runs: Run[] | null) => void }) {
+  const w = useWorkout(defs);
   const { run, rx, done } = w;
   const now = useNow();
   const [loadIdx, setLoadIdx] = useState(0);
@@ -161,7 +162,7 @@ export function Workout({ onExit }: { onExit: () => void }) {
   const prevResting = useRef(false);
   const restingNow = !!w.restEndsAt && now < w.restEndsAt && !w.done;
   useEffect(() => {
-    if (prevResting.current && !restingNow && w.restEndsAt && Date.now() >= w.restEndsAt) alertRestOver();
+    if (prevResting.current && !restingNow && w.restEndsAt && Date.now() >= w.restEndsAt) if (getProfile().settings.alerts) alertRestOver();
     prevResting.current = restingNow;
   }, [restingNow, w.restEndsAt, w.done]);
   useEffect(() => {
@@ -196,8 +197,8 @@ export function Workout({ onExit }: { onExit: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center [@media(max-height:600px)]:hidden justify-between px-5 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <span className="text-sm text-muted-foreground">{DEMO_WORKOUT.name} · {w.exIdx + 1} of {w.runs.length}</span>
-        <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+        <span className="text-sm text-muted-foreground">{name} · {w.exIdx + 1} of {w.runs.length}</span>
+        <span className="flex items-center"><button onClick={() => onExit(null)} className="px-3 py-3 text-sm text-muted-foreground">Leave</button><button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button></span>
       </header>
 
       <main className="flex-1 overflow-y-auto px-5 pb-2">
@@ -286,7 +287,7 @@ export function Workout({ onExit }: { onExit: () => void }) {
   );
 }
 
-function Summary({ w, onExit }: { w: ReturnType<typeof useWorkout>; onExit: () => void }) {
+function Summary({ w, onExit }: { w: ReturnType<typeof useWorkout>; onExit: (runs: Run[] | null) => void }) {
   return (
     <div className="flex h-full flex-col overflow-y-auto px-5 pb-6 pt-[max(1rem,env(safe-area-inset-top))]">
       <h1 className="text-[2rem] font-bold tracking-tight">Workout done</h1>
@@ -304,7 +305,7 @@ function Summary({ w, onExit }: { w: ReturnType<typeof useWorkout>; onExit: () =
           </div>
         ))}
       </div>
-      <Button size="lg" className="mt-4 h-14 text-base" onClick={() => { w.restart(); onExit(); }}>Back to program</Button>
+      <Button size="lg" className="mt-4 h-14 text-base" onClick={() => onExit(w.runs)}>Done</Button>
     </div>
   );
 }

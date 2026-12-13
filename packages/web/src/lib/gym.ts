@@ -44,7 +44,7 @@ export const SHORT: Record<string, string> = {
 export const LOAD_KINDS = ['loop_band', 'assist_band', 'dumbbells', 'adjustable_dumbbells', 'kettlebells', 'barbell', 'machine_stack', 'cable_stack', 'weighted_belt'];
 export const ACCESSORIES = ['pullup_bar', 'door_anchor', 'bench', 'rack', 'suspension_trainer', 'sturdy_table', 'step_or_box'];
 
-const pick = (...kinds: string[]): Selection => Object.fromEntries(kinds.map((k) => [k, DEFAULTS[k]]));
+const pick = (...kinds: string[]): Selection => Object.fromEntries(kinds.map((k) => [k, DEFAULTS[k] ?? null]));
 export const PRESET_SELECTIONS: { id: string; label: string; sel: Selection }[] = [
   { id: 'bw', label: 'Bodyweight', sel: {} },
   { id: 'bands', label: 'Bands', sel: pick('loop_band', 'door_anchor', 'pullup_bar') },

@@ -1,0 +1,109 @@
+import { availableExercises, resolveExercise, type Exercise, type Gym } from './catalog';
+import { SEED_EXERCISES } from './exercises.seed';
+import type { Experience } from './baseline';
+
+/** YOUR DESIGN. A simple, deterministic first-program builder; every number is a tunable default. */
+
+export interface GeneratedExercise {
+  exerciseId: string;
+  name: string;
+  sets: number;
+  repMin: number;
+  repMax: number;
+  /** Reps in reserve for the first loading week. */
+  rir: number;
+}
+export interface GeneratedWorkout {
+  id: string;
+  name: string;
+  kind: 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'legs';
+  exercises: GeneratedExercise[];
+}
+export interface GeneratedProgram {
+  split: string;
+  workouts: GeneratedWorkout[];
+  /** Movement patterns the gym cannot train at all. */
+  gaps: string[];
+  note?: string;
+}
+export interface GenerateOptions {
+  gym: Gym;
+  days: number;
+  experience?: Experience;
+  exercises?: Exercise[];
+}
+
+type Kind = GeneratedWorkout['kind'];
+const SLOTS: Record<Kind, string[][]> = {
+  full: [['squat'], ['h_push'], ['h_pull'], ['hinge', 'hip_extension'], ['v_pull', 'v_push'], ['core']],
+  upper: [['h_push'], ['h_pull'], ['v_push'], ['v_pull'], ['side_delt', 'rear_delt'], ['biceps', 'triceps']],
+  lower: [['squat'], ['hinge'], ['hip_extension', 'squat'], ['calf'], ['core']],
+  push: [['h_push'], ['v_push'], ['side_delt'], ['triceps']],
+  pull: [['v_pull'], ['h_pull'], ['rear_delt'], ['biceps']],
+  legs: [['squat'], ['hinge'], ['hip_extension', 'squat'], ['calf']],
+};
+const NAMES: Record<Kind, string> = { full: 'Full body', upper: 'Upper', lower: 'Lower', push: 'Push', pull: 'Pull', legs: 'Legs' };
+const CORE_PATTERNS: [string, string[]][] = [
+  ['squatting', ['squat']], ['hinging', ['hinge', 'hip_extension']], ['pushing', ['h_push', 'v_push']], ['pulling', ['h_pull', 'v_pull']],
+];
+
+function splitFor(days: number): { label: string; kinds: Kind[] } {
+  const d = Math.max(2, Math.min(6, Math.round(days)));
+  switch (d) {
+    case 2: return { label: 'Two full-body workouts', kinds: ['full', 'full'] };
+    case 3: return { label: 'Three full-body workouts', kinds: ['full', 'full', 'full'] };
+    case 4: return { label: 'Upper and lower, twice each', kinds: ['upper', 'lower', 'upper', 'lower'] };
+    case 5: return { label: 'Push, pull, legs, then upper and lower', kinds: ['push', 'pull', 'legs', 'upper', 'lower'] };
+    default: return { label: 'Push, pull, legs, twice each', kinds: ['push', 'pull', 'legs', 'push', 'pull', 'legs'] };
+  }
+}
+
+/** Compound first, then loadable over bodyweight, then a stable alphabetical tiebreak. */
+const rank = (e: Exercise) => (e.mechanic === 'compound' ? 0 : 2) + (e.loadSource === 'bodyweight' ? 1 : 0);
+
+export function generateProgram(o: GenerateOptions): GeneratedProgram {
+  const pool = availableExercises(o.gym, o.exercises ?? SEED_EXERCISES);
+  const rir = o.experience === 'new' ? 3 : 2;
+  const gaps = CORE_PATTERNS.filter(([, ps]) => !pool.some((e) => ps.includes(e.pattern))).map(([label]) => label);
+
+  let { label, kinds } = splitFor(o.days);
+  let note: string | undefined;
+  // too little equipment for body-part splits: full-body sessions only
+  const thin = pool.length < 14;
+  if (thin && kinds.some((k) => k !== 'full')) {
+    kinds = Array.from({ length: Math.min(4, kinds.length) }, () => 'full' as Kind);
+    label = `${kinds.length} full-body workouts`;
+    note = 'With your current equipment, full-body workouts cover the most. Add equipment to unlock body-part splits.';
+  }
+
+  const used = new Map<string, number>(); // exercise id -> times used this week
+  const letter = new Map<Kind, number>();
+  const workouts: GeneratedWorkout[] = kinds.map((kind, wi) => {
+    const nth = (letter.get(kind) ?? 0) + 1;
+    letter.set(kind, nth);
+    const inWorkout = new Set<string>();
+    const groups = new Set<string>();
+    const exs: GeneratedExercise[] = [];
+    for (const slot of SLOTS[kind]) {
+      const cands = pool
+        .filter((e) => slot.includes(e.pattern) && !inWorkout.has(e.id) && !(e.progressionGroup && groups.has(e.progressionGroup)))
+        .sort((a, b) => (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0) || rank(a) - rank(b) || a.name.localeCompare(b.name));
+      const pick = cands[0];
+      if (!pick) continue;
+      inWorkout.add(pick.id);
+      if (pick.progressionGroup) groups.add(pick.progressionGroup);
+      used.set(pick.id, (used.get(pick.id) ?? 0) + 1);
+      const [lo, hi] = pick.repRange ?? (pick.mechanic === 'compound' ? [8, 15] : [12, 20]);
+      exs.push({ exerciseId: pick.id, name: pick.name, sets: 3, repMin: lo, repMax: hi, rir });
+    }
+    const total = kinds.filter((k) => k === kind).length;
+    return { id: `w${wi + 1}`, name: total > 1 && kind === 'full' ? `${NAMES[kind]} ${String.fromCharCode(64 + nth)}` : NAMES[kind], kind, exercises: exs };
+  });
+  return { split: label, workouts, gaps, note };
+}
+
+/** Sanity helper for the setup UI: does every generated exercise resolve in this gym? */
+export function programIsFeasible(p: GeneratedProgram, gym: Gym, exercises: Exercise[] = SEED_EXERCISES): boolean {
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  return p.workouts.every((w) => w.exercises.every((x) => { const e = byId.get(x.exerciseId); return !!e && resolveExercise(e, gym).feasible; }));
+}

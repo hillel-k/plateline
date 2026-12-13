@@ -1,17 +1,20 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Program } from '@/components/Program';
 import { Progress } from '@/components/Progress';
+import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
 import { Onboarding } from '@/components/Onboarding';
-import { PRESET_SELECTIONS, type Selection } from '@/lib/gym';
+import { buildPlan } from '@/lib/plan';
+import { updateProfile, useProfile } from '@/lib/profile';
+import type { Run } from '@/lib/useWorkout';
 import { cn } from '@/lib/utils';
 
-type View = 'onboarding' | 'gym' | 'program' | 'progress' | 'workout';
+type View = 'gym' | 'program' | 'progress' | 'settings' | 'workout';
 
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
-  const tabs: [View, string][] = [['program', 'Program'], ['progress', 'Progress']];
+  const tabs: [View, string][] = [['program', 'Program'], ['progress', 'Progress'], ['settings', 'Settings']];
   return (
-    <nav className="grid shrink-0 grid-cols-2 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
+    <nav className="grid shrink-0 grid-cols-3 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
       {tabs.map(([v, label]) => (
         <button key={v} onClick={() => go(v)} aria-current={view === v ? 'page' : undefined} className={cn('py-3', view === v ? 'font-semibold' : 'text-muted-foreground')}>
           <div className={cn('mx-auto mb-1.5 h-0.5 w-8 rounded-full', view === v ? 'bg-foreground' : 'bg-transparent')} />
@@ -23,17 +26,48 @@ function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
 }
 
 export default function App() {
-  const [view, setView] = useState<View>('onboarding');
-  const [sel, setSel] = useState<Selection>(PRESET_SELECTIONS[1]!.sel);
+  const profile = useProfile();
+  const [view, setView] = useState<View>('program');
+  const startedAt = useRef(0);
+  const [current, setCurrent] = useState<string | null>(null);
+  const plan = useMemo(() => buildPlan(profile), [profile]);
+
+  const finish = (runs: Run[] | null) => {
+    if (runs && current) {
+      const done = runs.filter((r) => r.logged.length > 0);
+      updateProfile((p) => ({
+        completed: [...p.completed, current],
+        states: { ...p.states, ...Object.fromEntries(done.map((r) => [r.def.id, r.st])) },
+        strength: { ...p.strength, ...Object.fromEntries(done.map((r) => [r.def.id, [...(p.strength[r.def.id] ?? []), r.st.e]])) },
+        recent: [{ name: plan.workouts.find((w) => w.id === current)?.name ?? 'Workout', sets: done.reduce((n, r) => n + r.logged.length, 0), minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }, ...p.recent].slice(0, 10),
+      }));
+    }
+    setCurrent(null);
+    setView('program');
+  };
+
+  let body: React.ReactNode;
+  if (!profile.onboarded) body = <Onboarding key="onb" mode="onboarding" profile={profile} onDone={() => updateProfile({ onboarded: true })} />;
+  else if (view === 'gym') body = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('program')} />;
+  else if (view === 'workout' && current) {
+    const w = plan.workouts.find((x) => x.id === current)!;
+    body = <Workout key={current} name={w.name} defs={plan.exercisesFor(current)} onExit={finish} />;
+  } else if (view === 'progress') body = <Progress plan={plan} profile={profile} />;
+  else if (view === 'settings') body = <Settings profile={profile} onEditGym={() => setView('gym')} />;
+  else body = (
+    <Program
+      plan={plan} sel={profile.sel} days={profile.days}
+      onStart={() => { if (plan.next) { startedAt.current = Date.now(); setCurrent(plan.next.id); setView('workout'); } }}
+      onNextWeek={() => updateProfile((p) => ({ completed: [], week: p.week + 1 }))}
+      onEditGym={() => setView('gym')}
+    />
+  );
+
+  const showTabs = profile.onboarded && (view === 'program' || view === 'progress' || view === 'settings');
   return (
     <div className="mx-auto flex h-dvh max-w-[430px] flex-col bg-background md:border-x">
-      <div className="min-h-0 flex-1">
-        {view === 'onboarding' || view === 'gym' ? <Onboarding key={view} mode={view === 'gym' ? 'edit' : 'onboarding'} sel={sel} setSel={setSel} onDone={() => setView('program')} />
-          : view === 'workout' ? <Workout onExit={() => setView('program')} />
-          : view === 'program' ? <Program onStart={() => setView('workout')} onEditGym={() => setView('gym')} sel={sel} />
-          : <Progress />}
-      </div>
-      {(view === 'program' || view === 'progress') && <TabBar view={view} go={setView} />}
+      <div className="min-h-0 flex-1">{body}</div>
+      {showTabs && <TabBar view={view} go={setView} />}
     </div>
   );
 }
