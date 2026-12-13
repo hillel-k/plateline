@@ -38,6 +38,15 @@ export function Settings({ profile, onEditGym }: { profile: Profile; onEditGym: 
     URL.revokeObjectURL(a.href);
   };
 
+  const importData = (f: File | undefined) => {
+    if (!f) return;
+    f.text().then((t) => {
+      const d = JSON.parse(t) as Partial<Profile>;
+      if (typeof d !== 'object' || !d || !d.sel || typeof d.days !== 'number') throw new Error('bad');
+      updateProfile({ ...d, onboarded: true });
+    }).catch(() => window.alert('That file is not a Plateline backup.'));
+  };
+
   return (
     <div className="flex h-full flex-col">
       <main className="flex-1 overflow-y-auto px-5 pb-6 pt-[max(0.75rem,env(safe-area-inset-top))]">
@@ -106,6 +115,7 @@ export function Settings({ profile, onEditGym }: { profile: Profile; onEditGym: 
         <H>Data</H>
         <div className="divide-y border-y">
           <Row label="Export" hint="Everything as a JSON file"><button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={exportData}>Download</button></Row>
+          <Row label="Import" hint="Restore from a downloaded backup"><label className="cursor-pointer py-2 pl-3 text-sm underline underline-offset-4">Choose file<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { importData(e.target.files?.[0]); e.target.value = ''; }} /></label></Row>
           <Row label="Reset" hint={confirm ? 'Deletes your program, history and settings.' : 'Start again from the beginning'}>
             {confirm ? (
               <span className="flex gap-4 text-sm"><button className="py-2 font-semibold underline underline-offset-4" onClick={() => { resetProfile(); setConfirm(false); }}>Delete all</button><button className="py-2 text-muted-foreground" onClick={() => setConfirm(false)}>Cancel</button></span>
