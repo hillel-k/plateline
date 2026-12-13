@@ -1,6 +1,6 @@
 /* Plateline service worker: the app shell works offline.
    Network first so a new version is picked up as soon as the phone is online; the cache is the fallback. */
-const CACHE = 'plateline-shell-v1';
+const CACHE = 'plateline-shell-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -13,7 +13,7 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin || new URL(req.url).pathname.startsWith('/api/')) return;
   e.respondWith(
     fetch(req)
       .then((res) => {

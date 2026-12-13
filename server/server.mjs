@@ -1,0 +1,102 @@
+// Plateline server: serves the app and stores one profile per account. No dependencies.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const PORT = Number(process.env.PORT ?? 80);
+const DATA = process.env.DATA_DIR ?? '/data';
+const PUBLIC = process.env.PUBLIC_DIR ?? path.resolve('public');
+const ALLOW_SIGNUP = process.env.PLATELINE_ALLOW_SIGNUP === '1';
+fs.mkdirSync(path.join(DATA, 'users'), { recursive: true });
+
+const usersFile = path.join(DATA, 'users.json');
+const readUsers = () => { try { return JSON.parse(fs.readFileSync(usersFile, 'utf8')); } catch { return {}; } };
+const writeAtomic = (file, text) => { const tmp = `${file}.${process.pid}.tmp`; fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); };
+const secretFile = path.join(DATA, 'secret');
+if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
+
+const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; manifest-src 'self'; worker-src 'self'; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+const BASE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+
+const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
+const sign = (user) => { const exp = Date.now() + 90 * 864e5; const body = `${Buffer.from(user).toString('base64url')}.${exp}`; return `${body}.${crypto.createHmac('sha256', SECRET).update(body).digest('base64url')}`; };
+function verify(token) {
+  const [u, exp, sig] = String(token ?? '').split('.');
+  if (!u || !exp || !sig) return null;
+  const want = crypto.createHmac('sha256', SECRET).update(`${u}.${exp}`).digest('base64url');
+  if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+  return Number(exp) > Date.now() ? Buffer.from(u, 'base64url').toString() : null;
+}
+const fileFor = (user) => path.join(DATA, 'users', `${crypto.createHash('sha256').update(user).digest('hex')}.json`);
+
+const fails = new Map(); // ip -> [timestamps]
+const tooMany = (ip) => (fails.get(ip) ?? []).filter((t) => Date.now() - t < 15 * 60e3).length >= 10;
+const fail = (ip) => fails.set(ip, [...(fails.get(ip) ?? []).filter((t) => Date.now() - t < 15 * 60e3), Date.now()]);
+
+function body(req, limit) {
+  return new Promise((resolve, reject) => {
+    let n = 0; const parts = [];
+    req.on('data', (c) => { n += c.length; if (n > limit) { reject(new Error('too large')); req.destroy(); } else parts.push(c); });
+    req.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+const json = (res, code, obj) => { res.writeHead(code, { ...BASE, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+
+async function api(req, res, url) {
+  const ip = String(req.headers['cf-connecting-ip'] ?? req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim();
+  if (url.pathname === '/api/auth' && req.method === 'POST') {
+    if (tooMany(ip)) return json(res, 429, { error: 'Too many attempts. Try again in 15 minutes.' });
+    let d; try { d = JSON.parse(await body(req, 4096)); } catch { return json(res, 400, { error: 'Bad request' }); }
+    const name = String(d.username ?? '').trim().toLowerCase();
+    const pw = String(d.password ?? '');
+    if (!/^[a-z0-9._-]{2,32}$/.test(name)) return json(res, 400, { error: 'Username: 2 to 32 letters, numbers, . _ -' });
+    const users = readUsers();
+    if (d.create) {
+      if (users[name]) return json(res, 409, { error: 'That username is taken' });
+      if (Object.keys(users).length > 0 && !ALLOW_SIGNUP) return json(res, 403, { error: 'Sign-up is closed. Sign in with your account.' });
+      if (pw.length < 8) return json(res, 400, { error: 'Password: at least 8 characters' });
+      const salt = crypto.randomBytes(16).toString('hex');
+      users[name] = { salt, hash: hash(pw, salt) };
+      writeAtomic(usersFile, JSON.stringify(users));
+      return json(res, 200, { token: sign(name), username: name });
+    }
+    const u = users[name];
+    const ok = u && crypto.timingSafeEqual(Buffer.from(hash(pw, u.salt), 'hex'), Buffer.from(u.hash, 'hex'));
+    if (!ok) { fail(ip); return json(res, 401, { error: 'Wrong username or password' }); }
+    return json(res, 200, { token: sign(name), username: name });
+  }
+  if (url.pathname === '/api/data') {
+    const user = verify((req.headers.authorization ?? '').replace(/^Bearer /, ''));
+    if (!user) return json(res, 401, { error: 'Sign in again' });
+    const f = fileFor(user);
+    if (req.method === 'GET') { let txt = 'null'; try { txt = fs.readFileSync(f, 'utf8'); } catch { /* no data yet */ } res.writeHead(200, { ...BASE, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(txt); }
+    if (req.method === 'PUT') {
+      let d; try { d = JSON.parse(await body(req, 2e6)); } catch { return json(res, 400, { error: 'Bad data' }); }
+      if (typeof d?.at !== 'number' || typeof d?.profile !== 'object') return json(res, 400, { error: 'Bad data' });
+      writeAtomic(f, JSON.stringify({ at: d.at, profile: d.profile }));
+      return json(res, 200, { ok: true });
+    }
+  }
+  return json(res, 404, { error: 'Not found' });
+}
+
+http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+    let rel = decodeURIComponent(url.pathname);
+    let file = path.join(PUBLIC, rel);
+    if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html');
+    const ext = path.extname(file);
+    const headers = { ...BASE, 'Content-Type': MIME[ext] ?? 'application/octet-stream', 'Cache-Control': ['.html', '.webmanifest'].includes(ext) || file.endsWith('sw.js') ? 'no-cache' : 'public, max-age=86400' };
+    if (ext === '.html') headers['Content-Security-Policy'] = CSP;
+    if (file.endsWith('sw.js')) headers['Content-Security-Policy'] = "default-src 'none'; connect-src 'self'";
+    res.writeHead(200, headers);
+    res.end(req.method === 'HEAD' ? undefined : fs.readFileSync(file));
+  } catch (e) { if (!res.headersSent) json(res, 500, { error: 'Server error' }); else res.end(); }
+}).listen(PORT, () => console.log(`Plateline on :${PORT}, data in ${DATA}`));

@@ -5,6 +5,8 @@ import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
 import { PostureCheck } from '@/components/PostureCheck';
 import { Mobility } from '@/components/Mobility';
+import { Login } from '@/components/Login';
+import { useSync } from '@/lib/sync';
 import { Onboarding } from '@/components/Onboarding';
 import { isoDate } from '@/lib/dates';
 import { buildPlan } from '@/lib/plan';
@@ -31,6 +33,7 @@ function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
 
 export default function App() {
   const profile = useProfile();
+  const sync = useSync();
   const [view, setView] = useState<View>('program');
   const startedAt = useRef(0);
   const [current, setCurrent] = useState<string | null>(null);
@@ -68,7 +71,8 @@ export default function App() {
   };
 
   let body: React.ReactNode;
-  if (!profile.onboarded) body = <Onboarding key="onb" mode="onboarding" profile={profile} onDone={() => updateProfile({ onboarded: true })} />;
+  if (sync.gate) body = <Login sync={sync} />;
+  else if (!profile.onboarded) body = <Onboarding key="onb" mode="onboarding" profile={profile} onDone={() => updateProfile({ onboarded: true })} />;
   else if (view === 'gym') body = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('program')} />;
   else if (view === 'workout' && current) {
     const w = plan.workouts.find((x) => x.id === current)!;
@@ -76,7 +80,7 @@ export default function App() {
   } else if (view === 'mobility') body = <Mobility onExit={() => setView('program')} />;
   else if (view === 'posture') body = <PostureCheck onExit={() => setView('progress')} />;
   else if (view === 'progress') body = <Progress plan={plan} profile={profile} onPosture={() => setView('posture')} />;
-  else if (view === 'settings') body = <Settings profile={profile} onEditGym={() => setView('gym')} />;
+  else if (view === 'settings') body = <Settings profile={profile} onEditGym={() => setView('gym')} sync={sync} />;
   else body = (
     <Program
       plan={plan} days={profile.days}

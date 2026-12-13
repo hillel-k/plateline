@@ -1,3 +1,4 @@
+# Plateline for ZimaOS (accounts and data are stored in /DATA/AppData/plateline/data)
 # Plateline for ZimaOS: App Store (+) > Install a customized app > Import / paste.
 # The structure follows the ZimaOS developer docs: standard Compose plus one
 # top-level x-casaos block. Requires the GHCR package to be public.
@@ -11,6 +12,13 @@ services:
       - target: 80
         published: "8480"
         protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/plateline/data
+        target: /data
+    # Set to "1" only if you want other people to be able to create accounts.
+    environment:
+      - PLATELINE_ALLOW_SIGNUP=0
     x-casaos:
       ports:
         - container: "80"

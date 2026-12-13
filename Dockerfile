@@ -1,4 +1,4 @@
-# Builds the app and serves it with nginx. Same nginx settings as deploy/.
+# Builds the app and serves it, with a small account + storage API, from one Node process.
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -6,7 +6,11 @@ COPY packages ./packages
 RUN npm ci
 RUN npm run build -w @plateline/web
 
-FROM nginx:1.27-alpine
-COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/packages/web/dist /usr/share/nginx/html
+FROM node:22-alpine
+WORKDIR /app
+COPY server/server.mjs ./server.mjs
+COPY --from=build /app/packages/web/dist ./public
+ENV PORT=80 DATA_DIR=/data PUBLIC_DIR=/app/public
+VOLUME /data
 EXPOSE 80
+CMD ["node", "server.mjs"]

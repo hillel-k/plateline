@@ -3,6 +3,7 @@ import { Moon, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Stepper } from '@/components/Onboarding';
 import { Switch } from '@/components/Bits';
+import type { SyncApi } from '@/lib/sync';
 import { getProfile, resetProfile, updateProfile, type Profile } from '@/lib/profile';
 import { useTheme } from '@/lib/theme';
 import { summaryLine } from '@/lib/gym';
@@ -23,7 +24,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 }
 const H = ({ children }: { children: React.ReactNode }) => <h2 className="mt-8 text-sm text-muted-foreground">{children}</h2>;
 
-export function Settings({ profile, onEditGym }: { profile: Profile; onEditGym: () => void }) {
+export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEditGym: () => void; sync: SyncApi }) {
   const [dark, toggle] = useTheme();
   const [confirm, setConfirm] = useState(false);
   const st = profile.settings;
@@ -51,7 +52,7 @@ export function Settings({ profile, onEditGym }: { profile: Profile; onEditGym: 
     <div className="flex h-full flex-col">
       <main className="flex-1 overflow-y-auto px-5 pb-6 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <h1 className="mt-8 text-[2rem] font-bold leading-tight tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Units are kilograms. Data stays on this device.</p>
+        <p className="text-sm text-muted-foreground">Units are kilograms. {sync.user ? 'Saved to your account on your own server.' : 'Data stays on this device.'}</p>
 
         <H>Training</H>
         <div className="divide-y border-y">
@@ -115,6 +116,9 @@ export function Settings({ profile, onEditGym }: { profile: Profile; onEditGym: 
         <H>Data</H>
         <div className="divide-y border-y">
           <Row label="Export" hint="Everything as a JSON file"><button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={exportData}>Download</button></Row>
+          <Row label="Account" hint={sync.user ? `${sync.user} · ${sync.status}` : 'Not signed in. Data is only on this device.'}>
+            {sync.user ? <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={sync.signOut}>Sign out</button> : <button className="py-2 pl-3 text-sm underline underline-offset-4" onClick={sync.openLogin}>Sign in</button>}
+          </Row>
           <Row label="Import" hint="Restore from a downloaded backup"><label className="cursor-pointer py-2 pl-3 text-sm underline underline-offset-4">Choose file<input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => { importData(e.target.files?.[0]); e.target.value = ''; }} /></label></Row>
           <Row label="Reset" hint={confirm ? 'Deletes your program, history and settings.' : 'Start again from the beginning'}>
             {confirm ? (

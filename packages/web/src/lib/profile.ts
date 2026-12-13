@@ -93,6 +93,13 @@ export function updateProfile(patch: Partial<Profile> | ((p: Profile) => Partial
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
   subs.forEach((f) => f(state));
 }
+/** Replace the whole profile with one from the server. Not pushed back. */
+export function replaceProfile(p: Partial<Profile>) {
+  state = { ...DEFAULT_PROFILE, ...p, settings: { ...DEFAULT_PROFILE.settings, ...(p.settings ?? {}) } };
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
+  subs.forEach((f) => f(state));
+}
+export const onProfileChange = (f: (p: Profile) => void) => { subs.add(f); return () => void subs.delete(f); };
 export function resetProfile() {
   try { localStorage.removeItem(KEY); } catch { /* ignore */ }
   state = DEFAULT_PROFILE;
