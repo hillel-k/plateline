@@ -10,10 +10,10 @@ Status: a rule set built from the evidence in EVIDENCE.md and PROTOCOLS.md. The 
 
 ## Rules when "Rounded shoulders focus" is on
 1. Back extension and shoulder-blade work appear in at least 3 sessions a week (tested for 3 to 6 workouts per week). Tests: `test/posture.test.ts`.
-2. Those accessories are 2 sets each, in the 8 to 20 rep ranges of the exercise, at the same effort rule as everything else.
+2. Back extension is 3 sets and shoulder-blade and rear-delt work is 2 sets (trials: about 3 x 8 and 2 to 3 x 8-10), in each exercise's rep range, at the same effort rule as everything else. Frequency of 3 sessions a week matches the large trial; the set counts are indirect, see PROTOCOLS.md.
 3. Rear-delt work replaces side-delt work on upper days. Triceps replaces biceps on upper days.
 4. Weekly sets are reported as pushing, pulling, and shoulder-blade and back work, and pulling plus shoulder-blade work is kept at 1.2 to 1.8 times pushing. The ratio is our design choice, not an evidence-based number.
-5. Optional mobility routine (about 5 minutes), ordered by support: upper-back extension over a roll, doorway chest stretch (2 rounds of 30 s per side), open book, neck side stretch, chin tuck (about 8 holds of 5 s), cat-camel, wall slide. Evidence labels are shown in the app.
+5. Optional mobility routine (about 5 minutes), ordered by support: upper-back extension over a roll, doorway chest stretch (2 rounds of 20 s per side; trials used 10 to 30 s), open book, neck side stretch, chin tuck (about 10 holds of 5 s), cat-camel, wall slide. Evidence labels are shown in the app.
 6. One-line form cues. Cues were audited for anatomical accuracy by a second review pass (EXERCISE_REVIEW.md).
 
 ## Known limits

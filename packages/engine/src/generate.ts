@@ -113,7 +113,8 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
       if (pick.progressionGroup) groups.add(pick.progressionGroup);
       used.set(pick.id, (used.get(pick.id) ?? 0) + 1);
       const [lo, hi] = pick.repRange ?? (pick.mechanic === 'compound' ? [8, 15] : [12, 20]);
-      const accessory = o.posture && ['rear_delt', 'scap', 'back_ext', 'cuff'].includes(pick.pattern);
+      // trials used 3 x 8 for back extension and 2 to 3 x 8-10 for scapular work
+      const accessory = o.posture && ['rear_delt', 'scap', 'cuff'].includes(pick.pattern);
       exs.push({ exerciseId: pick.id, name: pick.name, sets: accessory ? 2 : 3, repMin: lo, repMax: hi, rir });
     }
     const total = kinds.filter((k) => k === kind).length;
