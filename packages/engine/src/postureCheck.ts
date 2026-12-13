@@ -1,6 +1,6 @@
 /**
  * Side-photo posture measurement. Pure geometry, no image handling.
- * A marker of known length hung upright in the photo gives the scale and the vertical.
+ * An upright edge of known length that does not move (a door frame) gives the scale and the vertical.
  * Measures head and shoulder position against a plumb line. It does NOT measure the thoracic curve:
  * a photo of the skin surface cannot give a reliable kyphosis angle.
  */
@@ -35,13 +35,13 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 export function measurePosture(i: PostureInput): PostureMeasure {
   const warnings: string[] = [];
   const px = dist(i.markerTop, i.markerBottom);
-  if (!(i.markerCm > 0) || px < 20) return { cva: NaN, headOverShoulderCm: NaN, shoulderOverAnkleCm: NaN, warnings: ['Marker points are too close together or its length is missing.'] };
+  if (!(i.markerCm > 0) || px < 20) return { cva: NaN, headOverShoulderCm: NaN, shoulderOverAnkleCm: NaN, warnings: ['The reference points are too close together or its length is missing.'] };
   const cmPerPx = i.markerCm / px;
   // unit vector along the marker, pointing up; r is its 90 degree turn to the visual right
   const u = { x: (i.markerTop.x - i.markerBottom.x) / px, y: (i.markerTop.y - i.markerBottom.y) / px };
   const r = { x: -u.y, y: u.x };
   const tiltDeg = Math.abs((Math.atan2(u.x, -u.y) * 180) / Math.PI);
-  if (tiltDeg > 8) warnings.push(`The marker leans ${Math.round(tiltDeg)} degrees in the photo. Results assume it hangs straight.`);
+  if (tiltDeg > 8) warnings.push(`The reference edge leans ${Math.round(tiltDeg)} degrees in the photo. Results assume it is straight up and down.`);
 
   const at = (p: Pt) => {
     const d = { x: p.x - i.markerBottom.x, y: p.y - i.markerBottom.y };
@@ -50,7 +50,7 @@ export function measurePosture(i: PostureInput): PostureMeasure {
   const tr = at(i.tragus), c7 = at(i.c7), ac = at(i.acromion), an = at(i.ankle);
 
   const heightCm = tr.v - an.v;
-  if (heightCm < 100 || heightCm > 210) warnings.push('The scale looks off: ankle to ear should be about 120 to 190 cm for most adults. Check the marker length and that it stands in line with your body.');
+  if (heightCm < 100 || heightCm > 210) warnings.push('The scale looks off: ankle to ear should be about 120 to 190 cm for most adults. Check the reference length and that you stand in line with it (in the doorway).');
   if (tr.v <= c7.v) warnings.push('The ear point is not above the neck point. Check the order of your taps.');
   if (ac.v >= tr.v) warnings.push('The shoulder point is above the ear point. Check your taps.');
 

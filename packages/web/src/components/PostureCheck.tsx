@@ -6,10 +6,10 @@ import { getProfile, updateProfile, type PostureRecord } from '@/lib/profile';
 
 type Step = 'intro' | 'camera' | 'mark' | 'result';
 const STEPS = [
-  { key: 'markerTop', label: 'Top of the marker', help: 'The upper end of the upright sheet or ruler.' },
-  { key: 'markerBottom', label: 'Bottom of the marker', help: 'The lower end of the same marker.' },
+  { key: 'markerTop', label: 'Top of the door frame', help: 'Where the frame\'s inner edge meets the top. Any upright edge you measured works.' },
+  { key: 'markerBottom', label: 'Floor, same edge', help: 'Where that same edge meets the floor.' },
   { key: 'tragus', label: 'Ear', help: 'The small flap in front of the ear opening.' },
-  { key: 'c7', label: 'Base of the neck', help: 'The bump at the base of the neck (C7). A sticker there helps.' },
+  { key: 'c7', label: 'Base of the neck', help: 'The bump where the neck meets the upper back (C7). Tilt your view to find the most prominent one.' },
   { key: 'acromion', label: 'Shoulder tip', help: 'The bony point at the top of the shoulder.' },
   { key: 'ankle', label: 'Ankle bone', help: 'The bony bump on the outside of the ankle.' },
 ] as const;
@@ -32,9 +32,11 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const photo = useRef<HTMLCanvasElement | null>(null);
   const [ready, setReady] = useState(false);
+  const [prefilled, setPrefilled] = useState(false);
+  const [confirmed, setConfirmed] = useState(true);
   const [pts, setPts] = useState<Partial<Record<Key, Pt>>>({});
   const lastRec = useMemo(() => getProfile().postureChecks.at(-1), []);
-  const [markerCm, setMarkerCm] = useState(lastRec?.markerCm ?? 29.7);
+  const [markerCm, setMarkerCm] = useState(lastRec?.markerCm ?? 0);
   const [facing, setFacing] = useState<1 | -1>(lastRec?.facing ?? 1);
   const [frame, setFrame] = useState<PostureRecord['frame']>(undefined);
   const [result, setResult] = useState<ReturnType<typeof measurePosture> | null>(null);
@@ -44,10 +46,16 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
   const load = useCallback(async (blob: Blob) => {
     try {
       wipe(photo.current);
-      photo.current = await toCanvas(blob);
-      setPts({}); setReady(true); setErr(null); setStep('mark');
+      const c = await toCanvas(blob);
+      photo.current = c;
+      const f = lastRec?.frame;
+      const carried = f?.markerTop && f?.markerBottom
+        ? { markerTop: { x: f.markerTop.x * c.width, y: f.markerTop.y * c.height }, markerBottom: { x: f.markerBottom.x * c.width, y: f.markerBottom.y * c.height } }
+        : null;
+      setPts(carried ?? {}); setPrefilled(!!carried); setConfirmed(!carried);
+      setReady(true); setErr(null); setStep('mark');
     } catch { setErr('That photo could not be opened.'); }
-  }, []);
+  }, [lastRec]);
 
   const measure = () => {
     const p = pts;
@@ -76,7 +84,7 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
         {step === 'intro' && <Intro onFile={load} onCamera={() => setStep('camera')} err={err} />}
         {step === 'camera' && <Camera onShot={load} onBack={() => setStep('intro')} facing={facing} setFacing={setFacing} last={lastRec?.frame} />}
         {step === 'mark' && ready && photo.current && (
-          <Mark photo={photo.current} pts={pts} setPts={setPts} markerCm={markerCm} setMarkerCm={setMarkerCm} facing={facing} setFacing={setFacing} onMeasure={measure} onBack={() => { wipe(photo.current); photo.current = null; setReady(false); setStep('intro'); }} />
+          <Mark prefilled={prefilled} confirmed={confirmed} setConfirmed={setConfirmed} photo={photo.current} pts={pts} setPts={setPts} markerCm={markerCm} setMarkerCm={setMarkerCm} facing={facing} setFacing={setFacing} onMeasure={measure} onBack={() => { wipe(photo.current); photo.current = null; setReady(false); setStep('intro'); }} />
         )}
         {step === 'result' && result && <Result m={result} onSave={save} onDiscard={onExit} />}
       </main>
@@ -91,12 +99,12 @@ function Intro({ onFile, onCamera, err }: { onFile: (b: Blob) => void; onCamera:
       <h1 className="mt-6 text-[2rem] font-bold leading-tight tracking-tight">Side photo</h1>
       <p className="mt-1 text-muted-foreground">Measures where your head and shoulders sit. The photo is processed on this phone, never sent anywhere, and deleted once you have your numbers.</p>
       <ol className="mt-6 list-decimal space-y-3 pl-5 text-base">
-        <li>Tape a sheet of A4 paper upright on a wall as the marker, and stand beside it, shoulder close to the wall.</li>
-        <li>Put the phone level at chest height, 2 to 3 metres away, facing you side-on. Use the timer.</li>
-        <li>Stand as you normally do, look straight ahead, take three relaxed breaths. Do not correct your posture.</li>
-        <li>Stickers on your ear, the bump at the base of your neck, shoulder tip and ankle bone make the taps easier.</li>
+        <li>Once, measure your door with a tape: floor to the top of the inside of the frame. You enter it in the app and it is remembered.</li>
+        <li>Stand sideways in the open doorway, so you are in the same plane as the frame. Face along the wall.</li>
+        <li>Put the phone level at chest height, 2 to 3 metres back, pointing straight at the doorway, with the door top and the floor both in view. Use the timer.</li>
+        <li>Wear a fitted top, hair off the neck, shoes off. Stand as you normally do, look straight ahead, take three relaxed breaths. Do not correct your posture.</li>
       </ol>
-      <p className="mt-4 text-sm text-muted-foreground">This tracks head and shoulder position, not the curve of your spine. Use it to compare month to month, in the same spot with the same clothes.</p>
+      <p className="mt-4 text-sm text-muted-foreground">Nothing is stuck on you and nothing on your body sets the scale: the door frame does. This tracks head and shoulder position, not the curve of your spine. Compare month to month, in the same doorway with the same clothes.</p>
       {err && <p className="mt-3 text-sm text-destructive">{err}</p>}
       <div className="mt-6 space-y-3 pb-4">
         <Button size="lg" className="h-14 w-full text-base" onClick={onCamera}>Take photo with a timer</Button>
@@ -126,8 +134,10 @@ function Guide({ facing, last }: { facing: 1 | -1; last?: PostureRecord['frame']
         </>
       ) : (
         <>
-          {/* marker box on the back side, plumb line, and the four landmarks stacked on it */}
-          <rect x={n(f === 1 ? 0.1 : 0.8)} y={n(0.72)} width={n(0.1)} height={n(0.14)} fill="none" stroke="#f5c542" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          {/* the door frame edges, plumb line, and the four landmarks stacked on it */}
+          <line x1="20" x2="20" y1="3" y2="97" stroke="#f5c542" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <line x1="80" x2="80" y1="3" y2="97" stroke="#f5c542" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+          <line x1="20" x2="80" y1="3" y2="3" stroke="#f5c542" strokeWidth="2" vectorEffect="non-scaling-stroke" />
           <line x1="50" x2="50" y1="8" y2="96" stroke={line} strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
           {[['ear', 0.24], ['shoulder', 0.36], ['hip', 0.58], ['ankle', 0.92]].map(([l, y]) => (
             <g key={l as string}>
@@ -209,7 +219,7 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob)
         </div>
       </div>
       <p className="min-h-10 text-sm text-muted-foreground">
-        {last ? 'Yellow is where the paper was last time and the dashed line is your ankle. Match them, then step in.' : 'Put the paper in the yellow box, stand on the dashed line so ear, shoulder, hip and ankle stack over it, then use the timer.'}
+        {last ? 'Yellow is the door edge from last time and the dashed line is your ankle. Line the door up with it, then step into the doorway.' : 'Fit the door frame to the yellow lines, top and floor in view. Stand in the doorway so ear, shoulder, hip and ankle stack over the dashed line, then use the timer.'}
       </p>
       <div ref={box} className="mt-2 flex justify-center">
         <div className="relative overflow-hidden rounded-lg border bg-black" style={{ width: dim.w, height: dim.h }}>
@@ -231,7 +241,8 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob)
   );
 }
 
-function Mark({ photo, pts, setPts, markerCm, setMarkerCm, facing, setFacing, onMeasure, onBack }: {
+function Mark({ prefilled, confirmed, setConfirmed, photo, pts, setPts, markerCm, setMarkerCm, facing, setFacing, onMeasure, onBack }: {
+  prefilled: boolean; confirmed: boolean; setConfirmed: (v: boolean) => void;
   photo: HTMLCanvasElement; pts: Partial<Record<Key, Pt>>; setPts: (f: (p: Partial<Record<Key, Pt>>) => Partial<Record<Key, Pt>>) => void;
   markerCm: number; setMarkerCm: (n: number) => void; facing: 1 | -1; setFacing: (f: 1 | -1) => void; onMeasure: () => void; onBack: () => void;
 }) {
@@ -294,27 +305,28 @@ function Mark({ photo, pts, setPts, markerCm, setMarkerCm, facing, setFacing, on
   const down = (e: React.PointerEvent) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     const q = toImg(e);
-    const near = STEPS.map((s) => ({ s, p: pts[s.key] })).filter((o) => o.p && Math.hypot((o.p.x - q.x) * k, (o.p.y - q.y) * k) < (next ? 10 : 26)).sort((a, b) => Math.hypot((a.p!.x - q.x), (a.p!.y - q.y)) - Math.hypot((b.p!.x - q.x), (b.p!.y - q.y)))[0];
+    const near = STEPS.map((s) => ({ s, p: pts[s.key] })).filter((o) => o.p && Math.hypot((o.p.x - q.x) * k, (o.p.y - q.y) * k) < (next && confirmed ? 10 : 26)).sort((a, b) => Math.hypot((a.p!.x - q.x), (a.p!.y - q.y)) - Math.hypot((b.p!.x - q.x), (b.p!.y - q.y)))[0];
     if (near) drag.current = near.s.key;
-    else if (next) { drag.current = next.key; setPts((p) => ({ ...p, [next.key]: { x: q.x, y: q.y } })); }
+    else if (next && confirmed) { drag.current = next.key; setPts((p) => ({ ...p, [next.key]: { x: q.x, y: q.y } })); }
     else return;
     setActive(q); drawLoupe(q);
   };
   const move = (e: React.PointerEvent) => {
     if (!drag.current) return;
     const q = toImg(e); const key = drag.current;
+    if (key === 'markerTop' || key === 'markerBottom') setConfirmed(true);
     setPts((p) => ({ ...p, [key]: { x: q.x, y: q.y } })); setActive(q); drawLoupe(q);
   };
   const up = () => { drag.current = null; setActive(null); };
 
-  const ok = placed === STEPS.length && markerCm > 0;
+  const ok = placed === STEPS.length && markerCm > 0 && confirmed;
   return (
     <>
       <div className="mt-4 flex items-baseline justify-between">
-        <h1 className="text-xl font-semibold">{next ? next.label : 'All points set'}</h1>
+        <h1 className="text-xl font-semibold">{!confirmed ? 'Check the door edge' : next ? next.label : 'All points set'}</h1>
         <span className="text-sm text-muted-foreground">{placed} of {STEPS.length}</span>
       </div>
-      <p className="min-h-10 text-sm text-muted-foreground">{next ? next.help : 'Drag any point to fine-tune it. Zoom shows while you drag.'}</p>
+      <p className="min-h-10 text-sm text-muted-foreground">{!confirmed ? 'The yellow points are where the door edge was last time. Drag them onto the edge if they are off, then confirm.' : next ? next.help : 'Drag any point to fine-tune it. Zoom shows while you drag.'}</p>
       <div ref={wrap} className="relative mt-3 flex justify-center">
         <canvas ref={canvas} style={{ width: size.w, height: size.h, touchAction: 'none' }} className="rounded-lg border" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} aria-label="Photo for marking points" />
         {active && (
@@ -323,8 +335,8 @@ function Mark({ photo, pts, setPts, markerCm, setMarkerCm, facing, setFacing, on
         )}
       </div>
       <div className="mt-4 flex items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm">Marker length
-          <input inputMode="decimal" value={markerCm} onChange={(e) => setMarkerCm(Number(e.target.value.replace(',', '.')) || 0)} className="w-20 rounded-lg border bg-background px-2 py-2 text-base tabular-nums" aria-label="Marker length in centimetres" /> cm
+        <label className="flex items-center gap-2 text-sm">Door height
+          <input inputMode="decimal" placeholder="cm" value={markerCm || ''} onChange={(e) => setMarkerCm(Number(e.target.value.replace(',', '.')) || 0)} className="w-20 rounded-lg border bg-background px-2 py-2 text-base tabular-nums" aria-label="Door height in centimetres" /> cm
         </label>
         <div className="flex overflow-hidden rounded-lg border text-sm" role="radiogroup" aria-label="Facing">
           {([[-1, 'Facing left'], [1, 'Facing right']] as const).map(([v, l]) => (
@@ -332,6 +344,8 @@ function Mark({ photo, pts, setPts, markerCm, setMarkerCm, facing, setFacing, on
           ))}
         </div>
       </div>
+      {!confirmed && <Button variant="outline" size="lg" className="mt-4 h-12 w-full text-base" onClick={() => setConfirmed(true)}>They sit on the edge</Button>}
+      {markerCm <= 0 && <p className="mt-3 text-sm text-muted-foreground">Enter your door height in centimetres, measured once from the floor to the top of the inside of the frame.</p>}
       <div className="mt-4 flex gap-3 pb-4">
         <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={placed ? () => { const last = [...STEPS].reverse().find((s) => pts[s.key]); if (last) setPts((p) => { const q = { ...p }; delete q[last.key]; return q; }); } : onBack}>{placed ? 'Undo' : 'Back'}</Button>
         <Button size="lg" className="h-14 flex-[2] text-base" disabled={!ok} onClick={onMeasure}>Measure</Button>
@@ -377,7 +391,7 @@ function Result({ m, onSave, onDiscard }: { m: ReturnType<typeof measurePosture>
               ))}
             </div>
           </section>
-          <p className="mt-4 text-sm text-muted-foreground">The 50° and 3 cm marks are rough rules of thumb, not published cutoffs. Changes under about {RETAKE_NOISE.cva}° or {RETAKE_NOISE.cm} cm are probably just retake noise (my estimate). Take two photos on one day once, to see your own noise. This does not measure the curve of the spine.</p>
+          <p className="mt-4 text-sm text-muted-foreground">The 50° and 3 cm marks are rough rules of thumb, not published cutoffs. Changes under about {RETAKE_NOISE.cva}° or {RETAKE_NOISE.cm} cm are probably just retake noise (my estimate). Standing in the doorway keeps scale errors small. Take two photos on one day once, to see your own noise. This does not measure the curve of the spine.</p>
         </>
       )}
       <div className="mt-6 flex gap-3 pb-4">
