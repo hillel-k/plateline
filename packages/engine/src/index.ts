@@ -11,3 +11,4 @@ export * from './volume';
 export * from './periodization';
 export * from './exercises.seed';
 export * from './presets';
+export * from './baseline';

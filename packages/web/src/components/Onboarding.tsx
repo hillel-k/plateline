@@ -2,10 +2,32 @@ import { useMemo, useState } from 'react';
 import { Check, Minus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { addedLoadLattice, baselineFromMaxReps, prescribe, type Experience } from '@plateline/engine';
 import { ACCESSORIES, DEFAULTS, HINTS, LOAD_KINDS, PRESET_SELECTIONS, SHORT, gymStats, summaryLine, type Selection } from '@/lib/gym';
 
 type Mode = 'onboarding' | 'edit';
 const EDITABLE = ['loop_band', 'assist_band', 'dumbbells', 'kettlebells', 'weighted_belt', 'adjustable_dumbbells'];
+const EXPERIENCE: [Experience, string, string][] = [
+  ['new', 'Just starting', 'Never trained regularly'],
+  ['under_1y', 'Under a year', 'Training on and off or recently started'],
+  ['1_3y', '1 to 3 years', 'Consistent for a while'],
+  ['over_3y', 'More than 3 years', 'Long-term, steady progress is slower'],
+];
+const BASELINES = [
+  { id: 'pushup', label: 'Push-ups', coef: 0.64, start: 10 },
+  { id: 'squat', label: 'Bodyweight squats', coef: 0.65, start: 20 },
+  { id: 'pullup', label: 'Pull-ups', coef: 1, start: 3, needs: 'pullup_bar' },
+] as const;
+
+function startingPoint(coef: number, bodyweight: number, maxReps: number, exp: Experience) {
+  const st = baselineFromMaxReps(coef * bodyweight, maxReps, exp);
+  const rx = prescribe({
+    state: st, day: 2, lattice: addedLoadLattice([]), model: { base: 0, bwCoef: coef, sign: 1 }, bodyweight,
+    target: { repMin: 5, repMax: 25, rir: 2 }, workingIndex: 1, prefs: { weightMatch: true, expandRepRange: true },
+  });
+  return rx.status === 'ok' || rx.status === 'matched' || rx.status === 'expanded' ? rx.reps : null;
+}
+
 const SPLIT: Record<number, string> = {
   2: 'Two full-body workouts',
   3: 'Three full-body workouts',
@@ -87,6 +109,8 @@ export function Onboarding({ mode, sel, setSel, onDone }: { mode: Mode; sel: Sel
   const [step, setStep] = useState(0);
   const [bodyweight, setBodyweight] = useState(75);
   const [days, setDays] = useState(4);
+  const [exp, setExp] = useState<Experience | null>(null);
+  const [maxReps, setMaxReps] = useState<Record<string, number | null>>({});
   const stats = useMemo(() => gymStats(sel), [sel]);
   const editable = Object.keys(sel).filter((k) => EDITABLE.includes(k));
   const steps = mode === 'edit' ? ['gear', 'values'] : ['gear', 'values', 'you', 'ready'];
@@ -118,7 +142,7 @@ export function Onboarding({ mode, sel, setSel, onDone }: { mode: Mode; sel: Sel
         {steps.map((s, i) => <div key={s} className={cn('h-1 flex-1 rounded-full', i < step ? 'bg-foreground/50' : i === step ? 'bg-foreground' : 'bg-border')} />)}
       </div>
 
-      <main className="flex-1 overflow-y-auto px-5 pb-4">
+      <main className="mt-2 flex-1 overflow-y-auto px-5 pb-4">
         {cur === 'gear' && (
           <>
             <h1 className="mt-4 text-[2rem] font-bold leading-tight tracking-tight">What do you train with?</h1>
@@ -173,6 +197,18 @@ export function Onboarding({ mode, sel, setSel, onDone }: { mode: Mode; sel: Sel
               </div>
             </section>
             <section className="mt-8">
+              <h2 className="text-sm text-muted-foreground">How long have you trained consistently?</h2>
+              <div className="mt-1 divide-y border-y" role="radiogroup" aria-label="Training experience">
+                {EXPERIENCE.map(([id, label, hint]) => (
+                  <button key={id} role="radio" aria-checked={exp === id} onClick={() => setExp(id)} className="flex w-full items-center justify-between py-3 text-left active:bg-muted/50">
+                    <div><div className="font-medium">{label}</div><div className="text-sm text-muted-foreground">{hint}</div></div>
+                    <span className={cn('flex size-6 shrink-0 items-center justify-center rounded-full border', exp === id ? 'border-foreground bg-foreground text-background' : 'border-muted-foreground/60')}>{exp === id && <Check className="size-4" strokeWidth={3} />}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">Sets how fast the app expects you to improve at first. It corrects itself from your real sets.</p>
+            </section>
+            <section className="mt-8">
               <h2 className="text-sm text-muted-foreground">Workouts per week</h2>
               <div className="mt-3 grid grid-cols-5 gap-2" role="radiogroup" aria-label="Workouts per week">
                 {[2, 3, 4, 5, 6].map((d) => (
@@ -181,6 +217,28 @@ export function Onboarding({ mode, sel, setSel, onDone }: { mode: Mode; sel: Sel
               </div>
               <p className="mt-3 text-sm text-muted-foreground">Suggested split: {SPLIT[days]}.</p>
             </section>
+            <section className="mt-8">
+              <h2 className="text-sm text-muted-foreground">Quick baseline, optional</h2>
+              <p className="text-sm text-muted-foreground">Most reps in a row with good form. This gives you a real first target instead of a guess.</p>
+              <div className="mt-1 divide-y border-y">
+                {BASELINES.filter((b) => !('needs' in b) || b.needs in sel).map((b) => {
+                  const v = maxReps[b.id] ?? null;
+                  return (
+                    <div key={b.id} className="flex items-center justify-between py-2">
+                      <span>{b.label}</span>
+                      {v === null ? (
+                        <button className="py-2 pl-4 text-sm underline underline-offset-4" onClick={() => setMaxReps({ ...maxReps, [b.id]: b.start })}>Add</button>
+                      ) : (
+                        <div className="flex items-center gap-1">
+                          <Stepper value={v} min={1} unit="reps" onChange={(n) => setMaxReps({ ...maxReps, [b.id]: n })} label={b.label} />
+                          <button className="flex size-9 items-center justify-center text-muted-foreground" aria-label={`Clear ${b.label}`} onClick={() => setMaxReps({ ...maxReps, [b.id]: null })}><X className="size-4" /></button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           </>
         )}
 
@@ -188,10 +246,27 @@ export function Onboarding({ mode, sel, setSel, onDone }: { mode: Mode; sel: Sel
           <>
             <h1 className="mt-4 text-[2rem] font-bold leading-tight tracking-tight">Ready</h1>
             <div className="mt-6 divide-y border-y">
-              {[['Equipment', summaryLine(sel)], ['Body weight', `${bodyweight} kg`], ['Workouts', `${days} a week`], ['Exercises available', `${stats.available} of ${stats.total}`]].map(([l, v]) => (
+              {[['Equipment', summaryLine(sel)], ['Body weight', `${bodyweight} kg`], ['Training history', EXPERIENCE.find(([id]) => id === exp)?.[1] ?? 'Not set'], ['Workouts', `${days} a week`], ['Exercises available', `${stats.available} of ${stats.total}`]].map(([l, v]) => (
                 <div key={l} className="flex items-baseline justify-between gap-4 py-3"><span className="text-muted-foreground">{l}</span><span className="text-right font-medium">{v}</span></div>
               ))}
             </div>
+            {BASELINES.some((b) => maxReps[b.id] != null) && (
+              <section className="mt-6">
+                <h2 className="text-sm text-muted-foreground">Your first targets</h2>
+                <div className="mt-1 divide-y border-y">
+                  {BASELINES.filter((b) => maxReps[b.id] != null).map((b) => {
+                    const r = startingPoint(b.coef, bodyweight, maxReps[b.id]!, exp ?? 'under_1y');
+                    return (
+                      <div key={b.id} className="flex items-baseline justify-between py-3">
+                        <span>{b.label}</span>
+                        <span className="font-medium">{r ? `about ${r} reps at effort 8` : 'You choose a starting load'}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-sm text-muted-foreground">From your best set, assuming you stopped about one rep short of failure.</p>
+              </section>
+            )}
             <p className="mt-4 text-sm text-muted-foreground">The first time you do a lift, you pick a starting load and rate the effort. Targets are rough until you have done each lift twice, then they sharpen with every set.</p>
             <p className="mt-3 text-sm text-muted-foreground">Prototype: the next screen shows a sample program, not one generated from these answers.</p>
           </>
