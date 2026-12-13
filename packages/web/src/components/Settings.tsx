@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { askPermission, notify, remindersSupported } from '@/lib/reminders';
-import { Moon, Sun } from 'lucide-react';
+import { Moon, RefreshCw, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Stepper } from '@/components/Onboarding';
 import { Switch } from '@/components/Bits';
@@ -63,7 +63,23 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
   const [dark, toggle] = useTheme();
   const [confirm, setConfirm] = useState(false);
   const [pk, setPk] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<Tab>('training');
+
+  const forceRefresh = async () => {
+    setRefreshing(true);
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      }
+    } catch { /* ignore */ }
+    window.location.reload();
+  };
   const [perm, setPerm] = useState<string>(remindersSupported() ? Notification.permission : 'unsupported');
   const rem = profile.reminders;
   const st = profile.settings;
@@ -195,10 +211,18 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
             {(() => {
               const r = releaseTag(__BUILD__);
               return (
-                <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold', r.cls)}>
+                <button
+                  type="button"
+                  onClick={() => void forceRefresh()}
+                  disabled={refreshing}
+                  aria-label="Refresh app"
+                  title="Tap to refresh app and check for updates"
+                  className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-opacity active:opacity-70', r.cls)}
+                >
                   <span className="size-1.5 rounded-full bg-current" />
                   {r.name}
-                </span>
+                  <RefreshCw className={cn('ml-0.5 size-3 opacity-75', refreshing && 'animate-spin')} />
+                </button>
               );
             })()}
           </Row>

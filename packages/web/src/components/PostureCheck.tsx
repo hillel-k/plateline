@@ -138,6 +138,10 @@ function Intro({ onFile, onCamera, err }: { onFile: (b: Blob) => void; onCamera:
   );
 }
 
+const SILHOUETTE_BODY =
+  'M49,11 C55,11 58,15 58,19 L61,22.5 L58.5,24 L58.5,27.5 C58,29.5 56,30.5 54,30.5 L54,35.5 C57.5,37.5 60.5,42 59.5,51 C58.5,58 57,63 57.5,71 C58,78 59,84 58.5,91 L41.5,91 C40,84 39,77 40.5,69 C41.5,62 41.5,56 40.5,49 C39.5,42 41,37 44.5,35.5 L44.5,31 C42,29 41,25 41.5,20 C42,14.5 44.5,11 49,11 Z';
+const SILHOUETTE_ARM = 'M48.5,40.5 C47.5,49 47.5,56 47.5,61 C47.5,68 47.5,75 47.5,81';
+
 /** Waist-up side silhouette guide in 0..100 coordinates, flipped by facing. */
 function Guide({ facing, last }: { facing: 1 | -1; last?: PostureRecord['frame'] }) {
   const f = facing;
@@ -148,20 +152,16 @@ function Guide({ facing, last }: { facing: 1 | -1; last?: PostureRecord['frame']
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full" aria-hidden>
       {/* level horizon */}
-      <line x1="0" x2="100" y1="50" y2="50" stroke="rgba(255,255,255,0.2)" strokeWidth="0.4" strokeDasharray="1.5 1.5" vectorEffect="non-scaling-stroke" />
+      <line x1="0" x2="100" y1="50" y2="50" stroke="rgba(255,255,255,0.16)" strokeWidth="0.4" strokeDasharray="1.5 1.5" vectorEffect="non-scaling-stroke" />
       {/* vertical plumb line */}
-      <line x1="50" x2="50" y1="6" y2="96" stroke="rgba(255,255,255,0.45)" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-      <g transform={tx} fill="none" strokeLinecap="round" strokeLinejoin="round">
-        {/* waist-up side profile silhouette */}
-        <ellipse cx="52" cy="22" rx="7.5" ry="9.5" stroke="rgba(255,255,255,0.55)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
-        {/* nose cue showing facing direction */}
-        <polyline points="59.5,20 62,23 59,25" stroke="rgba(255,255,255,0.55)" strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
-        {/* neck + torso + hip */}
-        <path d="M47,31 L46,37 C41,39 39,46 40,58 L41,88 L59,88 L60,60 C61,46 58,39 54,37 L54,31" stroke="rgba(255,255,255,0.55)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+      <line x1="50" x2="50" y1="6" y2="96" stroke="rgba(255,255,255,0.4)" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+      <g transform={tx} strokeLinecap="round" strokeLinejoin="round">
+        {/* subtle filled waist-up side profile silhouette */}
+        <path d={SILHOUETTE_BODY} fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.65)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
         {/* hanging near arm (forearm reference) */}
-        <path d="M49,40 L48,60 L48,80" stroke="#f5c542" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
-        <circle cx="48" cy="60" r="1.3" fill="#f5c542" />
-        <circle cx="48" cy="80" r="1.3" fill="#f5c542" />
+        <path d={SILHOUETTE_ARM} fill="none" stroke="#f5c542" strokeWidth="2.2" vectorEffect="non-scaling-stroke" />
+        <circle cx="47.5" cy="61" r="1.4" fill="#f5c542" />
+        <circle cx="47.5" cy="81" r="1.4" fill="#f5c542" />
       </g>
       {g && (
         <>
@@ -180,7 +180,6 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
   const stream = useRef<MediaStream | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const [front, setFront] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const [dim, setDim] = useState({ w: 340, h: 453 });
   const [tilt, setTilt] = useState<{ pitch: number; roll: number } | null>(null);
@@ -198,14 +197,14 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
     stop();
     (async () => {
       try {
-        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1920 } }, audio: false });
+        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1920 } }, audio: false });
         if (dead) { s.getTracks().forEach((t) => t.stop()); return; }
         stream.current = s;
         if (video.current) { video.current.srcObject = s; await video.current.play().catch(() => {}); fit(); }
       } catch { setMsg('The camera is not available here. You can choose a photo instead.'); }
     })();
     return () => { dead = true; stop(); };
-  }, [front]);
+  }, []);
 
   // Phone level: pitch (beta - 90) and in-plane roll (gamma)
   useEffect(() => {
@@ -226,7 +225,11 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
       const v = video.current;
       if (v && v.videoWidth) {
         const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
-        c.getContext('2d')!.drawImage(v, 0, 0);
+        const g = c.getContext('2d')!;
+        // Mirror horizontally to match the natural front-facing preview
+        g.translate(c.width, 0);
+        g.scale(-1, 1);
+        g.drawImage(v, 0, 0);
         try { navigator.vibrate?.(100); } catch { /* ignore */ }
         const roll = tiltRef.current?.roll ?? 0;
         c.toBlob((b) => { stop(); if (b) onShot(b, roll); }, 'image/jpeg', 0.92);
@@ -255,7 +258,7 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
       </p>
       <div ref={box} className="mt-2 flex justify-center">
         <div className="relative overflow-hidden rounded-lg border bg-black" style={{ width: dim.w, height: dim.h }}>
-          <video ref={video} playsInline muted onLoadedMetadata={fit} className="size-full object-contain" />
+          <video ref={video} playsInline muted onLoadedMetadata={fit} className="size-full -scale-x-100 object-contain" />
           <Guide facing={facing} last={last} />
           {left !== null && <div className="absolute inset-0 flex items-center justify-center text-[6rem] font-bold text-white/90">{left}</div>}
         </div>
@@ -270,7 +273,6 @@ function Camera({ onShot, onBack, facing, setFacing, last }: { onShot: (b: Blob,
       {msg && <p className="mt-2 text-sm text-destructive">{msg}</p>}
       <div className="mt-3 flex gap-3 pb-4">
         <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={() => { stop(); onBack(); }}>Back</Button>
-        <Button variant="outline" size="lg" className="h-14 flex-1 text-base" onClick={() => setFront((f) => !f)}>Flip</Button>
         <Button size="lg" className="h-14 flex-[2] text-base" disabled={left !== null || !!msg} onClick={() => setLeft(10)}>Start 10 s</Button>
       </div>
     </>
@@ -284,11 +286,9 @@ function LandmarkPreview({ active, facing }: { active: Key; facing: 1 | -1 }) {
   return (
     <div className="shrink-0 rounded-lg border bg-card/60 p-1.5" aria-hidden="true">
       <svg viewBox="0 0 100 100" className="h-16 w-14">
-        <g transform={tx} fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <ellipse cx="52" cy="22" rx="8" ry="10" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
-          <polyline points="60,20 63,23 60,25" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />
-          <path d="M46,32 L45,37 C40,39 38,46 39,58 L40,89 L60,89 L61,60 C62,46 59,39 54,37 L54,32" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
-          <path d="M49,40 L48,60 L48,80" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
+        <g transform={tx} strokeLinecap="round" strokeLinejoin="round">
+          <path d={SILHOUETTE_BODY} fill="currentColor" fillOpacity="0.06" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
+          <path d={SILHOUETTE_ARM} fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2.5" />
           <circle cx={px} cy={py} r="10" fill={s.color} fillOpacity="0.25" stroke={s.color} strokeWidth="2" />
           <circle cx={px} cy={py} r="4" fill={s.color} />
         </g>
