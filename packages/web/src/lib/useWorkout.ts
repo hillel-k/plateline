@@ -4,6 +4,7 @@ import {
   type ExerciseState, type FixOption, type LatticeEntry, type LoggedSet, type Prescription, type Target,
 } from '@plateline/engine';
 import type { DemoExercise } from './demo';
+import { haptic } from './haptics';
 import { getProfile } from './profile';
 
 export interface LoggedRow {
@@ -106,12 +107,33 @@ export function ladderTable(run: Run): { label: string; ext: number; reps: numbe
     .filter((r) => r.reps >= 1 && r.reps <= 40);
 }
 
-export function useWorkout(defs: DemoExercise[]) {
-  const [exIdx, setExIdx] = useState(0);
-  const [runs, setRuns] = useState<Run[]>(() => freshRuns(defs));
-  const [restEndsAt, setRestEndsAt] = useState<number | null>(null);
+const RUNS_KEY = 'plateline.workoutRuns.v1';
+export function clearActiveWorkout() {
+  try { localStorage.removeItem(RUNS_KEY); } catch { /* ignore */ }
+}
+function loadSavedRuns(key: string | undefined): { exIdx: number; runs: Run[]; restEndsAt: number | null; finished: boolean } | null {
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(RUNS_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    if (d && d.key === key && Array.isArray(d.runs) && d.runs.length > 0) return d;
+  } catch { /* ignore */ }
+  return null;
+}
+
+export function useWorkout(defs: DemoExercise[], sessionKey?: string) {
+  const saved = useMemo(() => loadSavedRuns(sessionKey), [sessionKey]);
+  const [exIdx, setExIdx] = useState(() => Math.min(saved?.exIdx ?? 0, Math.max(0, (saved?.runs ?? defs).length - 1)));
+  const [runs, setRuns] = useState<Run[]>(() => saved?.runs ?? freshRuns(defs));
+  const [restEndsAt, setRestEndsAt] = useState<number | null>(() => saved?.restEndsAt ?? null);
   const [undo, setUndo] = useState<Snapshot | null>(null);
-  const [finished, setFinished] = useState(false);
+  const [finished, setFinished] = useState(() => saved?.finished ?? false);
+
+  useEffect(() => {
+    if (!sessionKey) return;
+    try { localStorage.setItem(RUNS_KEY, JSON.stringify({ key: sessionKey, exIdx, runs, restEndsAt, finished })); } catch { /* ignore */ }
+  }, [sessionKey, exIdx, runs, restEndsAt, finished]);
 
   const run = runs[exIdx]!;
   const rx = useMemo(() => prescriptionFor(run), [run]);
@@ -154,6 +176,7 @@ export function useWorkout(defs: DemoExercise[]) {
 
   const logSet = useCallback(
     (ext: number, label: string, reps: number, rir: number, asPlanned: boolean) => {
+      haptic(15);
       setUndo({ exIdx, runs, rest: restEndsAt });
       const j = run.logged.length + 1;
       const set: LoggedSet = { seq: Date.now(), day: 0, ext, reps, rir, type: 'standard', workingIndex: j };
@@ -203,12 +226,13 @@ export function useWorkout(defs: DemoExercise[]) {
   }, [exIdx, runs.length]);
 
   const restart = useCallback(() => {
+    clearActiveWorkout();
     setRuns(freshRuns(defs));
     setExIdx(0);
     setRestEndsAt(null);
     setUndo(null);
     setFinished(false);
-  }, []);
+  }, [defs]);
 
   // a fix the user already accepted for this exercise is re-applied silently on later sets
   useEffect(() => {

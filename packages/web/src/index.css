@@ -84,7 +84,8 @@
   * { @apply border-border outline-ring/50; }
   html, body, #root { height: 100%; overflow: hidden; overscroll-behavior: none; }
   html { -webkit-tap-highlight-color: transparent; }
-  body { @apply bg-background text-foreground antialiased; touch-action: manipulation; }
+  body { @apply bg-background text-foreground antialiased select-none; touch-action: manipulation; -webkit-user-select: none; }
+  input, textarea, [contenteditable] { user-select: text; -webkit-user-select: text; }
   input { font-size: 16px; }
 }
 

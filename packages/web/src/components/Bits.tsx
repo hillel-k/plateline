@@ -1,6 +1,7 @@
 import { Minus, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Switch as UiSwitch } from '@/components/ui/switch';
+import { haptic } from '@/lib/haptics';
 import { cn } from '@/lib/utils';
 
 export function RepsStepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
@@ -43,7 +44,7 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
             role="radio"
             aria-checked={sel === e}
             aria-label={`Effort ${e}`}
-            onClick={() => onChange(sel === e ? null : effortToRir(e))}
+            onClick={() => { haptic(10); onChange(sel === e ? null : effortToRir(e)); }}
             className="group flex h-12 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <span

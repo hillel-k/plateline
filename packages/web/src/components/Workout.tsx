@@ -136,8 +136,8 @@ function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescrip
   );
 }
 
-export function Workout({ name, defs, onExit, swap }: { name: string; defs: DemoExercise[]; onExit: (runs: Run[] | null) => void; swap?: SwapApi }) {
-  const w = useWorkout(defs);
+export function Workout({ name, defs, sessionKey, onExit, swap }: { name: string; defs: DemoExercise[]; sessionKey?: string; onExit: (runs: Run[] | null) => void; swap?: SwapApi }) {
+  const w = useWorkout(defs, sessionKey);
   const [sheet, setSheet] = useState(false);
   const origin = useRef<Record<number, string>>({});
   const { run, rx, done } = w;
