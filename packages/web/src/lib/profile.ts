@@ -111,11 +111,46 @@ export const DEFAULT_PROFILE: Profile = {
 };
 
 const KEY = 'plateline.v1';
-function load(): Profile {
+const BAK_KEY = 'plateline.v1.bak';
+
+const asObj = <T extends Record<string, unknown>>(v: unknown, fallback: T): T =>
+  v && typeof v === 'object' && !Array.isArray(v) ? (v as T) : fallback;
+
+/** Safely normalize/migrate any saved or server-synced profile to the current schema. */
+export function migrateProfile(raw: unknown): Profile {
+  const p = asObj<Partial<Profile>>(raw, {});
+  return {
+    ...DEFAULT_PROFILE,
+    ...p,
+    settings: { ...DEFAULT_PROFILE.settings, ...asObj(p.settings, {}) },
+    reminders: { ...DEFAULT_PROFILE.reminders, ...asObj(p.reminders, {}) },
+    maxReps: asObj(p.maxReps, {}),
+    states: asObj(p.states, {}),
+    strength: asObj(p.strength, {}),
+    doneOn: asObj(p.doneOn, {}),
+    history: asObj(p.history, {}),
+    swaps: asObj(p.swaps, {}),
+    completed: Array.isArray(p.completed) ? p.completed : [],
+    recent: Array.isArray(p.recent) ? p.recent : [],
+    postureChecks: Array.isArray(p.postureChecks) ? p.postureChecks : [],
+  };
+}
+
+function saveLocal(p: Profile): void {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_PROFILE, ...JSON.parse(raw), settings: { ...DEFAULT_PROFILE.settings, ...(JSON.parse(raw).settings ?? {}) } };
-  } catch { /* storage unavailable or corrupt: start fresh */ }
+    const json = JSON.stringify(p);
+    localStorage.setItem(KEY, json);
+    if (p.onboarded) localStorage.setItem(BAK_KEY, json);
+  } catch { /* ignore */ }
+}
+
+function load(): Profile {
+  for (const k of [KEY, BAK_KEY]) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (raw) return migrateProfile(JSON.parse(raw));
+    } catch { /* try backup or start fresh */ }
+  }
   return DEFAULT_PROFILE;
 }
 
@@ -124,18 +159,21 @@ const subs = new Set<(p: Profile) => void>();
 
 export function updateProfile(patch: Partial<Profile> | ((p: Profile) => Partial<Profile>)) {
   state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) };
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
+  saveLocal(state);
   subs.forEach((f) => f(state));
 }
 /** Replace the whole profile with one from the server. Not pushed back. */
 export function replaceProfile(p: Partial<Profile>) {
-  state = { ...DEFAULT_PROFILE, ...p, settings: { ...DEFAULT_PROFILE.settings, ...(p.settings ?? {}) } };
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ }
+  state = migrateProfile(p);
+  saveLocal(state);
   subs.forEach((f) => f(state));
 }
 export const onProfileChange = (f: (p: Profile) => void) => { subs.add(f); return () => void subs.delete(f); };
 export function resetProfile() {
-  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+  try {
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(BAK_KEY);
+  } catch { /* ignore */ }
   state = DEFAULT_PROFILE;
   subs.forEach((f) => f(state));
 }

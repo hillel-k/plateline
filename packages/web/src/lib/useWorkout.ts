@@ -118,7 +118,13 @@ function loadSavedRuns(key: string | undefined): { exIdx: number; runs: Run[]; r
     const raw = localStorage.getItem(RUNS_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw);
-    if (d && d.key === key && Array.isArray(d.runs) && d.runs.length > 0) return d;
+    const valid =
+      d &&
+      d.key === key &&
+      Array.isArray(d.runs) &&
+      d.runs.length > 0 &&
+      d.runs.every((r: Run) => r?.def?.id && r?.st && Array.isArray(r?.lattice) && Array.isArray(r?.logged));
+    if (valid) return d;
   } catch { /* ignore */ }
   return null;
 }
