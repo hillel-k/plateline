@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, Moon, Sun } from 'lucide-react';
+import { ArrowLeftRight, Bell, Check, ChevronLeft, ChevronRight, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import type { FixOption, Prescription } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
@@ -9,9 +9,19 @@ import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } f
 import type { DemoExercise } from '@/lib/demo';
 import { getProfile } from '@/lib/profile';
 import { soundCues } from '@/lib/sound';
+import { tts, useTtsMuted } from '@/lib/tts';
+import { askPermission, remindersSupported } from '@/lib/reminders';
+import {
+  cancelWorkoutTimer,
+  clearWorkoutNotification,
+  scheduleWorkoutTimer,
+  showWorkoutNotification,
+  updateMediaSession,
+} from '@/lib/workoutNotify';
 import { useTheme } from '@/lib/theme';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import { Mobility } from '@/components/Mobility';
+import { ExerciseAnimationStage } from '@/components/Pose';
 import type { SwapApi } from '@/lib/swap';
 
 type Ok = Extract<Prescription, { status: 'ok' | 'matched' | 'expanded' }>;
@@ -29,11 +39,11 @@ function fixLabel(o: FixOption): { title: string; sub: string } {
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-function alertRestOver() {
+function alertRestOver(muted: boolean) {
   try { navigator.vibrate?.([200, 100, 200]); } catch { /* unsupported */ }
+  if (muted) return;
   soundCues.unlock();
-  soundCues.tone(880, 180, 0.2, 0);
-  soundCues.tone(880, 180, 0.2, 220);
+  soundCues.doubleDing();
 }
 
 function useNow() {
@@ -136,6 +146,8 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
   const [reps, setReps] = useState(10);
   const [rir, setRir] = useState<number | null>(null);
   const [dark, toggleTheme] = useTheme();
+  const [muted, toggleMute] = useTtsMuted();
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(() => (remindersSupported() ? Notification.permission : 'denied'));
   const [workStart, setWorkStart] = useState(Date.now());
   const [changing, setChanging] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -161,17 +173,115 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
 
   const prevResting = useRef(false);
   const restingNow = !!w.restEndsAt && now < w.restEndsAt && !w.done;
+  const anyLogged = w.runs.some((r) => r.logged.length > 0);
+  const inMainWorkout = !w.finished && (w.warmUpDone || anyLogged);
+  const nextLabel = isOk(rx) && !free && !repOnly
+    ? `Next: ${rx.reps} reps, ${loadText(run.def.kind, rx.entry.label, rx.entry.ext)}`
+    : `Set ${j} of ${run.def.sets}`;
+
+  // Background audio keepalive + Service Worker notification action bridge
   useEffect(() => {
-    if (prevResting.current && !restingNow && w.restEndsAt && Date.now() >= w.restEndsAt) if (getProfile().settings.alerts) alertRestOver();
+    if (!inMainWorkout || w.done) {
+      soundCues.setBackgroundKeepAlive(false);
+      updateMediaSession('', '', false);
+      if (w.finished) void clearWorkoutNotification();
+      return;
+    }
+    soundCues.setBackgroundKeepAlive(true);
+    const onSwMsg = (e: MessageEvent) => {
+      if (e.data?.type !== 'WORKOUT_NOTIFICATION_ACTION') return;
+      if (e.data.action === 'skip-rest') w.setRestEndsAt(null);
+      else if (e.data.action === 'add-15') w.adjustRest(15);
+    };
+    navigator.serviceWorker?.addEventListener('message', onSwMsg);
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', onSwMsg);
+    };
+  }, [inMainWorkout, w.done, w.finished, w.setRestEndsAt, w.adjustRest]);
+
+  useEffect(() => () => {
+    soundCues.setBackgroundKeepAlive(false);
+    updateMediaSession('', '', false);
+    void clearWorkoutNotification();
+  }, []);
+
+  // State change dings + SW rest timer scheduling
+  useEffect(() => {
+    if (!inMainWorkout) {
+      prevResting.current = restingNow;
+      return;
+    }
+    const alertsOn = getProfile().settings.alerts;
+    if (!prevResting.current && restingNow && w.restEndsAt) {
+      if (alertsOn && !muted) {
+        soundCues.unlock();
+        soundCues.ding();
+      }
+      scheduleWorkoutTimer(w.restEndsAt, `${run.def.name} · Go!`, nextLabel);
+      void showWorkoutNotification({
+        title: `Resting · ${mmss(Math.max(0, Math.ceil((w.restEndsAt - Date.now()) / 1000)))}`,
+        body: `${run.def.name} — ${nextLabel}`,
+        resting: true,
+        alert: false,
+      });
+    } else if (prevResting.current && !restingNow) {
+      cancelWorkoutTimer();
+      const expired = !!w.restEndsAt && Date.now() >= w.restEndsAt;
+      if (alertsOn) {
+        if (expired) alertRestOver(muted);
+        else if (!muted) { soundCues.unlock(); soundCues.ding(); }
+      }
+      void showWorkoutNotification({
+        title: `${run.def.name} · Working`,
+        body: `Set ${j} of ${run.def.sets}`,
+        resting: false,
+        alert: true,
+      });
+    }
     prevResting.current = restingNow;
-  }, [restingNow, w.restEndsAt, w.done]);
+  }, [restingNow, w.restEndsAt, inMainWorkout, muted, run.def.name, run.def.sets, j, nextLabel]);
+
+  // Live timer updates to Android notification & MediaSession
+  const lastNotifTick = useRef(0);
+  useEffect(() => {
+    if (!inMainWorkout || w.done) return;
+    const sec = Math.floor(now / 1000);
+    if (sec === lastNotifTick.current) return;
+    lastNotifTick.current = sec;
+
+    const restSec = w.restEndsAt ? Math.max(0, Math.ceil((w.restEndsAt - now) / 1000)) : 0;
+    const workSec = Math.max(0, Math.floor((now - (w.restEndsAt && now >= w.restEndsAt ? w.restEndsAt : workStart)) / 1000));
+    const stateTitle = restingNow ? `Resting · ${mmss(restSec)}` : `Working · ${mmss(workSec)}`;
+
+    updateMediaSession(stateTitle, `${run.def.name} · Set ${j}/${run.def.sets}`, true);
+
+    const step = restingNow ? 2 : 10;
+    if (sec % step === 0 && notifPerm === 'granted') {
+      void showWorkoutNotification({
+        title: `${run.def.name} · ${stateTitle}`,
+        body: restingNow ? nextLabel : `Set ${j} of ${run.def.sets}`,
+        resting: restingNow,
+        alert: false,
+      });
+    }
+  }, [now, inMainWorkout, w.done, restingNow, w.restEndsAt, workStart, run.def.name, run.def.sets, j, nextLabel, notifPerm]);
+
   useEffect(() => {
     let lock: { release: () => Promise<void> } | null = null;
     (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<typeof lock> } }).wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
     return () => { lock?.release().catch(() => {}); };
   }, []);
 
-  const anyLogged = w.runs.some((r) => r.logged.length > 0);
+  const spokenExKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!inMainWorkout || done) return;
+    const exKey = `${w.exIdx}:${run.def.id}`;
+    if (spokenExKey.current === exKey) return;
+    spokenExKey.current = exKey;
+    tts.speak(run.def.name);
+  }, [inMainWorkout, done, w.exIdx, run.def.id, run.def.name]);
+  useEffect(() => () => tts.stop(), []);
+
   if (w.finished) return <Summary w={w} swap={swap} onExit={onExit} />;
   if (!w.warmUpDone && !anyLogged) {
     return <Mobility minutes={5} workoutName={name} onSkipToWorkout={w.finishWarmUp} onExit={() => onExit(null)} />;
@@ -205,6 +315,16 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
         <span className="flex items-center">
           {anyLogged && <button onClick={w.finishNow} className="px-3 py-3 text-sm text-muted-foreground">Finish now</button>}
           <button onClick={() => (anyLogged ? setConfirmLeave(true) : onExit(null))} className="px-3 py-3 text-sm text-muted-foreground">Leave</button>
+          {remindersSupported() && notifPerm === 'default' && (
+            <button
+              onClick={() => { void askPermission().then(setNotifPerm); }}
+              aria-label="Enable timer notifications"
+              className="p-2 text-muted-foreground"
+            >
+              <Bell className="size-5" />
+            </button>
+          )}
+          <button onClick={toggleMute} aria-label={muted ? 'Unmute voice' : 'Mute voice'} className="p-2 text-muted-foreground">{muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}</button>
           <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
         </span>
       </header>
@@ -224,42 +344,86 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
             <div key={r.def.id} className={cn('h-1 flex-1 rounded-full', i < w.exIdx ? 'bg-foreground/50' : i === w.exIdx ? 'bg-foreground' : 'bg-border')} />
           ))}
         </div>
-        <div className="mt-3 flex items-start justify-between gap-2 [@media(max-height:700px)]:mt-2">
-          <h1 className="text-[2rem] font-bold leading-tight tracking-tight [@media(max-height:700px)]:text-2xl">
-            {swap ? <button className="text-left" onClick={() => setSheet(true)} aria-label={`${run.def.name}, details and swap`}>{run.def.name}</button> : run.def.name}
-          </h1>
-          {swap && <button onClick={() => setSheet(true)} aria-label="Swap exercise" className="-mr-2 mt-1 shrink-0 p-2 text-muted-foreground"><ArrowLeftRight className="size-5" /></button>}
-        </div>
-        {swap && (
-          <ExerciseSheet
-            id={run.def.id} open={sheet} onOpenChange={setSheet} session
-            api={{ ...swap, restore: (id) => { swap.restore(id); const nd = swap.make(run.def, id); if (nd) w.replaceCurrent(nd); } }} canSwap={run.logged.length === 0}
-            onPick={(to, always) => {
-              const nd = swap.make(run.def, to);
-              if (!nd) return;
-              const from = origin.current[w.exIdx] ?? run.def.id;
-              origin.current[w.exIdx] = from;
-              if (always) swap.always(from, to);
-              w.replaceCurrent(nd);
-            }}
-          />
-        )}
-        <p className="text-sm text-muted-foreground [@media(max-height:600px)]:hidden">{repOnly ? 'Rep & control focus · bodyweight' : lastTimeText(run)}</p>
-        {run.def.cue && <p className="mt-2 text-sm leading-snug text-muted-foreground/80 [@media(max-height:700px)]:hidden">{run.def.cue}</p>}
-
-        <div className="mt-5 flex items-end justify-between border-b pb-4 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:pb-3">
-          <div>
-            <div className="text-sm font-medium text-muted-foreground">{done ? 'Done' : resting ? 'Resting' : 'Working'}</div>
-            <div className={cn('text-5xl font-semibold tabular-nums leading-none [@media(max-height:700px)]:text-4xl', resting && restLeft <= 5 && 'animate-pulse')}>{done ? '–:––' : mmss(resting ? restLeft : workSecs)}</div>
-            {resting && planned && <div className="mt-2 text-sm text-muted-foreground">Next: {planned.reps} reps, {loadText(run.def.kind, planned.entry.label, planned.entry.ext)}</div>}
+        <div className="mt-3 rounded-2xl border bg-card p-4 shadow-sm [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:p-3">
+          <div className="flex items-start justify-between gap-2">
+            <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight [@media(max-height:700px)]:text-2xl">
+              {swap ? <button className="text-left" onClick={() => setSheet(true)} aria-label={`${run.def.name}, details and swap`}>{run.def.name}</button> : run.def.name}
+            </h1>
+            {swap && <button onClick={() => setSheet(true)} aria-label="Swap exercise" className="-mr-1 shrink-0 p-1.5 text-muted-foreground"><ArrowLeftRight className="size-5" /></button>}
           </div>
-          {resting && (
-            <div className="flex items-center gap-2 text-sm">
-              <button onClick={() => w.adjustRest(-15)} className="h-10 min-w-12 rounded-lg border px-3 tabular-nums active:bg-muted/50" aria-label="15 seconds less rest">−15</button>
-              <button onClick={() => w.adjustRest(15)} className="h-10 min-w-12 rounded-lg border px-3 tabular-nums active:bg-muted/50" aria-label="15 seconds more rest">+15</button>
-              <button className="-my-3 py-3 pl-2 text-muted-foreground underline underline-offset-4" onClick={() => w.setRestEndsAt(null)}>Skip</button>
+          {swap && (
+            <ExerciseSheet
+              id={run.def.id} open={sheet} onOpenChange={setSheet} session
+              api={{ ...swap, restore: (id) => { swap.restore(id); const nd = swap.make(run.def, id); if (nd) w.replaceCurrent(nd); } }} canSwap={run.logged.length === 0}
+              onPick={(to, always) => {
+                const nd = swap.make(run.def, to);
+                if (!nd) return;
+                const from = origin.current[w.exIdx] ?? run.def.id;
+                origin.current[w.exIdx] = from;
+                if (always) swap.always(from, to);
+                w.replaceCurrent(nd);
+              }}
+            />
+          )}
+
+          <div className={cn(
+            'mt-3 flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition-colors',
+            done
+              ? 'border-border bg-muted/30'
+              : resting
+                ? 'border-amber-500/40 bg-amber-500/10'
+                : 'border-emerald-500/40 bg-emerald-500/10',
+          )}>
+            <div>
+              <div className={cn(
+                'flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider',
+                done
+                  ? 'text-muted-foreground'
+                  : resting
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400',
+              )}>
+                <span className={cn(
+                  'inline-block size-2 rounded-full',
+                  done ? 'bg-muted-foreground' : resting ? 'bg-amber-500' : 'bg-emerald-500',
+                )} />
+                {done ? 'Done' : resting ? 'Resting' : 'Working'}
+              </div>
+              <div className={cn(
+                'mt-0.5 text-4xl font-bold tabular-nums leading-none [@media(max-height:700px)]:text-3xl',
+                done
+                  ? 'text-muted-foreground'
+                  : resting
+                    ? (restLeft <= 5 ? 'animate-pulse text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400')
+                    : 'text-emerald-600 dark:text-emerald-400',
+              )}>
+                {done ? '–:––' : mmss(resting ? restLeft : workSecs)}
+              </div>
+              {resting && planned && (
+                <div className="mt-1.5 text-xs text-muted-foreground">
+                  Next: {planned.reps} reps, {loadText(run.def.kind, planned.entry.label, planned.entry.ext)}
+                </div>
+              )}
+            </div>
+            {resting && (
+              <div className="flex items-center gap-1.5 text-sm">
+                <button onClick={() => w.adjustRest(-15)} className="h-9 min-w-11 rounded-lg border border-amber-500/30 bg-background/80 px-2.5 text-xs font-medium tabular-nums active:bg-muted/50" aria-label="15 seconds less rest">−15</button>
+                <button onClick={() => w.adjustRest(15)} className="h-9 min-w-11 rounded-lg border border-amber-500/30 bg-background/80 px-2.5 text-xs font-medium tabular-nums active:bg-muted/50" aria-label="15 seconds more rest">+15</button>
+                <button className="-my-2 py-2 pl-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4" onClick={() => w.setRestEndsAt(null)}>Skip</button>
+              </div>
+            )}
+          </div>
+
+          {!done && (
+            <div className="mt-3 [@media(max-height:600px)]:hidden">
+              <ExerciseAnimationStage id={run.def.id} name={run.def.name} />
             </div>
           )}
+        </div>
+
+        <div className="mt-3 space-y-1 [@media(max-height:600px)]:hidden">
+          <p className="text-xs font-medium text-muted-foreground">{repOnly ? 'Rep & control focus · bodyweight' : lastTimeText(run)}</p>
+          {run.def.cue && <p className="text-sm leading-snug text-muted-foreground/85 [@media(max-height:700px)]:hidden">{run.def.cue}</p>}
         </div>
 
         <div className="border-b py-4 [@media(max-height:700px)]:py-2">
@@ -326,9 +490,9 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
 
       <div className={cn('shrink-0 h-[88px] bg-background px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3', (done || rir !== null) && !showFix && 'border-t')}>
         {(done || rir !== null) && !showFix && (done ? (
-          <Button size="lg" className="h-14 w-full text-base" onClick={w.next}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
+          <Button size="lg" className="h-14 w-full text-base" onClick={() => { tts.unlock(); w.next(); }}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
         ) : (
-          <Button size="lg" className="h-14 w-full text-base" onClick={() => { if (rir !== null) { soundCues.unlock(); w.logSet(repOnly ? 0 : entry.ext, repOnly ? 'Bodyweight' : entry.label, reps, rir, false); } }}>
+          <Button size="lg" className="h-14 w-full text-base" onClick={() => { if (rir !== null) { soundCues.unlock(); tts.unlock(); w.logSet(repOnly ? 0 : entry.ext, repOnly ? 'Bodyweight' : entry.label, reps, rir, false); } }}>
             {j >= run.def.sets ? 'Finish exercise' : 'Next set'}
           </Button>
         ))}
