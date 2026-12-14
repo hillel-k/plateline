@@ -143,7 +143,8 @@ export function useWorkout(defs: DemoExercise[], sessionKey?: string, includeWar
     try { localStorage.setItem(RUNS_KEY, JSON.stringify({ key: sessionKey, exIdx, runs, restEndsAt, finished, warmUpDone })); } catch { /* ignore */ }
   }, [sessionKey, exIdx, runs, restEndsAt, finished, warmUpDone]);
 
-  const run = runs[exIdx]!;
+  const safeIdx = Math.min(exIdx, Math.max(0, runs.length - 1));
+  const run = runs[safeIdx]!;
   const rx = useMemo(() => prescriptionFor(run), [run]);
   const done = run.logged.length >= run.def.sets;
 
@@ -162,10 +163,14 @@ export function useWorkout(defs: DemoExercise[], sessionKey?: string, includeWar
       if (exIdx + 1 >= runs.length) setFinished(true); else setExIdx(exIdx + 1);
       return;
     }
-    if (runs.length === 1) { setFinished(true); return; }
-    setRuns((rs) => rs.filter((_, i) => i !== exIdx));
-    if (exIdx >= runs.length - 1) setFinished(true); // it was the last one
-  }, [exIdx, run, runs.length]);
+    if (runs.length <= 1) { setFinished(true); return; }
+    const nextRuns = runs.filter((_, i) => i !== exIdx);
+    setRuns(nextRuns);
+    if (exIdx >= runs.length - 1) {
+      setExIdx(Math.max(0, nextRuns.length - 1));
+      setFinished(true);
+    }
+  }, [exIdx, run, runs]);
 
   /** add or remove seconds on the running rest timer; going to zero ends it */
   const adjustRest = useCallback((secs: number) => {

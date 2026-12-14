@@ -22,6 +22,7 @@ import {
 } from '@/lib/workoutNotify';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import { Mobility } from '@/components/Mobility';
+import { MuscleMap } from '@/components/MuscleMap';
 import { ExerciseAnimationStage } from '@/components/Pose';
 import type { SwapApi } from '@/lib/swap';
 
@@ -533,12 +534,86 @@ class SummaryBoundary extends Component<{ onFallback: () => void; children: Reac
   }
 }
 
+function ConfettiBurst() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [alive, setAlive] = useState(true);
+
+  useEffect(() => {
+    const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const canvas = ref.current;
+    if (reduced || !canvas) { setAlive(false); return; }
+
+    const w = canvas.clientWidth || 360;
+    const h = canvas.clientHeight || 480;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { setAlive(false); return; }
+    ctx.scale(dpr, dpr);
+
+    const colors = ['#10b981', '#38bdf8', '#f59e0b', '#a855f7', '#f43f5e', '#facc15'];
+    const particles = Array.from({ length: 36 }, (_, i) => {
+      const angle = -Math.PI / 2 + ((i / 35) - 0.5) * 1.9 + (Math.random() - 0.5) * 0.25;
+      const speed = 220 + Math.random() * 240;
+      return {
+        x: w / 2,
+        y: 88,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size: 5 + Math.random() * 4,
+        rot: Math.random() * Math.PI * 2,
+        vr: (Math.random() - 0.5) * 10,
+        color: colors[i % colors.length]!,
+      };
+    });
+
+    const start = performance.now();
+    const duration = 1400;
+    let raf = 0;
+
+    const frame = (now: number) => {
+      const t = (now - start) / 1000;
+      const p = (now - start) / duration;
+      if (p >= 1) { setAlive(false); return; }
+      ctx.clearRect(0, 0, w, h);
+      const alpha = p > 0.65 ? 1 - (p - 0.65) / 0.35 : 1;
+      ctx.globalAlpha = Math.max(0, alpha);
+      for (const pt of particles) {
+        const px = pt.x + pt.vx * t * 0.92;
+        const py = pt.y + pt.vy * t + 0.5 * 560 * t * t;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(pt.rot + pt.vr * t);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(-pt.size / 2, -pt.size * 0.32, pt.size, pt.size * 0.64);
+        ctx.restore();
+      }
+      raf = requestAnimationFrame(frame);
+    };
+
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  if (!alive) return null;
+  return <canvas ref={ref} aria-hidden className="pointer-events-none absolute inset-0 z-20 size-full" />;
+}
+
 function Summary({ w, swap, onSave, onExit, startedAt }: { w: ReturnType<typeof useWorkout>; swap?: SwapApi; onSave?: (runs: Run[]) => void; onExit: (runs: Run[] | null) => void; startedAt?: number }) {
   const [stepped, setStepped] = useState<Record<string, boolean>>({});
   const completedRuns = useMemo(() => w.runs.filter((r) => r.logged.length > 0), [w.runs]);
   const totalSets = useMemo(() => completedRuns.reduce((n, r) => n + r.logged.length, 0), [completedRuns]);
   const totalReps = useMemo(() => completedRuns.reduce((n, r) => n + r.logged.reduce((s, l) => s + l.reps, 0), 0), [completedRuns]);
   const mins = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 60000)) : null;
+  const trainedMuscles = useMemo(
+    () => completedRuns.map((r) => ({ muscles: SEED_BY_ID[r.def.id]?.muscles ?? [] })).filter((m) => m.muscles.length > 0),
+    [completedRuns],
+  );
+  const progressCount = useMemo(
+    () => completedRuns.filter((r) => r.def.trackLoad !== false && r.startE && r.st.e > r.startE + 0.05).length,
+    [completedRuns],
+  );
 
   useEffect(() => {
     onSave?.(w.runs);
@@ -548,7 +623,8 @@ function Summary({ w, swap, onSave, onExit, startedAt }: { w: ReturnType<typeof 
   }, []);
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
+      {completedRuns.length > 0 && <ConfettiBurst />}
       <div className="flex-1 overflow-y-auto px-5 pb-6 pt-[max(1.25rem,env(safe-area-inset-top))]">
         <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center">
           <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
@@ -557,7 +633,9 @@ function Summary({ w, swap, onSave, onExit, startedAt }: { w: ReturnType<typeof 
           <h1 className="mt-3 text-2xl font-bold tracking-tight">Congratulations!</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {completedRuns.length > 0
-              ? 'Workout complete — your progress is saved.'
+              ? (progressCount > 0
+                ? `Workout complete — ${progressCount} ${progressCount === 1 ? 'exercise' : 'exercises'} progressed!`
+                : 'Workout complete — your progress is saved.')
               : 'Session ended — no sets were logged.'}
           </p>
           {completedRuns.length > 0 && (
@@ -577,6 +655,16 @@ function Summary({ w, swap, onSave, onExit, startedAt }: { w: ReturnType<typeof 
           )}
         </div>
 
+        {trainedMuscles.length > 0 && (
+          <div className="mt-4 rounded-2xl border bg-card p-4">
+            <div className="mb-2 flex items-baseline justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Muscles trained</h2>
+              <span className="text-[11px] text-muted-foreground">Bright = primary</span>
+            </div>
+            <MuscleMap exercises={trainedMuscles} />
+          </div>
+        )}
+
         {completedRuns.length > 0 && (
           <>
             <h2 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">What changes next time</h2>
@@ -586,9 +674,24 @@ function Summary({ w, swap, onSave, onExit, startedAt }: { w: ReturnType<typeof 
                 const nextEx = swap?.nextOf?.(r.def.id);
                 const readyToStepUp = !!nextEx && r.logged.some((l) => l.reps >= r.target.repMax && l.rir <= r.target.rir + 1);
                 const isStepped = !!stepped[r.def.id];
+                const pctDelta = !repOnly && r.startE && r.startE > 0
+                  ? ((r.st.e - r.startE) / r.startE) * 100
+                  : null;
                 return (
                   <div key={r.def.id} className="py-3.5">
-                    <div className="font-semibold">{r.def.name}</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">{r.def.name}</span>
+                      {pctDelta !== null && Math.abs(pctDelta) >= 0.3 && (
+                        <span className={cn(
+                          'rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+                          pctDelta > 0
+                            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                            : 'bg-muted text-muted-foreground',
+                        )}>
+                          {pctDelta > 0 ? `+${pctDelta.toFixed(1)}%` : `${pctDelta.toFixed(1)}%`}
+                        </span>
+                      )}
+                    </div>
                     <div className="text-sm text-muted-foreground">Today: {r.logged.map((l) => l.reps).join(', ') || '–'} reps</div>
                     <div className="mt-1.5 flex justify-between text-sm">
                       <span className="text-muted-foreground">Next time, set 1</span>
