@@ -201,7 +201,13 @@ export function useWorkout(defs: DemoExercise[], sessionKey?: string, includeWar
           { j, ext, label, reps, rir, plannedReps: planned?.reps ?? null, plannedExt: planned?.entry.ext ?? null, plannedLabel: planned?.entry.label ?? null, asPlanned },
         ],
       }));
-      setRestEndsAt(j < run.def.sets ? Date.now() + run.def.rest * 1000 : null);
+      if (j >= run.def.sets) {
+        setRestEndsAt(null);
+        if (exIdx + 1 >= runs.length) setFinished(true);
+        else setExIdx(exIdx + 1);
+      } else {
+        setRestEndsAt(Date.now() + run.def.rest * 1000);
+      }
     },
     [exIdx, run, rx, patch, runs, restEndsAt],
   );

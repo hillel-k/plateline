@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { haptic } from '@/lib/haptics';
 import { soundCues } from '@/lib/sound';
 import { tts, useTtsMuted } from '@/lib/tts';
+import { useKeepScreenOn, useWakeLock } from '@/lib/wakeLock';
 import { clearWorkoutNotification, showWorkoutNotification, updateMediaSession } from '@/lib/workoutNotify';
 import { ExerciseAnimationStage } from '@/components/Pose';
 import { cn } from '@/lib/utils';
@@ -27,7 +28,9 @@ export function Mobility({
   const [left, setLeft] = useState(steps[0]!.seconds);
   const [running, setRunning] = useState(false);
   const [muted, toggleMute] = useTtsMuted();
+  const [keepScreenOn] = useKeepScreenOn();
   const done = i >= steps.length;
+  useWakeLock(keepScreenOn && !done);
   const step = steps[Math.min(i, steps.length - 1)]!;
   const activePhase = useMemo(
     () => mobilityPhaseAt(step.item.phases, step.seconds - left, step.seconds),

@@ -241,6 +241,31 @@ const NO_LOAD_TRACK = new Set([
   'prone_cobra', 'back_extension_floor', 'superman', 'reverse_snow_angel',
 ]);
 
+const POSTURE_TIPS: Record<string, string> = {
+  h_push: 'Pack shoulder blades down and back before pressing—never let the front of your shoulders roll forward. Keep ribs stacked over pelvis (no low-back arch).',
+  v_push: 'Keep ribs tucked down over your pelvis (no APT arch) and shoulders away from your ears—do not let your neck crane forward.',
+  h_pull: 'Lead with your shoulder blades: pull them back and down first before bending the elbows so your mid-back works instead of upper traps.',
+  v_pull: 'Depress shoulder blades down first before pulling; keep ribs stacked and avoid flaring your lower back.',
+  rear_delt: 'Keep shoulders pressed down away from your ears and neck long—squeeze between the shoulder blades without shrugging.',
+  scap: 'Move strictly from the shoulder blades while keeping your ribs down and pelvis neutral.',
+  cuff: 'Pin your elbow to your side and keep the shoulder head back in the socket—never let it roll forward.',
+  back_ext: 'Lift through the upper back and chest, not the chin—squeeze shoulder blades back while keeping glutes engaged.',
+  squat: 'Stack ribs over pelvis (avoid APT low-back arch) and keep your chest proud with shoulder blades gently packed.',
+  hinge: 'Brace ribs down and keep shoulders packed back—hinge at the hips without letting your upper back round or lower back over-arch.',
+  lunge: 'Keep pelvis level and ribs stacked over hips (no APT flare), with shoulders relaxed down and back.',
+  hip_extension: 'Posteriorly tilt your pelvis slightly at the top—squeeze glutes without flaring ribs or arching your lower back, shoulders relaxed.',
+  leg_curl: 'Keep pelvis neutral and ribs down so your lower back does not arch; keep shoulders settled.',
+  calf: 'Stand tall with ribs stacked over pelvis and shoulders back—avoid leaning forward with rounded shoulders.',
+  core: 'Tuck pelvis slightly toward neutral (anti-APT) and keep shoulders down away from your ears.',
+  biceps: 'Pin shoulder blades gently back and down—do not let your shoulders roll forward as the set gets hard.',
+  triceps: 'Pin shoulder blades gently back and down—do not let your shoulders roll forward as the set gets hard.',
+};
+
+/** Execution tip tailored for anterior pelvic tilt (APT) and rounded shoulders (shoulder-prevalence cues). */
+export function postureTipFor(ex: { pattern?: string }): string {
+  return (ex.pattern && POSTURE_TIPS[ex.pattern]) || 'Pin shoulder blades gently back and down, and keep ribs stacked over your pelvis.';
+}
+
 export const SEED_EXERCISES: Exercise[] = RAW.map((e) => ({
   ...e,
   cue: CUES[e.id] ?? PATTERN_CUES[e.pattern],

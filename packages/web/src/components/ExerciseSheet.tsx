@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
+import { postureTipFor, SEED_BY_ID } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Switch } from '@/components/Bits';
@@ -26,7 +27,8 @@ export function ExerciseSheet({ id, open, onOpenChange, api, canSwap = true, ses
   const [always, setAlways] = useState(false);
   useEffect(() => { if (open) { setView('detail'); setAlways(false); } }, [open, id]);
 
-  const hist = useProfile().history[id] ?? [];
+  const profile = useProfile();
+  const hist = profile.history[id] ?? [];
   const d = api.detail(id);
   if (!d) return null;
   const orig = api.original(id);
@@ -45,6 +47,12 @@ export function ExerciseSheet({ id, open, onOpenChange, api, canSwap = true, ses
             <div className="max-h-[72dvh] space-y-4 overflow-y-auto px-4 pb-6 text-sm">
               {hasPose(id) && <Pose id={id} />}
               {d.cue && <p className="text-base">{d.cue}</p>}
+              {profile.posture && (
+                <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  <span className="font-semibold text-foreground">Shoulders &amp; APT: </span>
+                  {postureTipFor(SEED_BY_ID[id] ?? {})}
+                </div>
+              )}
               <dl className="divide-y border-y">
                 <div className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">Main muscles</dt><dd className="text-right capitalize">{d.primary.join(', ')}</dd></div>
                 {d.secondary.length > 0 && <div className="flex justify-between gap-4 py-2.5"><dt className="text-muted-foreground">Also works</dt><dd className="text-right capitalize">{d.secondary.join(', ')}</dd></div>}

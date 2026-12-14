@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Bell, Check, ChevronLeft, ChevronRight, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
-import type { FixOption, Prescription } from '@plateline/engine';
+import { ArrowLeftRight, Bell, Check, ChevronLeft, ChevronRight, LogOut, Smartphone, Volume2, VolumeX } from 'lucide-react';
+import { postureTipFor, SEED_BY_ID, type FixOption, type Prescription } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
 import { EffortPicker, RepsStepper, rirToEffort } from '@/components/Bits';
@@ -10,6 +10,7 @@ import type { DemoExercise } from '@/lib/demo';
 import { getProfile } from '@/lib/profile';
 import { soundCues } from '@/lib/sound';
 import { tts, useTtsMuted } from '@/lib/tts';
+import { useKeepScreenOn, useWakeLock } from '@/lib/wakeLock';
 import { askPermission, remindersSupported } from '@/lib/reminders';
 import {
   cancelWorkoutTimer,
@@ -18,7 +19,6 @@ import {
   showWorkoutNotification,
   updateMediaSession,
 } from '@/lib/workoutNotify';
-import { useTheme } from '@/lib/theme';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import { Mobility } from '@/components/Mobility';
 import { ExerciseAnimationStage } from '@/components/Pose';
@@ -145,11 +145,10 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
   const [loadIdx, setLoadIdx] = useState(0);
   const [reps, setReps] = useState(10);
   const [rir, setRir] = useState<number | null>(null);
-  const [dark, toggleTheme] = useTheme();
   const [muted, toggleMute] = useTtsMuted();
+  const [keepScreenOn, toggleKeepScreenOn] = useKeepScreenOn();
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>(() => (remindersSupported() ? Notification.permission : 'denied'));
   const [workStart, setWorkStart] = useState(Date.now());
-  const [changing, setChanging] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const j = run.logged.length + 1;
   const free = run.forced !== null;
@@ -166,7 +165,6 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
       : (isOk(rx) ? rx.reps : 12);
     setReps(run.forced?.reps ?? defaultRep);
     setRir(null);
-    setChanging(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   useEffect(() => { if (!w.restEndsAt) setWorkStart(Date.now()); }, [w.restEndsAt, w.exIdx]);
@@ -266,11 +264,7 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
     }
   }, [now, inMainWorkout, w.done, restingNow, w.restEndsAt, workStart, run.def.name, run.def.sets, j, nextLabel, notifPerm]);
 
-  useEffect(() => {
-    let lock: { release: () => Promise<void> } | null = null;
-    (navigator as unknown as { wakeLock?: { request: (t: 'screen') => Promise<typeof lock> } }).wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => {});
-    return () => { lock?.release().catch(() => {}); };
-  }, []);
+  useWakeLock(keepScreenOn && !w.finished);
 
   const spokenExKey = useRef<string | null>(null);
   useEffect(() => {
@@ -295,26 +289,12 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
   const setsLeft = run.def.sets - run.logged.length - (done ? 0 : 1);
   const showFix = !repOnly && rx.status === 'fix' && !free && !done;
   const planned = !repOnly && isOk(rx) && !free ? rx : null;
-  const prevRow = run.logged[run.logged.length - 1];
-  const delta = (() => {
-    if (!planned || !prevRow) return null;
-    if (planned.entry.ext === prevRow.ext && planned.reps === prevRow.reps) return null;
-    const was = `${loadText(run.def.kind, prevRow.label, prevRow.ext)}, ${prevRow.reps} reps`;
-    const why = planned.entry.ext < prevRow.ext ? 'Lighter because fatigue builds from set to set.'
-      : planned.entry.ext > prevRow.ext ? 'Heavier because your last set felt easier than aimed.'
-      : prevRow.rir > planned.rir ? 'Your last set felt easier than aimed.'
-      : prevRow.rir < planned.rir ? 'Your last set was harder than aimed.'
-      : 'Fatigue builds from set to set.';
-    return `Last set: ${was}. ${why}`;
-  })();
 
   return (
     <div className="flex h-full flex-col">
       <header className="flex shrink-0 items-center [@media(max-height:600px)]:hidden justify-between px-5 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <span className="text-sm text-muted-foreground">{name} · {w.exIdx + 1} of {w.runs.length} · about {w.minutesLeft} min left</span>
         <span className="flex items-center">
-          {anyLogged && <button onClick={w.finishNow} className="px-3 py-3 text-sm text-muted-foreground">Finish now</button>}
-          <button onClick={() => (anyLogged ? setConfirmLeave(true) : onExit(null))} className="px-3 py-3 text-sm text-muted-foreground">Leave</button>
           {remindersSupported() && notifPerm === 'default' && (
             <button
               onClick={() => { void askPermission().then(setNotifPerm); }}
@@ -324,16 +304,32 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
               <Bell className="size-5" />
             </button>
           )}
+          <button
+            onClick={toggleKeepScreenOn}
+            aria-label={keepScreenOn ? 'Keep screen on: ON' : 'Keep screen on: OFF'}
+            title={keepScreenOn ? 'Screen stays on during workout' : 'Screen auto-lock allowed'}
+            className={cn('p-2', keepScreenOn ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground')}
+          >
+            <Smartphone className="size-5" />
+          </button>
           <button onClick={toggleMute} aria-label={muted ? 'Unmute voice' : 'Mute voice'} className="p-2 text-muted-foreground">{muted ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}</button>
-          <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+          <button
+            onClick={() => setConfirmLeave((v) => !v)}
+            aria-label="Leave or finish workout"
+            aria-expanded={confirmLeave}
+            className="-mr-1 p-2 text-destructive"
+          >
+            <LogOut className="size-5" />
+          </button>
         </span>
       </header>
       {confirmLeave && (
         <div className="mx-5 mt-1 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
-          <span>Discard this workout&apos;s logged sets?</span>
+          <span className="font-medium">End workout?</span>
           <span className="flex shrink-0 items-center gap-3">
-            <button onClick={() => setConfirmLeave(false)} className="font-medium underline underline-offset-4">Stay</button>
-            <button onClick={() => onExit(null)} className="font-semibold text-destructive">Discard</button>
+            <button onClick={() => setConfirmLeave(false)} className="text-muted-foreground underline underline-offset-4">Cancel</button>
+            <button onClick={() => { setConfirmLeave(false); w.finishNow(); }} className="font-semibold text-foreground underline underline-offset-4">Finish</button>
+            <button onClick={() => onExit(null)} className="font-semibold text-destructive">Leave</button>
           </span>
         </div>
       )}
@@ -421,9 +417,24 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
           )}
         </div>
 
-        <div className="mt-3 space-y-1 [@media(max-height:600px)]:hidden">
+        <div className="mt-3 space-y-2 [@media(max-height:600px)]:hidden">
           <p className="text-xs font-medium text-muted-foreground">{repOnly ? 'Rep & control focus · bodyweight' : lastTimeText(run)}</p>
-          {run.def.cue && <p className="text-sm leading-snug text-muted-foreground/85 [@media(max-height:700px)]:hidden">{run.def.cue}</p>}
+          {(run.def.cue || getProfile().posture) && (
+            <div className="space-y-1.5 rounded-xl border bg-muted/20 px-3 py-2.5 text-xs leading-snug [@media(max-height:700px)]:hidden">
+              {run.def.cue && (
+                <p className="text-muted-foreground">
+                  <span className="font-semibold text-foreground">Execution: </span>
+                  {run.def.cue}
+                </p>
+              )}
+              {getProfile().posture && (
+                <p className="text-muted-foreground">
+                  <span className="font-semibold text-foreground">Shoulders &amp; APT: </span>
+                  {postureTipFor(SEED_BY_ID[run.def.id] ?? {})}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="border-b py-4 [@media(max-height:700px)]:py-2">
@@ -454,36 +465,32 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
         ) : showFix ? (
           <FixPanel run={run} rx={rx as Extract<Prescription, { status: 'fix' }>} onApply={w.applyFix} onFree={() => { const a = (rx as Extract<Prescription, { status: 'fix' }>).options.find((o) => o.kind === 'accept_out_of_range'); if (a) w.applyFix(a); }} />
         ) : (
-          <section className="space-y-4 py-4 [@media(min-height:760px)]:space-y-6 [@media(min-height:760px)]:py-5">
-            <div>
-              <div className="flex items-start justify-between gap-3">
-                <div className="text-xl font-semibold leading-snug">
-                  {repOnly
-                    ? `Aim for ${run.target.repMin}–${run.target.repMax} reps at effort ${rirToEffort(run.target.rir)}`
-                    : planned
-                      ? `Aim for ${planned.reps} reps at effort ${rirToEffort(planned.rir)}`
-                      : calibrating
-                        ? (free ? 'Log what you do' : 'First time on this exercise')
-                        : ''}
-                </div>
-                {planned && <Why run={run} rx={planned} />}
+          <section className="space-y-3 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-base font-semibold leading-snug">
+                {repOnly
+                  ? `Target: ${run.target.repMin}–${run.target.repMax} reps · Effort ${rirToEffort(run.target.rir)}`
+                  : planned
+                    ? `Target: ${planned.reps} reps · ${loadText(run.def.kind, entry.label, entry.ext)} · Effort ${rirToEffort(planned.rir)}`
+                    : calibrating
+                      ? (free ? 'Log what you do' : 'First time · pick starting load')
+                      : ''}
               </div>
-              <div className="mt-0.5 flex items-center justify-between text-sm text-muted-foreground">
-                <span>{repOnly ? 'Track reps and control (no kg needed)' : calibrating && !free ? '' : loadText(run.def.kind, entry.label, entry.ext)}</span>
-                {!calibrating && !repOnly && <button className="-my-3 py-3 pl-4 text-sm text-muted-foreground" onClick={() => setChanging(!changing)}>{changing ? 'Keep' : run.def.kind === 'band' ? 'Change band' : 'Change load'}</button>}
-              </div>
-              {calibrating && !free && <p className="mt-1 text-sm text-muted-foreground">Pick a {run.def.kind === 'band' ? 'band' : 'load'} you can do about 12 reps with, then log it. This sets your starting point.</p>}
-              {delta && <p className="mt-1 text-sm text-muted-foreground">{delta}</p>}
-              {(changing || calibrating) && !repOnly && (
-                <div className="mt-3 flex items-center justify-between gap-2">
-                  <button className="flex size-11 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === 0} onClick={() => setLoadIdx(loadIdx - 1)} aria-label="Lighter band"><ChevronLeft className="size-5" /></button>
-                  <span className="text-center font-medium">{entry.label}</span>
-                  <button className="flex size-11 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === run.lattice.length - 1} onClick={() => setLoadIdx(loadIdx + 1)} aria-label="Heavier band"><ChevronRight className="size-5" /></button>
-                </div>
-              )}
+              {planned && <Why run={run} rx={planned} />}
             </div>
-            <RepsStepper value={reps} onChange={setReps} />
-            <EffortPicker rir={rir} onChange={setRir} targetRir={planned ? planned.rir : run.target.rir} />
+            {calibrating && !repOnly && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3 py-2">
+                <button className="flex size-10 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === 0} onClick={() => setLoadIdx(loadIdx - 1)} aria-label="Lighter load"><ChevronLeft className="size-4" /></button>
+                <span className="text-center text-sm font-medium">{entry.label}</span>
+                <button className="flex size-10 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === run.lattice.length - 1} onClick={() => setLoadIdx(loadIdx + 1)} aria-label="Heavier load"><ChevronRight className="size-4" /></button>
+              </div>
+            )}
+            <div className="space-y-3 rounded-2xl border bg-card p-3.5">
+              <RepsStepper value={reps} onChange={setReps} />
+              <div className="border-t pt-3">
+                <EffortPicker rir={rir} onChange={setRir} targetRir={planned ? planned.rir : run.target.rir} />
+              </div>
+            </div>
           </section>
         )}
       </main>
@@ -493,7 +500,7 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
           <Button size="lg" className="h-14 w-full text-base" onClick={() => { tts.unlock(); w.next(); }}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
         ) : (
           <Button size="lg" className="h-14 w-full text-base" onClick={() => { if (rir !== null) { soundCues.unlock(); tts.unlock(); w.logSet(repOnly ? 0 : entry.ext, repOnly ? 'Bodyweight' : entry.label, reps, rir, false); } }}>
-            {j >= run.def.sets ? 'Finish exercise' : 'Next set'}
+            {j >= run.def.sets ? (w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise') : 'Next set'}
           </Button>
         ))}
       </div>
