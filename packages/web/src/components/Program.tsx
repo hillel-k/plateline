@@ -1,21 +1,25 @@
-import { Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun, Zap } from 'lucide-react';
+import { Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun, TrendingUp, Zap } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
+import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
 import { effortOf, type Plan, type PlanWorkout } from '@/lib/plan';
-import { POSTURE_INTERVAL_DAYS } from '@/lib/profile';
+import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, type Profile } from '@/lib/profile';
 import { useTheme } from '@/lib/theme';
 import { useState } from 'react';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import type { SwapApi } from '@/lib/swap';
-import { longDate, isoDate } from '@/lib/dates';
+import { addDays, dateLabel, isoDate, longDate, parseIso } from '@/lib/dates';
+import { SEED_BY_ID } from '@plateline/engine';
 
 type PostureProp = { due: boolean; days: number | null; onStart: () => void };
 
-function WorkoutDetail({ w, plan, swap, onStart }: { w: PlanWorkout; plan: Plan; swap?: SwapApi; onStart: (id: string) => void }) {
+const SHORT_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function WorkoutDetail({ w, plan, swap, onStart, doneToday }: { w: PlanWorkout; plan: Plan; swap?: SwapApi; onStart: (id: string) => void; doneToday: boolean }) {
   const c = plan.block[plan.cycle - 1]!;
   const [open, setOpen] = useState<string | null>(null);
+  const canStart = w.today && !doneToday;
   return (
     <DrawerContent>
       <DrawerHeader>
@@ -41,8 +45,14 @@ function WorkoutDetail({ w, plan, swap, onStart }: { w: PlanWorkout; plan: Plan;
         {w.status === 'done' ? (
           <p className="text-center text-sm text-muted-foreground">Done {w.day}</p>
         ) : (
-          <Button size="lg" className="h-14 w-full text-base" variant={w.status === 'next' ? 'default' : 'outline'} onClick={() => onStart(w.id)}>
-            {w.status === 'next' ? 'Start workout' : 'Start this one instead'}
+          <Button
+            size="lg"
+            disabled={!canStart}
+            className="h-14 w-full text-base disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70"
+            variant={w.status === 'next' ? 'default' : 'outline'}
+            onClick={() => onStart(w.id)}
+          >
+            {doneToday ? 'Done for today' : !w.today ? `Scheduled for ${w.day}` : w.status === 'next' ? 'Start workout' : 'Start this one instead'}
           </Button>
         )}
       </div>
@@ -53,128 +63,245 @@ function WorkoutDetail({ w, plan, swap, onStart }: { w: PlanWorkout; plan: Plan;
   );
 }
 
-export function Program({ plan, days, onStart, onNextWeek, onProgress, swap, posture }: { plan: Plan; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; swap?: SwapApi; posture?: PostureProp }) {
+export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, onPosture, swap }: { plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; onPosture?: () => void; swap?: SwapApi; posture?: PostureProp }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next, workouts } = plan;
   const c = block[cycle - 1]!;
+  const today = isoDate();
+  const doneToday = workouts.some((w) => w.status === 'done' && w.date === today);
   const doneN = workouts.filter((w) => w.status === 'done').length;
   const preview = next ? next.exercises.slice(0, 3).map((e) => e.name).join(', ') + (next.exercises.length > 3 ? ` and ${next.exercises.length - 3} more` : '') : '';
+  const canStartNext = !!next && next.today && !doneToday;
+
+  const doneSets = Math.round(plan.volume.reduce((s, v) => s + v.done, 0));
+  const plannedSets = Math.round(plan.volume.reduce((s, v) => s + v.planned, 0));
+  const strengthEntries = Object.entries(profile?.strength ?? {});
+  const trendingLifts = strengthEntries
+    .filter(([, vals]) => vals.length >= 2 && vals[0]! > 0)
+    .map(([id, vals]) => ({
+      name: SEED_BY_ID[id]?.name ?? id,
+      pct: Math.round(((vals.at(-1)! / vals[0]!) - 1) * 100),
+    }))
+    .sort((a, b) => b.pct - a.pct);
+  const topLift = trendingLifts[0];
+
+  const postureDays = profile ? daysSincePostureCheck(profile) : null;
+  const postureDue = postureDays === null || postureDays >= POSTURE_INTERVAL_DAYS;
+  const latestPosture = profile?.postureChecks.at(-1);
+  const postureMetric = latestPosture?.ttwNaturalCm !== undefined
+    ? `TTW ${latestPosture.ttwNaturalCm.toFixed(1)} cm`
+    : latestPosture?.wallAngelScore !== undefined
+      ? `Wall Angel ${latestPosture.wallAngelScore}/3`
+      : latestPosture?.plankSec !== undefined
+        ? `Plank ${latestPosture.plankSec}s`
+        : null;
+
+  // Build a 7-day week view (Mon–Sun when all workouts fit in the current calendar week, otherwise 7 days from the earliest date)
+  const todayObj = parseIso(today);
+  const monday = addDays(today, -((todayObj.getDay() + 6) % 7));
+  const sunday = addDays(monday, 6);
+  const fitsCalWeek = workouts.every((w) => w.date >= monday && w.date <= sunday);
+  const weekOrigin = fitsCalWeek ? monday : (workouts[0]?.date && workouts[0].date < today ? workouts[0].date : today);
+  const weekDays = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(weekOrigin, i);
+    const d = parseIso(date);
+    return {
+      date,
+      label: SHORT_DAY[d.getDay()]!,
+      num: d.getDate(),
+      isToday: date === today,
+      workout: workouts.find((w) => w.date === date) ?? null,
+    };
+  });
+
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    if (weekDays.some((d) => d.isToday && d.workout)) return today;
+    return next?.date ?? today;
+  });
+  const activeDate = weekDays.some((d) => d.date === selectedDate) ? selectedDate : (next?.date ?? today);
+  const selectedDay = weekDays.find((d) => d.date === activeDate) ?? weekDays[0]!;
+
   return (
     <div className="flex h-full flex-col">
       <main className="flex-1 overflow-y-auto px-5 pb-6 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <div className="flex items-center justify-between">
-          <span className="text-sm text-muted-foreground">{longDate(isoDate())}</span>
-          <button onClick={toggle} aria-label="Toggle theme" className="-mr-2 p-2 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+        <div className="flex items-start justify-between">
+          <div>
+            <div className="text-sm font-medium text-foreground">{longDate(today)}</div>
+            <button onClick={onProgress} className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-label="Progress">
+              <span>{c.isDeload ? 'Lighter week' : `Week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)} · {doneN}/{workouts.length} done</span>
+              <ChevronRight className="size-3.5" />
+            </button>
+          </div>
+          <button onClick={toggle} aria-label="Toggle theme" className="-mr-2 p-1.5 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
         </div>
-
-        <button onClick={onProgress} className="animate-rise mt-3 block w-full rounded-lg border px-4 py-3 text-left active:bg-muted/50" aria-label="Progress">
-          <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">{c.isDeload ? 'Lighter week' : `Week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)}</span>
-            <span className="flex items-center gap-1 tabular-nums">{doneN} of {workouts.length} done<ChevronRight className="size-4 text-muted-foreground" /></span>
-          </div>
-          <div className="mt-2 flex gap-1.5">
-            {workouts.map((w) => <div key={w.id} className={cn('h-1.5 flex-1 rounded-full transition-colors duration-500', w.status === 'done' ? 'bg-foreground' : 'bg-border')} />)}
-          </div>
-        </button>
-
-        {posture && (
-          <Drawer>
-            <DrawerTrigger asChild>
-              <button className="animate-rise mt-2.5 flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left active:bg-muted/50" aria-label="Posture">
-                <div className="flex items-center gap-2.5">
-                  <PersonStanding className="size-4 shrink-0 text-muted-foreground" />
-                  <div>
-                    <div className="text-sm font-medium">Posture</div>
-                    <div className="text-xs text-muted-foreground">
-                      {posture.due
-                        ? (posture.days === null ? 'Set baseline check' : `Check due (${posture.days}d ago)`)
-                        : `Next check in ${Math.max(1, POSTURE_INTERVAL_DAYS - (posture.days ?? 0))}d`}
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {posture.due && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] font-medium text-background">Due</span>}
-                  <ChevronRight className="size-4 text-muted-foreground" />
-                </div>
-              </button>
-            </DrawerTrigger>
-            <DrawerContent>
-              <DrawerHeader>
-                <DrawerTitle>Posture focus</DrawerTitle>
-                <DrawerDescription>
-                  {plan.posture
-                    ? `This week: ${plan.program.balance.pull + plan.program.balance.posture} pull & posture sets vs ${plan.program.balance.push} push sets.`
-                    : 'Track alignment, mobility, and postural hold endurance.'}
-                </DrawerDescription>
-              </DrawerHeader>
-              <div className="mx-4 mb-8 divide-y border-y">
-                <DrawerClose asChild>
-                  <button onClick={posture.onStart} className="flex w-full items-baseline justify-between py-3.5 text-left active:bg-muted/50">
-                    <div>
-                      <div className="font-medium">Posture check</div>
-                      <div className="text-sm text-muted-foreground">
-                        {posture.days === null ? 'Set your starting point (wall/floor cm, holds & optional mirror)' : `Last check ${posture.days} days ago · ${posture.due ? 'retest due' : 'view trends'}`}
-                      </div>
-                    </div>
-                    <span className="text-sm font-medium underline underline-offset-4">{posture.due ? 'Start' : 'Open'}</span>
-                  </button>
-                </DrawerClose>
-              </div>
-            </DrawerContent>
-          </Drawer>
-        )}
 
         {next ? (
           <Drawer>
-            <section className="animate-rise mt-3" style={{ ["--i" as string]: 1 }} aria-label="Next workout">
+            <section className="animate-rise mt-5 rounded-xl border bg-card p-5" style={{ ["--i" as string]: 1 }} aria-label="Next workout">
               <DrawerTrigger asChild>
-                <button className="block w-full rounded-lg border p-5 text-left active:bg-muted/50">
-                  <div className="text-sm text-muted-foreground">{next.today ? 'Today' : `Next · ${next.day}`}</div>
-                  <h1 className="mt-1 text-[2rem] font-bold leading-tight tracking-tight">{next.name}</h1>
-                  <p className="mt-2 flex items-center gap-4 text-sm text-muted-foreground"><span className="flex items-center gap-1.5"><ListChecks className="size-4" />{next.exercises.length} exercises</span><span className="flex items-center gap-1.5"><Clock className="size-4" />about {next.minutes} min</span></p>
-                  <p className="mt-3 text-sm">{preview}</p>
+                <button className="block w-full text-left active:opacity-80">
+                  <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                    <span>{doneToday ? 'Done for today' : next.today ? 'Today' : `Next · ${next.day}`}</span>
+                    <span className="flex items-center gap-0.5">Details <ChevronRight className="size-3.5" /></span>
+                  </div>
+                  <h1 className="mt-2 text-[1.9rem] font-bold leading-tight tracking-tight">{next.name}</h1>
+                  <p className="mt-2.5 flex items-center gap-4 text-sm text-muted-foreground">
+                    <span className="flex items-center gap-1.5"><ListChecks className="size-4" />{next.exercises.length} exercises</span>
+                    <span className="flex items-center gap-1.5"><Clock className="size-4" />about {next.minutes} min</span>
+                  </p>
+                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{preview}</p>
                 </button>
               </DrawerTrigger>
-              <div className="mt-3 flex gap-3">
-                <Button size="lg" className="h-14 flex-1 text-base" onClick={() => onStart(next.id)}>Start workout</Button>
-                <Button size="lg" variant="outline" className="h-14 flex-col gap-0 px-5" onClick={() => onStart(next.id, true)} aria-label={`Short version, about ${next.short.minutes} minutes`}>
-                  <span className="flex items-center gap-1.5 text-base"><Zap className="size-4" />{next.short.minutes} min</span>
-                  <span className="text-xs font-normal text-muted-foreground">Short</span>
+              <div className="mt-5 flex gap-3">
+                <Button
+                  size="lg"
+                  disabled={!canStartNext}
+                  className="h-12 flex-1 text-base tracking-tight disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70"
+                  onClick={() => onStart(next.id)}
+                >
+                  {doneToday ? 'Done for today' : !next.today ? `Next · ${next.day}` : 'Start workout'}
+                </Button>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  disabled={!canStartNext}
+                  className="h-12 flex-col gap-0 px-4 disabled:border-border disabled:bg-muted disabled:text-muted-foreground disabled:opacity-70"
+                  onClick={() => onStart(next.id, true)}
+                  aria-label={`Short version, about ${next.short.minutes} minutes`}
+                >
+                  <span className="flex items-center gap-1 text-sm font-medium tracking-tight"><Zap className="size-3.5" />{next.short.minutes}m</span>
+                  <span className="text-[10px] font-normal tracking-wide text-muted-foreground">Short</span>
                 </Button>
               </div>
             </section>
-            <WorkoutDetail w={next} plan={plan} swap={swap} onStart={onStart} />
+            <WorkoutDetail w={next} plan={plan} swap={swap} onStart={onStart} doneToday={doneToday} />
           </Drawer>
         ) : (
-          <section className="mt-4 rounded-lg border p-5">
-            <div className="text-sm text-muted-foreground">Week {cycle} of {block.length}</div>
-            <h1 className="mt-1 text-[2rem] font-bold leading-tight tracking-tight">Week complete</h1>
-            <Button size="lg" className="mt-4 h-14 w-full text-base" onClick={onNextWeek}>Start next week</Button>
+          <section className="mt-5 rounded-xl border bg-card p-5">
+            <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Week {cycle} of {block.length}</div>
+            <h1 className="mt-2 text-[1.9rem] font-bold leading-tight tracking-tight">Week complete</h1>
+            <Button size="lg" className="mt-5 h-12 w-full text-base tracking-tight" onClick={onNextWeek}>Start next week</Button>
           </section>
         )}
 
         <section className="animate-rise mt-6" style={{ ["--i" as string]: 2 }} aria-label="This week">
-          <h2 className="text-sm text-muted-foreground">This week · {days} workouts</h2>
-          <div className="mt-1 divide-y border-y">
-            {workouts.map((w) => (
-              <Drawer key={w.id}>
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">This week</h2>
+            <span className="text-xs tabular-nums text-muted-foreground">{doneN}/{days} workouts</span>
+          </div>
+          <div className="mt-3 grid grid-cols-7 gap-2">
+            {weekDays.map((d) => {
+              const isSelected = d.date === activeDate;
+              const status = d.workout?.status;
+              return (
+                <button
+                  key={d.date}
+                  onClick={() => setSelectedDate(d.date)}
+                  aria-label={`${d.label} ${d.num}${d.workout ? ` · ${d.workout.name}` : ' · Rest'}`}
+                  aria-pressed={isSelected}
+                  className={cn(
+                    'flex flex-col items-center rounded-xl border py-2.5 text-center transition-colors',
+                    isSelected ? 'border-foreground bg-muted/70' : 'border-border/70 bg-card/40 hover:bg-muted/40',
+                    d.isToday && !isSelected && 'border-foreground/40',
+                  )}
+                >
+                  <span className={cn('text-[10px] uppercase tracking-wider', d.isToday ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{d.label}</span>
+                  <span className={cn('mt-1 text-sm tabular-nums', d.isToday ? 'font-bold text-foreground' : 'font-medium')}>{d.num}</span>
+                  <span className="mt-1.5 flex h-3 items-center justify-center">
+                    {status === 'done' ? (
+                      <Check className="size-3 text-emerald-500" strokeWidth={2.75} />
+                    ) : status === 'next' ? (
+                      <span className="size-2 rounded-full bg-foreground" />
+                    ) : status === 'upcoming' ? (
+                      <span className="size-2 rounded-full border border-muted-foreground/70" />
+                    ) : (
+                      <span className="h-0.5 w-2 rounded-full bg-border" />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-3">
+            {selectedDay.workout ? (
+              <Drawer>
                 <DrawerTrigger asChild>
-                  <button className="flex w-full items-center justify-between py-3.5 text-left active:bg-muted/50">
+                  <button className="flex w-full items-center justify-between rounded-xl border bg-card px-4 py-3.5 text-left active:bg-muted/50">
                     <div>
-                      <div className={cn('text-lg', w.status === 'next' ? 'font-semibold' : w.status === 'done' ? 'text-muted-foreground' : 'font-medium')}>{w.name}</div>
-                      <div className="text-sm text-muted-foreground">{w.today ? 'Today' : w.day} · {w.exercises.length} exercises · {w.minutes} min</div>
+                      <div className={cn('text-base tracking-tight', selectedDay.workout.status === 'next' ? 'font-semibold' : selectedDay.workout.status === 'done' ? 'text-muted-foreground' : 'font-medium')}>
+                        {selectedDay.workout.name}
+                      </div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        {selectedDay.isToday ? 'Today' : selectedDay.workout.day} · {selectedDay.workout.exercises.length} exercises · {selectedDay.workout.minutes} min
+                      </div>
                     </div>
-                    {w.status === 'done' ? <Check className="size-5 text-muted-foreground" /> : <ChevronRight className="size-5 text-muted-foreground" />}
+                    {selectedDay.workout.status === 'done' ? <Check className="size-4 text-emerald-500" /> : <ChevronRight className="size-4 text-muted-foreground" />}
                   </button>
                 </DrawerTrigger>
-                <WorkoutDetail w={w} plan={plan} swap={swap} onStart={onStart} />
+                <WorkoutDetail w={selectedDay.workout} plan={plan} swap={swap} onStart={onStart} doneToday={doneToday} />
               </Drawer>
-            ))}
+            ) : (
+              <div className="rounded-xl border border-dashed px-4 py-3.5 text-xs text-muted-foreground">
+                {selectedDay.isToday ? 'Today' : dateLabel(selectedDay.date)} · Rest day
+              </div>
+            )}
           </div>
         </section>
 
         {plan.program.note && <p className="mt-4 text-sm text-muted-foreground">{plan.program.note}</p>}
         {plan.program.gaps.length > 0 && <p className="mt-2 text-sm text-muted-foreground">No {plan.program.gaps.join(' or ')} exercise yet with your equipment.</p>}
+
+        <section className="animate-rise mt-6 grid grid-cols-2 gap-3" style={{ ["--i" as string]: 3 }} aria-label="Progress summary">
+          <button onClick={onProgress} className="flex flex-col justify-between rounded-xl border bg-card p-4 text-left active:bg-muted/50">
+            <div className="flex w-full items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span>Volume</span>
+              <ChevronRight className="size-3.5" />
+            </div>
+            <div className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums">{doneSets}/{plannedSets} <span className="text-xs font-normal tracking-normal text-muted-foreground">sets</span></div>
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-border">
+              <div className="h-full rounded-full bg-foreground transition-all" style={{ width: `${plannedSets > 0 ? Math.min(100, Math.round((doneSets / plannedSets) * 100)) : 0}%` }} />
+            </div>
+          </button>
+
+          <button onClick={onProgress} className="flex flex-col justify-between rounded-xl border bg-card p-4 text-left active:bg-muted/50">
+            <div className="flex w-full items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+              <span>Strength</span>
+              <TrendingUp className="size-3.5" />
+            </div>
+            <div className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums">
+              {topLift ? `${topLift.pct >= 0 ? '+' : ''}${topLift.pct}%` : `${strengthEntries.length}`}
+              {!topLift && <span className="ml-1 text-xs font-normal tracking-normal text-muted-foreground">lifts</span>}
+            </div>
+            <div className="mt-2 truncate text-xs text-muted-foreground">
+              {topLift ? topLift.name : 'Log 2+ sessions for trend'}
+            </div>
+          </button>
+        </section>
+
+        {onPosture && (
+          <section className="animate-rise mt-3" style={{ ["--i" as string]: 4 }} aria-label="Posture summary">
+            <button onClick={onPosture} className="flex w-full items-center justify-between rounded-xl border bg-card p-4 text-left active:bg-muted/50">
+              <div className="flex items-center gap-3.5">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                  <PersonStanding className="size-5 text-foreground" />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold tracking-tight">Posture</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">
+                    {postureDays === null
+                      ? 'No baseline check yet · tap to start'
+                      : `${postureMetric ? `${postureMetric} · ` : ''}${postureDays === 0 ? 'Checked today' : `${postureDays}d ago`}`}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2.5">
+                {postureDue && <span className="rounded-full bg-foreground px-2.5 py-0.5 text-[11px] font-medium tracking-wide text-background">Due</span>}
+                <ChevronRight className="size-4 text-muted-foreground" />
+              </div>
+            </button>
+          </section>
+        )}
       </main>
     </div>
   );

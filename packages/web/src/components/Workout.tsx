@@ -348,13 +348,66 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
             <div key={r.def.id} className={cn('h-1 flex-1 rounded-full', i < w.exIdx ? 'bg-foreground/50' : i === w.exIdx ? 'bg-foreground' : 'bg-border')} />
           ))}
         </div>
-        <div className="mt-3 rounded-2xl border bg-card p-4 shadow-sm [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:p-3">
-          <div className="flex items-start justify-between gap-2">
-            <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight [@media(max-height:700px)]:text-2xl">
-              {swap ? <button className="text-left" onClick={() => setSheet(true)} aria-label={`${run.def.name}, details and swap`}>{run.def.name}</button> : run.def.name}
-            </h1>
-            {swap && <button onClick={() => setSheet(true)} aria-label="Swap exercise" className="-mr-1 shrink-0 p-1.5 text-muted-foreground"><ArrowLeftRight className="size-5" /></button>}
+        <div className="mt-3 rounded-xl border bg-card p-4 [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:p-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-2xl font-bold leading-tight tracking-tight [@media(max-height:700px)]:text-xl">
+                  {swap ? <button className="text-left" onClick={() => setSheet(true)} aria-label={`${run.def.name}, details and swap`}>{run.def.name}</button> : run.def.name}
+                </h1>
+                {swap && <button onClick={() => setSheet(true)} aria-label="Swap exercise" className="shrink-0 p-1 text-muted-foreground"><ArrowLeftRight className="size-4" /></button>}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{repOnly ? 'Rep & control focus · bodyweight' : lastTimeText(run)}</p>
+            </div>
+
+            <div className={cn(
+              'shrink-0 rounded-lg border px-3 py-2 text-right transition-colors',
+              done
+                ? 'border-border bg-muted/30'
+                : resting
+                  ? 'border-amber-500/40 bg-amber-500/10'
+                  : 'border-emerald-500/40 bg-emerald-500/10',
+            )}>
+              <div className={cn(
+                'flex items-center justify-end gap-1.5 text-[10px] font-semibold uppercase tracking-wider',
+                done
+                  ? 'text-muted-foreground'
+                  : resting
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400',
+              )}>
+                <span className={cn(
+                  'inline-block size-1.5 rounded-full',
+                  done ? 'bg-muted-foreground' : resting ? 'bg-amber-500' : 'bg-emerald-500',
+                )} />
+                {done ? 'Done' : resting ? 'Resting' : 'Working'}
+              </div>
+              <div className={cn(
+                'mt-0.5 text-2xl font-bold tabular-nums leading-none',
+                done
+                  ? 'text-muted-foreground'
+                  : resting
+                    ? (restLeft <= 5 ? 'animate-pulse text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400')
+                    : 'text-emerald-600 dark:text-emerald-400',
+              )}>
+                {done ? '–:––' : mmss(resting ? restLeft : workSecs)}
+              </div>
+            </div>
           </div>
+
+          {resting && (
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs">
+              <span className="truncate text-muted-foreground">
+                {planned ? `Next: ${planned.reps} reps, ${loadText(run.def.kind, planned.entry.label, planned.entry.ext)}` : 'Rest'}
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button onClick={() => w.adjustRest(-15)} className="h-7 rounded-md border border-amber-500/30 bg-background/80 px-2 font-medium tabular-nums active:bg-muted/50" aria-label="15 seconds less rest">−15</button>
+                <button onClick={() => w.adjustRest(15)} className="h-7 rounded-md border border-amber-500/30 bg-background/80 px-2 font-medium tabular-nums active:bg-muted/50" aria-label="15 seconds more rest">+15</button>
+                <button className="pl-1 font-medium text-muted-foreground underline underline-offset-4" onClick={() => w.setRestEndsAt(null)}>Skip</button>
+              </div>
+            </div>
+          )}
+
           {swap && (
             <ExerciseSheet
               id={run.def.id} open={sheet} onOpenChange={setSheet} session
@@ -370,54 +423,6 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
             />
           )}
 
-          <div className={cn(
-            'mt-3 flex items-center justify-between rounded-xl border px-3.5 py-2.5 transition-colors',
-            done
-              ? 'border-border bg-muted/30'
-              : resting
-                ? 'border-amber-500/40 bg-amber-500/10'
-                : 'border-emerald-500/40 bg-emerald-500/10',
-          )}>
-            <div>
-              <div className={cn(
-                'flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider',
-                done
-                  ? 'text-muted-foreground'
-                  : resting
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-emerald-600 dark:text-emerald-400',
-              )}>
-                <span className={cn(
-                  'inline-block size-2 rounded-full',
-                  done ? 'bg-muted-foreground' : resting ? 'bg-amber-500' : 'bg-emerald-500',
-                )} />
-                {done ? 'Done' : resting ? 'Resting' : 'Working'}
-              </div>
-              <div className={cn(
-                'mt-0.5 text-4xl font-bold tabular-nums leading-none [@media(max-height:700px)]:text-3xl',
-                done
-                  ? 'text-muted-foreground'
-                  : resting
-                    ? (restLeft <= 5 ? 'animate-pulse text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400')
-                    : 'text-emerald-600 dark:text-emerald-400',
-              )}>
-                {done ? '–:––' : mmss(resting ? restLeft : workSecs)}
-              </div>
-              {resting && planned && (
-                <div className="mt-1.5 text-xs text-muted-foreground">
-                  Next: {planned.reps} reps, {loadText(run.def.kind, planned.entry.label, planned.entry.ext)}
-                </div>
-              )}
-            </div>
-            {resting && (
-              <div className="flex items-center gap-1.5 text-sm">
-                <button onClick={() => w.adjustRest(-15)} className="h-9 min-w-11 rounded-lg border border-amber-500/30 bg-background/80 px-2.5 text-xs font-medium tabular-nums active:bg-muted/50" aria-label="15 seconds less rest">−15</button>
-                <button onClick={() => w.adjustRest(15)} className="h-9 min-w-11 rounded-lg border border-amber-500/30 bg-background/80 px-2.5 text-xs font-medium tabular-nums active:bg-muted/50" aria-label="15 seconds more rest">+15</button>
-                <button className="-my-2 py-2 pl-1.5 text-xs font-medium text-muted-foreground underline underline-offset-4" onClick={() => w.setRestEndsAt(null)}>Skip</button>
-              </div>
-            )}
-          </div>
-
           {!done && (
             <div className="mt-3 [@media(max-height:600px)]:hidden">
               <ExerciseAnimationStage id={run.def.id} name={run.def.name} />
@@ -425,25 +430,38 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
           )}
         </div>
 
-        <div className="mt-3 space-y-2 [@media(max-height:600px)]:hidden">
-          <p className="text-xs font-medium text-muted-foreground">{repOnly ? 'Rep & control focus · bodyweight' : lastTimeText(run)}</p>
-          {(run.def.cue || getProfile().posture) && (
-            <div className="space-y-1.5 rounded-xl border bg-muted/20 px-3 py-2.5 text-xs leading-snug [@media(max-height:700px)]:hidden">
-              {run.def.cue && (
-                <p className="text-muted-foreground">
-                  <span className="font-semibold text-foreground">Execution: </span>
-                  {run.def.cue}
-                </p>
-              )}
-              {getProfile().posture && (
-                <p className="text-muted-foreground">
-                  <span className="font-semibold text-foreground">Shoulders &amp; APT: </span>
-                  {postureTipFor(SEED_BY_ID[run.def.id] ?? {})}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
+        {(run.def.cue || getProfile().posture) && (
+          <div className="mt-2.5 [@media(max-height:600px)]:hidden">
+            <Drawer>
+              <DrawerTrigger asChild>
+                <button className="flex w-full items-center justify-between rounded-xl border bg-card px-4 py-2.5 text-left text-xs font-medium text-muted-foreground active:bg-muted/50">
+                  <span>Execution &amp; posture cues</span>
+                  <ChevronRight className="size-4" />
+                </button>
+              </DrawerTrigger>
+              <DrawerContent>
+                <DrawerHeader>
+                  <DrawerTitle>{run.def.name}</DrawerTitle>
+                  <DrawerDescription>Execution and posture cues</DrawerDescription>
+                </DrawerHeader>
+                <div className="space-y-3 px-4 pb-8 text-sm leading-relaxed">
+                  {run.def.cue && (
+                    <div className="rounded-xl border bg-card p-3.5">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Execution</div>
+                      <p className="mt-1 text-foreground">{run.def.cue}</p>
+                    </div>
+                  )}
+                  {getProfile().posture && (
+                    <div className="rounded-xl border bg-card p-3.5">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Shoulders &amp; APT</div>
+                      <p className="mt-1 text-foreground">{postureTipFor(SEED_BY_ID[run.def.id] ?? {})}</p>
+                    </div>
+                  )}
+                </div>
+              </DrawerContent>
+            </Drawer>
+          </div>
+        )}
 
         <div className="border-b py-4 [@media(max-height:700px)]:py-2">
           <div className="grid grid-cols-3 gap-3">
@@ -487,13 +505,13 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
               {planned && <Why run={run} rx={planned} />}
             </div>
             {calibrating && !repOnly && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border bg-muted/20 px-3 py-2">
+              <div className="flex items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2">
                 <button className="flex size-10 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === 0} onClick={() => setLoadIdx(loadIdx - 1)} aria-label="Lighter load"><ChevronLeft className="size-4" /></button>
                 <span className="text-center text-sm font-medium">{entry.label}</span>
                 <button className="flex size-10 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === run.lattice.length - 1} onClick={() => setLoadIdx(loadIdx + 1)} aria-label="Heavier load"><ChevronRight className="size-4" /></button>
               </div>
             )}
-            <div className="space-y-3 rounded-2xl border bg-card p-3.5">
+            <div className="space-y-3 rounded-xl border bg-card p-4">
               <RepsStepper value={reps} onChange={setReps} />
               <div className="border-t pt-3">
                 <EffortPicker rir={rir} onChange={setRir} targetRir={planned ? planned.rir : run.target.rir} />

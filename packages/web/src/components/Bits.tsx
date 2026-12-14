@@ -27,6 +27,7 @@ export const rirToEffort = (r: number) => 10 - r;
 
 /** One sequential scale (light to dark violet): effort is not good or bad, only more or less. */
 const swatch = (e: number) => `hsl(${255 - e * 2} ${50 + e * 2}% ${56 - e * 2.2}%)`;
+const swatchTint = (e: number, alpha: number) => `hsla(${255 - e * 2}, ${50 + e * 2}%, ${56 - e * 2.2}%, ${alpha})`;
 
 const EFFORT_STEPS = [5, 6, 7, 8, 9, 10] as const;
 
@@ -51,14 +52,17 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
               aria-checked={active}
               aria-label={`Effort ${e}`}
               onClick={() => { haptic(10); onChange(active ? null : effortToRir(e)); }}
-              style={{ backgroundColor: active ? swatch(e) : undefined }}
+              style={{
+                backgroundColor: active ? swatch(e) : swatchTint(e, isTarget ? 0.22 : 0.11),
+                borderColor: active ? 'transparent' : swatchTint(e, isTarget ? 0.65 : 0.26),
+              }}
               className={cn(
-                'flex h-11 items-center justify-center rounded-xl border text-base font-bold tabular-nums transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-11 items-center justify-center rounded-lg border text-base font-bold tabular-nums transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 active
-                  ? 'border-transparent text-white shadow-sm ring-2 ring-foreground ring-offset-2 ring-offset-background'
+                  ? 'text-white shadow-sm ring-2 ring-foreground ring-offset-2 ring-offset-background'
                   : isTarget
-                    ? 'border-foreground/50 bg-muted/40 text-foreground'
-                    : 'border-border bg-background text-muted-foreground hover:text-foreground',
+                    ? 'text-foreground'
+                    : 'text-foreground/80 hover:text-foreground',
               )}
             >
               {e}

@@ -192,7 +192,7 @@ export default function App() {
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'program' && 'hidden')}>
             <Program
-              plan={plan} days={profile.days}
+              plan={plan} profile={profile} days={profile.days}
               onStart={(id, s) => {
                 const t = Date.now();
                 savedSession.current = false;
@@ -204,6 +204,7 @@ export default function App() {
               }}
               onNextWeek={() => updateProfile((p) => ({ completed: [], doneOn: {}, weekStart: isoDate(), week: p.week + 1 }))}
               onProgress={() => setView('progress')}
+              onPosture={() => setView('posture-page')}
               swap={swap}
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => setView('posture-page') } : undefined}
             />
