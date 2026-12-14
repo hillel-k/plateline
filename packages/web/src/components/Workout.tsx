@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, Bell, Check, ChevronLeft, ChevronRight, LogOut, Smartphone, Volume2, VolumeX } from 'lucide-react';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeftRight, Bell, Check, ChevronLeft, ChevronRight, LogOut, Smartphone, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { postureTipFor, SEED_BY_ID, type FixOption, type Prescription } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
@@ -9,6 +9,7 @@ import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } f
 import type { DemoExercise } from '@/lib/demo';
 import { getProfile } from '@/lib/profile';
 import { soundCues } from '@/lib/sound';
+import { haptic } from '@/lib/haptics';
 import { tts, useTtsMuted } from '@/lib/tts';
 import { useKeepScreenOn, useWakeLock } from '@/lib/wakeLock';
 import { askPermission, remindersSupported } from '@/lib/reminders';
@@ -136,7 +137,7 @@ function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescrip
   );
 }
 
-export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }: { name: string; defs: DemoExercise[]; sessionKey?: string; warmUp?: boolean; onExit: (runs: Run[] | null) => void; swap?: SwapApi }) {
+export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit, swap, startedAt }: { name: string; defs: DemoExercise[]; sessionKey?: string; warmUp?: boolean; onSave?: (runs: Run[]) => void; onExit: (runs: Run[] | null) => void; swap?: SwapApi; startedAt?: number }) {
   const w = useWorkout(defs, sessionKey, warmUp);
   const [sheet, setSheet] = useState(false);
   const origin = useRef<Record<number, string>>({});
@@ -276,7 +277,13 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
   }, [inMainWorkout, done, w.exIdx, run.def.id, run.def.name]);
   useEffect(() => () => tts.stop(), []);
 
-  if (w.finished) return <Summary w={w} swap={swap} onExit={onExit} />;
+  if (w.finished) {
+    return (
+      <SummaryBoundary onFallback={() => onExit(w.runs)}>
+        <Summary w={w} swap={swap} onSave={onSave} onExit={onExit} startedAt={startedAt} />
+      </SummaryBoundary>
+    );
+  }
   if (!w.warmUpDone && !anyLogged) {
     return <Mobility minutes={5} workoutName={name} onSkipToWorkout={w.finishWarmUp} onExit={() => onExit(null)} />;
   }
@@ -508,50 +515,114 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onExit, swap }
   );
 }
 
-function Summary({ w, swap, onExit }: { w: ReturnType<typeof useWorkout>; swap?: SwapApi; onExit: (runs: Run[] | null) => void }) {
-  const [stepped, setStepped] = useState<Record<string, boolean>>({});
-  return (
-    <div className="flex h-full flex-col overflow-y-auto px-5 pb-6 pt-[max(1rem,env(safe-area-inset-top))]">
-      <h1 className="text-[2rem] font-bold tracking-tight">Workout done</h1>
-      <p className="mb-4 text-sm text-muted-foreground">What changes next time, based on what you logged.</p>
-      <div className="flex-1 divide-y border-y">
-        {w.runs.filter((r) => r.logged.length > 0).map((r) => {
-          const repOnly = r.def.trackLoad === false;
-          const nextEx = swap?.nextOf?.(r.def.id);
-          const readyToStepUp = !!nextEx && r.logged.some((l) => l.reps >= r.target.repMax && l.rir <= r.target.rir + 1);
-          const isStepped = !!stepped[r.def.id];
-          return (
-            <div key={r.def.id} className="py-4">
-              <div className="font-semibold">{r.def.name}</div>
-              <div className="text-sm text-muted-foreground">Today: {r.logged.map((l) => l.reps).join(', ') || '–'} reps</div>
-              <div className="mt-2 flex justify-between text-sm">
-                <span className="text-muted-foreground">Next time, set 1</span>
-                <span className="font-medium">
-                  {repOnly ? `${r.target.repMin}–${r.target.repMax} reps at effort ${rirToEffort(r.target.rir)}` : nextTime(r)}
-                </span>
-              </div>
-              {!repOnly && !r.startE && <p className="mt-1 text-sm text-muted-foreground">First time: targets are rough until you have done this twice.</p>}
-              {readyToStepUp && nextEx && swap && (
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
-                  <span>Cleared {r.target.repMax}+ reps — ready for <strong>{nextEx.name}</strong></span>
-                  <button
-                    type="button"
-                    disabled={isStepped}
-                    onClick={() => {
-                      swap.always(r.def.id, nextEx.id);
-                      setStepped((s) => ({ ...s, [r.def.id]: true }));
-                    }}
-                    className={cn('inline-flex shrink-0 items-center gap-1 font-semibold underline underline-offset-4', isStepped && 'no-underline text-emerald-600 dark:text-emerald-400')}
-                  >
-                    {isStepped ? <><Check className="size-3.5" />Stepped up</> : 'Step up'}
-                  </button>
-                </div>
-              )}
-            </div>
-          );
-        })}
+class SummaryBoundary extends Component<{ onFallback: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+        <div className="flex size-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+          <Trophy className="size-7" />
+        </div>
+        <h1 className="mt-4 text-2xl font-bold tracking-tight">Workout complete!</h1>
+        <p className="mt-1 text-sm text-muted-foreground">Your logged sets are saved.</p>
+        <Button size="lg" className="mt-6 h-14 w-full text-base" onClick={this.props.onFallback}>Back to program</Button>
       </div>
-      <Button size="lg" className="mt-4 h-14 text-base" onClick={() => onExit(w.runs)}>Done</Button>
+    );
+  }
+}
+
+function Summary({ w, swap, onSave, onExit, startedAt }: { w: ReturnType<typeof useWorkout>; swap?: SwapApi; onSave?: (runs: Run[]) => void; onExit: (runs: Run[] | null) => void; startedAt?: number }) {
+  const [stepped, setStepped] = useState<Record<string, boolean>>({});
+  const completedRuns = useMemo(() => w.runs.filter((r) => r.logged.length > 0), [w.runs]);
+  const totalSets = useMemo(() => completedRuns.reduce((n, r) => n + r.logged.length, 0), [completedRuns]);
+  const totalReps = useMemo(() => completedRuns.reduce((n, r) => n + r.logged.reduce((s, l) => s + l.reps, 0), 0), [completedRuns]);
+  const mins = startedAt ? Math.max(1, Math.round((Date.now() - startedAt) / 60000)) : null;
+
+  useEffect(() => {
+    onSave?.(w.runs);
+    soundCues.milestone();
+    haptic(40);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex-1 overflow-y-auto px-5 pb-6 pt-[max(1.25rem,env(safe-area-inset-top))]">
+        <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+            <Trophy className="size-6" />
+          </div>
+          <h1 className="mt-3 text-2xl font-bold tracking-tight">Congratulations!</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {completedRuns.length > 0
+              ? 'Workout complete — your progress is saved.'
+              : 'Session ended — no sets were logged.'}
+          </p>
+          {completedRuns.length > 0 && (
+            <dl className="mt-4 grid grid-cols-4 gap-2 border-t border-emerald-500/20 pt-3 text-center">
+              {[
+                [completedRuns.length, 'Moves'],
+                [totalSets, 'Sets'],
+                [totalReps, 'Reps'],
+                [mins ?? '–', 'Min'],
+              ].map(([v, l]) => (
+                <div key={String(l)}>
+                  <dd className="text-lg font-bold tabular-nums">{v}</dd>
+                  <dt className="text-[11px] text-muted-foreground">{l}</dt>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+
+        {completedRuns.length > 0 && (
+          <>
+            <h2 className="mt-5 mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">What changes next time</h2>
+            <div className="divide-y border-y">
+              {completedRuns.map((r) => {
+                const repOnly = r.def.trackLoad === false;
+                const nextEx = swap?.nextOf?.(r.def.id);
+                const readyToStepUp = !!nextEx && r.logged.some((l) => l.reps >= r.target.repMax && l.rir <= r.target.rir + 1);
+                const isStepped = !!stepped[r.def.id];
+                return (
+                  <div key={r.def.id} className="py-3.5">
+                    <div className="font-semibold">{r.def.name}</div>
+                    <div className="text-sm text-muted-foreground">Today: {r.logged.map((l) => l.reps).join(', ') || '–'} reps</div>
+                    <div className="mt-1.5 flex justify-between text-sm">
+                      <span className="text-muted-foreground">Next time, set 1</span>
+                      <span className="font-medium">
+                        {repOnly ? `${r.target.repMin}–${r.target.repMax} reps at effort ${rirToEffort(r.target.rir)}` : nextTime(r)}
+                      </span>
+                    </div>
+                    {!repOnly && !r.startE && <p className="mt-1 text-xs text-muted-foreground">First time: targets are rough until you have done this twice.</p>}
+                    {readyToStepUp && nextEx && swap && (
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs">
+                        <span>Cleared {r.target.repMax}+ reps — ready for <strong>{nextEx.name}</strong></span>
+                        <button
+                          type="button"
+                          disabled={isStepped}
+                          onClick={() => {
+                            swap.always(r.def.id, nextEx.id);
+                            setStepped((s) => ({ ...s, [r.def.id]: true }));
+                          }}
+                          className={cn('inline-flex shrink-0 items-center gap-1 font-semibold underline underline-offset-4', isStepped && 'no-underline text-emerald-600 dark:text-emerald-400')}
+                        >
+                          {isStepped ? <><Check className="size-3.5" />Stepped up</> : 'Step up'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+      <div className="shrink-0 border-t bg-background px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+        <Button size="lg" className="h-14 w-full text-base" onClick={() => onExit(w.runs)}>Back to program</Button>
+      </div>
     </div>
   );
 }

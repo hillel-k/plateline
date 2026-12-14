@@ -89,9 +89,12 @@ export default function App() {
     nextOf: plan.nextOf,
   }), [plan]);
 
-  const finish = (runs: Run[] | null) => {
+  const savedSession = useRef(false);
+  const saveProgress = (runs: Run[] | null) => {
+    if (savedSession.current) return;
     const done = runs ? runs.filter((r) => r.logged.length > 0) : [];
     if (runs && current && done.length > 0) {
+      savedSession.current = true;
       updateProfile((p) => ({
         completed: [...p.completed, current],
         doneOn: { ...p.doneOn, [current]: isoDate() },
@@ -105,6 +108,10 @@ export default function App() {
         recent: [{ name: plan.workouts.find((w) => w.id === current)?.name ?? 'Workout', sets: done.reduce((n, r) => n + r.logged.length, 0), minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }, ...p.recent].slice(0, 10),
       }));
     }
+  };
+
+  const finish = (runs: Run[] | null) => {
+    saveProgress(runs);
     saveActiveWorkout(null);
     clearActiveWorkout();
     setCurrent(null);
@@ -145,7 +152,9 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   });
 
-  const showTabs = profile.onboarded && !sync.gate && (view === 'program' || view === 'exercises' || view === 'posture-page' || view === 'progress' || view === 'settings');
+  const activeWorkoutDef = view === 'workout' && current ? plan.workouts.find((x) => x.id === current) : undefined;
+  const effectiveView: View = view === 'workout' && !activeWorkoutDef ? 'program' : view;
+  const showTabs = profile.onboarded && !sync.gate && (effectiveView === 'program' || effectiveView === 'exercises' || effectiveView === 'posture-page' || effectiveView === 'progress' || effectiveView === 'settings');
   const goTab = (v: View) => {
     if (v === 'exercises') setSelectedExercise(null);
     setView(v);
@@ -169,24 +178,24 @@ export default function App() {
   }
 
   let subView: React.ReactNode = null;
-  if (view === 'gym') subView = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('program')} />;
-  else if (view === 'workout' && current) {
-    const w = plan.workouts.find((x) => x.id === current)!;
+  if (effectiveView === 'gym') subView = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('program')} />;
+  else if (effectiveView === 'workout' && activeWorkoutDef && current) {
     const sessionKey = current + (short ? '-short' : '');
-    subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${w.name} (short)` : w.name} defs={plan.exercisesFor(current, short)} warmUp={profile.mobility && !short} onExit={finish} swap={swap} />;
-  } else if (view === 'posture') subView = <PostureCheck onExit={() => setView('posture-page')} />;
+    subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${activeWorkoutDef.name} (short)` : activeWorkoutDef.name} defs={plan.exercisesFor(current, short)} warmUp={profile.mobility && !short} onSave={saveProgress} onExit={finish} swap={swap} startedAt={startedAt.current} />;
+  } else if (effectiveView === 'posture') subView = <PostureCheck onExit={() => setView('posture-page')} />;
 
   return (
     <div className="mx-auto flex h-full max-w-[430px] flex-col overflow-hidden bg-background md:border-x">
       {subView ? (
-        <div key={view} className="animate-view flex min-h-0 flex-1 flex-col overflow-hidden">{subView}</div>
+        <div key={effectiveView} className="animate-view flex min-h-0 flex-1 flex-col overflow-hidden">{subView}</div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'program' && 'hidden')}>
+          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'program' && 'hidden')}>
             <Program
               plan={plan} days={profile.days}
               onStart={(id, s) => {
                 const t = Date.now();
+                savedSession.current = false;
                 startedAt.current = t;
                 setShort(!!s);
                 setCurrent(id);
@@ -199,21 +208,21 @@ export default function App() {
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => setView('posture-page') } : undefined}
             />
           </div>
-          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'exercises' && 'hidden')}>
+          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'exercises' && 'hidden')}>
             <Exercises profile={profile} selectedId={selectedExercise} onSelect={setSelectedExercise} />
           </div>
-          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'posture-page' && 'hidden')}>
+          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'posture-page' && 'hidden')}>
             <PosturePage profile={profile} onNewCheck={() => setView('posture')} />
           </div>
-          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'progress' && 'hidden')}>
+          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'progress' && 'hidden')}>
             <Progress plan={plan} profile={profile} onPosture={() => setView('posture-page')} />
           </div>
-          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', view !== 'settings' && 'hidden')}>
+          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'settings' && 'hidden')}>
             <Settings profile={profile} onEditGym={() => setView('gym')} sync={sync} />
           </div>
         </div>
       )}
-      {showTabs && <TabBar view={view} go={goTab} />}
+      {showTabs && <TabBar view={effectiveView} go={goTab} />}
     </div>
   );
 }
