@@ -90,7 +90,7 @@ export function loadHuman(): Promise<Template> {
       const rw = regionWeights(v.x, v.y, v.z, m.skeleton.bones[best]?.name ?? '');
       let b = 0;
       for (const [k, w] of Object.entries(rw)) { weights.get(k)![i] = w; b += w * (BULK[k] ?? 0); }
-      bulk[i] = Math.min(b * 1.7, 0.075);
+      bulk[i] = 0; // the base body is used as it is; BULK only maps muscle regions for tinting
     }
     // bulk the bind-pose surface along its normals (shared by every instance)
     for (let i = 0; i < n; i++) {
@@ -135,12 +135,6 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
   const tLeg = wp(tb.get('thighL')!).distanceTo(wp(tb.get('footL')!));
   const sLeg = wp(src.get('legL')!).distanceTo(wp(src.get('footL')!));
   root.scale.setScalar(sLeg / tLeg);
-
-  // the base mesh has short arms: lengthen (and thicken) them uniformly, keep the hands their natural size
-  for (const side of ['L', 'R']) {
-    tb.get(`upper_arm${side}`)!.scale.setScalar(1.3);
-    tb.get(`hand${side}`)!.scale.setScalar(1 / 1.3);
-  }
 
   // pose the arms down (A-pose) so the rest pose matches the rig's, then record rest rotations
   root.updateMatrixWorld(true);
