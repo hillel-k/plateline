@@ -11,7 +11,19 @@ export interface Settings {
 export interface NormPt { x: number; y: number }
 export interface PostureRecord {
   date: string;
-  kind?: 'battery_v2' | 'legacy_photo';
+  kind?: 'v3' | 'battery_v2' | 'legacy_photo';
+  /** v3 (solo phone check): session medians of 3 repeats each, with the spread (max - min) as repeatability */
+  sacralDeg?: number;
+  sacralSpread?: number;
+  headFwdDeg?: number;
+  headFwdSpread?: number;
+  shoulderFwd?: number;
+  shoulderFwdSpread?: number;
+  /** ear-to-ankle height as a fraction of the frame, with the camera used: catches a changed phone distance next time */
+  bodyHeight?: number;
+  cam?: 'front' | 'rear';
+  /** numbers whose repeats scattered too much: kept for history but left out of the trend */
+  noisy?: ('sacralDeg' | 'headFwdDeg' | 'shoulderFwd')[];
   /** Wall & floor structural measures (cm) */
   ttwNaturalCm?: number;
   ttwRetractedCm?: number;

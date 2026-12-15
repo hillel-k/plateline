@@ -5,3 +5,4 @@ dist
 plateline-deploy.tar.gz
 deploy/site
 docs/prototype.html
+.claude/worktrees

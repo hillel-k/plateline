@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, type ReactNode } from 'react';
 import type { ComponentProps } from 'react';
+import { Skeleton } from '@/components/ui/skeleton';
 import { hasPose } from '@/components/poseData';
 export { hasPose };
 
@@ -7,9 +8,12 @@ export { hasPose };
 const PoseImpl = lazy(() => import('@/components/Pose').then((m) => ({ default: m.Pose })));
 const StageImpl = lazy(() => import('@/components/Pose').then((m) => ({ default: m.ExerciseAnimationStage })));
 
-const Placeholder = ({ text }: { text?: string }) => (
-  <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-muted/40 text-xs text-muted-foreground">{text ?? <span className="animate-pulse">…</span>}</div>
-);
+const Placeholder = ({ text }: { text?: string }) =>
+  text ? (
+    <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-muted/40 text-xs text-muted-foreground">{text}</div>
+  ) : (
+    <Skeleton className="aspect-square w-full rounded-xl" />
+  );
 
 /** If the 3D chunk can't load (offline before it was ever cached), show a note instead of crashing the screen. */
 class ChunkBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
