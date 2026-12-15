@@ -107,7 +107,7 @@ export default function App() {
           ...p.strength,
           ...Object.fromEntries(done.filter((r) => r.def.trackLoad !== false).map((r) => [r.def.id, [...(p.strength[r.def.id] ?? []), r.st.e]])),
         },
-        recent: [{ name: plan.workouts.find((w) => w.id === current)?.name ?? 'Workout', sets: done.reduce((n, r) => n + r.logged.length, 0), minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }, ...p.recent].slice(0, 10),
+        recent: [{ date: isoDate(), name: plan.workouts.find((w) => w.id === current)?.name ?? 'Workout', sets: done.reduce((n, r) => n + r.logged.length, 0), minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }, ...p.recent].slice(0, 10),
       }));
     }
   };
