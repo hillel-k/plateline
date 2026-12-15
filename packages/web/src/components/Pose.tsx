@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { SEED_BY_ID } from '@plateline/engine';
+import { buildBody, flattenFeet, type MuscleLoad } from '@/components/bodyRig';
 import { cn } from '@/lib/utils';
 import { POSE_OF, hasPose, type Vec3, type IKPose, type IKFamily, type ClipEntry, type PoseSpec, IK_FAMILIES, CLIP_FAMILIES, BAND_OF, BAND_NOTE } from '@/components/poseData';
 
@@ -185,6 +187,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
       scene.add(bar);
     }
 
+    let bodyTick: (phase: number) => void = () => {};
     let model: THREE.Object3D | null = null;
     let mixer: THREE.AnimationMixer | null = null;
     let clipDur = 2.8;
@@ -207,21 +210,12 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           rest.set(b.name, { q: b.quaternion.clone(), p: b.position.clone() });
         }
       });
-      // Flat, outlined figure (shadcn-style): unlit fill plus an inverted-hull outline that follows the skeleton.
-      const dark = document.documentElement.classList.contains('dark');
-      const fill = new THREE.MeshBasicMaterial({ color: dark ? 0x27272a : 0xf4f4f5 });
-      const edge = new THREE.MeshBasicMaterial({ color: dark ? 0xe4e4e7 : 0x18181b, side: THREE.BackSide });
-      edge.onBeforeCompile = (sh) => {
-        sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.012;');
-      };
-      for (const m of flatMeshes) {
-        m.material = fill;
-        const sk = m as unknown as THREE.SkinnedMesh;
-        const outline = sk.isSkinnedMesh ? new THREE.SkinnedMesh(m.geometry, edge) : new THREE.Mesh(m.geometry, edge);
-        if (sk.isSkinnedMesh) (outline as unknown as THREE.SkinnedMesh).bind(sk.skeleton, sk.bindMatrix);
-        outline.frustumCulled = false;
-        m.parent?.add(outline);
-      }
+      // Flat, outlined, semi-realistic figure built on the rig's bones; the stock mannequin mesh stays hidden.
+      for (const m of flatMeshes) m.visible = false;
+      const exMuscles: MuscleLoad = new Map(
+        (SEED_BY_ID[id]?.muscles ?? []).map((m) => [m.muscle, m.role === 'primary' ? 'primary' : 'secondary'] as const),
+      );
+      bodyTick = buildBody(bones, document.documentElement.classList.contains('dark'), exMuscles);
       scene.add(model);
 
       if (spec.kind === 'clip') {
@@ -326,28 +320,31 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           const k = ease(t < 0.5 ? t * 2 : (1 - t) * 2);
           applyIK(k);
         }
+        flattenFeet(bones);
+        bodyTick(spec.kind === 'clip' ? (tSec % clipDur) / clipDur : (tSec / 2.8) % 1);
         syncLines();
       };
 
-      // Compute bounding box from animated bone world positions at mid-pose so all orientations center cleanly
+      // Frame the whole motion: union of the joints over the full cycle, so raised hands or a deep squat never leave the frame.
       const computePoseBox = () => {
         const box = new THREE.Box3();
         const v = new THREE.Vector3();
-        model!.updateMatrixWorld(true);
-        SKELETON_JOINTS.forEach((nm) => {
-          const bn = bones.get(nm);
-          if (bn) {
-            bn.getWorldPosition(v);
-            box.expandByPoint(v);
-          }
-        });
-        box.expandByScalar(0.14);
-        box.max.y += 0.16; // the head sits above the neck joint
+        const dur = spec.kind === 'clip' ? clipDur : 2.8;
+        for (let i = 0; i < 8; i++) {
+          applyFrame((dur * i) / 8);
+          model!.updateMatrixWorld(true);
+          SKELETON_JOINTS.forEach((nm) => {
+            const bn = bones.get(nm);
+            if (bn) { bn.getWorldPosition(v); box.expandByPoint(v); }
+          });
+        }
+        box.expandByScalar(0.16);
+        box.max.y += 0.18; // the head sits above the neck joint
         return box;
       };
 
-      applyFrame(spec.kind === 'clip' ? clipDur * 0.5 : 1.4);
       const box = computePoseBox();
+      applyFrame(0);
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z, 0.8);
@@ -399,7 +396,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
       cancelAnimationFrame(raf);
       renderer.dispose();
     };
-  }, [spec, band, compact]);
+  }, [id, spec, band, compact]);
 
   return (
     <div className="flex w-full flex-col items-center gap-1.5">
