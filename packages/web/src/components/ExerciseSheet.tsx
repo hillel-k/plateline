@@ -7,7 +7,7 @@ import { Switch } from '@/components/Bits';
 import type { SwapApi } from '@/lib/swap';
 import { useProfile } from '@/lib/profile';
 import { dateLabel } from '@/lib/dates';
-import { Pose, hasPose } from '@/components/Pose';
+import { Pose, hasPose } from '@/components/PoseLazy';
 
 /**
  * Details for one exercise, with a way to replace it.

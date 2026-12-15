@@ -19,7 +19,7 @@ const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
 
 const CSP = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob:; manifest-src 'self'; worker-src 'self'; font-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
 const BASE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()', 'Cross-Origin-Resource-Policy': 'same-origin' };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.ico': 'image/x-icon' };
 
 const hash = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 const sign = (user) => { const exp = Date.now() + 90 * 864e5; const body = `${Buffer.from(user).toString('base64url')}.${exp}`; return `${body}.${crypto.createHmac('sha256', SECRET).update(body).digest('base64url')}`; };
@@ -149,7 +149,7 @@ http.createServer(async (req, res) => {
     let file = path.join(PUBLIC, rel);
     if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html');
     const ext = path.extname(file);
-    const headers = { ...BASE, 'Content-Type': MIME[ext] ?? 'application/octet-stream', 'Cache-Control': ['.html', '.webmanifest'].includes(ext) || file.endsWith('sw.js') ? 'no-cache' : 'public, max-age=86400' };
+    const headers = { ...BASE, 'Content-Type': MIME[ext] ?? 'application/octet-stream', 'Cache-Control': ['.html', '.webmanifest'].includes(ext) || file.endsWith('sw.js') ? 'no-cache' : file.startsWith(path.join(PUBLIC, 'assets') + path.sep) ? 'public, max-age=31536000, immutable' : 'public, max-age=86400' };
     if (ext === '.html') headers['Content-Security-Policy'] = CSP;
     if (file.endsWith('sw.js')) headers['Content-Security-Policy'] = "default-src 'none'; connect-src 'self'";
     res.writeHead(200, headers);

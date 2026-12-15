@@ -3,3 +3,5 @@ dist
 *.log
 .DS_Store
 plateline-deploy.tar.gz
+deploy/site
+docs/prototype.html

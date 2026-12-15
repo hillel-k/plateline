@@ -23,7 +23,7 @@ import {
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import { Mobility } from '@/components/Mobility';
 import { MuscleMap } from '@/components/MuscleMap';
-import { ExerciseAnimationStage } from '@/components/Pose';
+import { ExerciseAnimationStage } from '@/components/PoseLazy';
 import type { SwapApi } from '@/lib/swap';
 
 type Ok = Extract<Prescription, { status: 'ok' | 'matched' | 'expanded' }>;

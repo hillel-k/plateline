@@ -7,7 +7,7 @@ import { soundCues } from '@/lib/sound';
 import { tts, useTtsMuted } from '@/lib/tts';
 import { useKeepScreenOn, useWakeLock } from '@/lib/wakeLock';
 import { clearWorkoutNotification, showWorkoutNotification, updateMediaSession } from '@/lib/workoutNotify';
-import { ExerciseAnimationStage } from '@/components/Pose';
+import { ExerciseAnimationStage } from '@/components/PoseLazy';
 import { cn } from '@/lib/utils';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

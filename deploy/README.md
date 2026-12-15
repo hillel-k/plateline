@@ -3,7 +3,7 @@
 What this runs: a small web server (nginx) that serves the app's files. Your training data, photos and settings never reach the server: they live in the browser on your phone. The server only hands out the app.
 
 Files in this folder
-- `site/`  the built app (installable, works offline)
+- `site/`  the built app (installable, works offline). Not committed: run `deploy/make-release.sh` to generate it
 - `nginx.conf`  server settings, including a rule that stops the page sending data anywhere
 - `docker-compose.yml`  the app, plus an optional Cloudflare tunnel
 - `.env.example`  where the tunnel token goes
