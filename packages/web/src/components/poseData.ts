@@ -347,3 +347,26 @@ for (const [famKey, ids] of Object.entries(MAP)) {
 }
 
 export const hasPose = (id: string) => id in POSE_OF;
+
+/** Where the resistance band sits, for exercises that use one. Drawn in the 3D guide so the set-up is obvious. */
+export type BandAnchor = 'feet' | 'high' | 'front' | 'behind' | 'hands' | 'knees';
+export const BAND_NOTE: Record<BandAnchor, string> = {
+  feet: 'Band: stand on it, hold the ends',
+  high: 'Band: anchor it high (door top or bar)',
+  front: 'Band: anchor it in front at chest height',
+  behind: 'Band: anchor it behind you at chest height',
+  hands: 'Band: hold it between your hands',
+  knees: 'Band: loop it just above your knees',
+};
+const BAND_ANCHORS: Record<BandAnchor, string[]> = {
+  feet: ['band_squat', 'band_overhead_press', 'band_single_arm_overhead_press', 'band_curl', 'band_hammer_curl', 'band_lateral_raise', 'band_rdl',
+    'band_good_morning', 'band_calf_raise', 'band_split_squat', 'band_bent_over_row', 'band_reverse_fly', 'band_pull_through', 'band_y_raise',
+    'band_triceps_kickback', 'band_overhead_triceps'],
+  high: ['band_pulldown', 'band_straight_arm_pulldown', 'band_pushdown'],
+  front: ['band_row', 'band_single_arm_row', 'band_face_pull', 'band_external_rotation', 'band_pallof_press'],
+  behind: ['band_chest_press', 'band_chest_fly', 'band_serratus_punch'],
+  hands: ['band_pull_apart', 'band_w_pull'],
+  knees: ['banded_glute_bridge', 'band_hip_thrust'],
+};
+export const BAND_OF: Record<string, BandAnchor> = {};
+for (const [k, ids] of Object.entries(BAND_ANCHORS)) for (const id of ids) BAND_OF[id] = k as BandAnchor;

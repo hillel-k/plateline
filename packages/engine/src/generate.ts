@@ -134,9 +134,16 @@ function splitFor(days: number): { label: string; kinds: Kind[] } {
   }
 }
 
-/** Prefer free weights/cables over bands, and bands over bodyweight-only, within a compound-first ordering. */
-const loadTier = (e: Exercise) =>
-  e.loadSource === 'bodyweight' ? 2 : e.loadSource === 'loop_band' || e.loadSource === 'assist_band' ? 1 : 0;
+/**
+ * Within a compound-first ordering: free weights and cables first. For ordinary lifts bodyweight beats bands (a band is a weaker,
+ * less precisely rated load). For posture work (face pulls, external rotations, Y-raises, banded glute work) bands win, because
+ * they give the light, controllable load those moves need and have no bodyweight equivalent.
+ */
+const isBand = (e: Exercise) => e.loadSource === 'loop_band' || e.loadSource === 'assist_band';
+const loadTier = (e: Exercise) => {
+  if (isBand(e)) return POSTURE_PREFERRED.has(e.id) ? 0 : 2;
+  return e.loadSource === 'bodyweight' ? 1 : 0;
+};
 const rank = (e: Exercise) => (e.mechanic === 'compound' ? 0 : 3) + loadTier(e);
 
 /** Long-muscle-length / joint-friendly bias for arm slots (Maeo 2023 overhead triceps, Kassiano 2025 incline curl). */
