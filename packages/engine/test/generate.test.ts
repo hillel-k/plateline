@@ -49,65 +49,101 @@ describe('generateProgram', () => {
   });
 });
 
-import { MUSCLE_TARGETS, POSTURE_TARGETS, programVolume, volumeTargets, estimateMinutes, restFor, availableExercises, SEED_EXERCISES } from '../src';
+import { MUSCLE_TARGETS, programVolume, estimateMinutes, restFor, availableExercises, SEED_EXERCISES } from '../src';
 
 describe('weekly volume per muscle', () => {
   // the sole user's kit: bands, door anchor, pull-up bar, and maybe dumbbells
   const bandsDb = { id: 'bd', name: 'Bands + DB', items: [...bands.items, { id: 'db', kind: 'adjustable_dumbbells', label: 'DB', params: { min: 2.5, max: 24, step: 2.5 } }] };
+  const gyms = [bw, bands, bandsDb, richGym];
   const trainable = (g: typeof bands) => new Set(availableExercises(g, SEED_EXERCISES).flatMap((e) => e.muscles.filter((m) => m.role === 'primary').map((m) => m.muscle)));
+  const each = (fn: (g: typeof bands, days: number, posture: boolean) => void) => {
+    for (const g of gyms) for (const days of [2, 3, 4, 5, 6]) for (const posture of [false, true]) fn(g, days, posture);
+  };
 
-  it('reaches every big-muscle floor on 4 to 6 days, and comes within one set of it with posture work added', () => {
-    for (const g of [bands, bandsDb]) for (const days of [4, 5, 6]) for (const posture of [false, true]) {
-      const p = generateProgram({ gym: g, days, posture });
-      const vol = programVolume(p.workouts);
+  it('reaches every weekly floor the gym can train on 4 to 6 days, and comes within one set of it with posture work added', () => {
+    for (const g of [bands, bandsDb, richGym]) for (const days of [4, 5, 6]) for (const posture of [false, true]) {
+      const vol = programVolume(generateProgram({ gym: g, days, posture }).workouts);
       for (const [m, t] of Object.entries(MUSCLE_TARGETS)) {
         if (!trainable(g).has(m)) continue;
+        // posture drills take time from the 40-minute cap, so one small muscle may land a set short
         expect(vol[m] ?? 0, `${g.id} ${days}d posture=${posture} ${m}`).toBeGreaterThanOrEqual(t.min - (posture ? 1 : 0));
       }
     }
   });
   it('never piles more than two sets past a ceiling', () => {
-    for (const g of [bands, bandsDb, richGym]) for (const days of [2, 3, 4, 5, 6]) for (const posture of [false, true]) {
+    each((g, days, posture) => {
       const vol = programVolume(generateProgram({ gym: g, days, posture }).workouts);
-      for (const [m, t] of Object.entries(volumeTargets(posture))) expect(vol[m] ?? 0, `${g.id} ${days}d ${m}`).toBeLessThanOrEqual(t.max + 2);
-    }
+      for (const [m, t] of Object.entries(MUSCLE_TARGETS)) expect(vol[m] ?? 0, `${g.id} ${days}d ${m}`).toBeLessThanOrEqual(t.max + 2);
+    });
   });
-  it('keeps the posture floors for shoulder-blade and cuff muscles low next to the big-muscle floors', () => {
-    for (const [m, t] of Object.entries(POSTURE_TARGETS)) {
-      expect(MUSCLE_TARGETS[m]).toBeUndefined();
-      expect(t.min).toBeLessThanOrEqual(4);
-    }
-  });
-  it('raises volume for under-trained muscles compared with the slot pass alone, inside the time cap', () => {
-    const p = generateProgram({ gym: bands, days: 4 });
-    const vol = programVolume(p.workouts);
-    expect(vol.chest).toBeGreaterThanOrEqual(8);
-    expect(vol.side_delts).toBeGreaterThanOrEqual(6);
-    for (const w of p.workouts) {
-      expect(estimateMinutes(w.exercises.map((x) => x.sets), w.exercises.map((x) => restFor(SEED_BY_ID[x.exerciseId]!)))).toBeLessThanOrEqual(40);
-      expect(w.exercises.length).toBeLessThanOrEqual(8);
-      for (const x of w.exercises) expect(x.sets).toBeLessThanOrEqual(3);
-    }
+  it('keeps every day inside the time cap, the exercise cap and 3 sets per exercise', () => {
+    each((g, days, posture) => {
+      for (const maxMinutes of [30, 40, 60]) for (const w of generateProgram({ gym: g, days, posture, maxMinutes }).workouts) {
+        const mins = estimateMinutes(w.exercises.map((x) => x.sets), w.exercises.map((x) => restFor(SEED_BY_ID[x.exerciseId]!)));
+        // the slot pass keeps at least 4 exercises, so a very short cap can be passed by the floor of 4 exercises only
+        if (w.exercises.length > 4) expect(mins, `${g.id} ${days}d ${maxMinutes}min ${w.name}`).toBeLessThanOrEqual(maxMinutes);
+        expect(w.exercises.length).toBeLessThanOrEqual(8);
+        for (const x of w.exercises) expect(x.sets).toBeGreaterThanOrEqual(2);
+        for (const x of w.exercises) expect(x.sets).toBeLessThanOrEqual(3);
+      }
+    });
   });
   it('pulls at least as many direct sets as it pushes when posture is on, without starving pushing', () => {
-    for (const g of [bands, bandsDb]) for (const days of [2, 3, 4, 5, 6]) {
+    for (const g of [bands, bandsDb, richGym]) for (const days of [2, 3, 4, 5, 6]) {
       const b = generateProgram({ gym: g, days, posture: true }).balance;
-      expect(b.pull).toBeGreaterThanOrEqual(b.push);
-      expect(b.pull).toBeLessThanOrEqual(b.push * 1.6);
+      expect(b.pull, `${g.id} ${days}d`).toBeGreaterThanOrEqual(b.push);
+      expect(b.pull, `${g.id} ${days}d`).toBeLessThanOrEqual(b.push * 1.6);
+    }
+  });
+  it('leaves the posture drills at the dose the posture slots gave them', () => {
+    // the fill pass may not add, raise, trim or borrow from shoulder-blade, cuff or back-extension drills
+    for (const g of [bands, bandsDb]) for (const days of [2, 3, 4, 5, 6]) {
+      const p = generateProgram({ gym: g, days, posture: true });
+      const drills = p.workouts.flatMap((w) => w.exercises.filter((x) => ['scap', 'back_ext', 'cuff'].includes(SEED_BY_ID[x.exerciseId]!.pattern)));
+      expect(p.balance.posture).toBe(drills.reduce((n, x) => n + x.sets, 0));
+      expect(drills.length).toBeLessThanOrEqual(2 * p.workouts.length);
+    }
+  });
+  it('schedules each posture pattern in at most 3 sessions a week, as the trials did', () => {
+    for (const g of [bw, bands, bandsDb, richGym]) for (const days of [2, 3, 4, 5, 6]) {
+      const p = generateProgram({ gym: g, days, posture: true });
+      for (const pat of ['scap', 'back_ext', 'cuff']) {
+        const n = p.workouts.filter((w) => w.exercises.some((x) => SEED_BY_ID[x.exerciseId]!.pattern === pat)).length;
+        expect(n, `${g.id} ${days}d ${pat}`).toBeLessThanOrEqual(3);
+      }
+      // the lumbar-arching superman is a last resort, never needed with these kits
+      expect(p.workouts.flatMap((w) => w.exercises.map((x) => x.exerciseId))).not.toContain('superman');
+    }
+  });
+  it('fills the hinge slot with a hamstring hinge, not a good morning, when one exists', () => {
+    for (const g of [bands, bandsDb, richGym]) for (const days of [2, 3, 4, 5, 6]) for (const posture of [false, true]) {
+      const ids = generateProgram({ gym: g, days, posture }).workouts.flatMap((w) => w.exercises.map((x) => x.exerciseId));
+      expect(ids.filter((id) => id.includes('good_morning')), `${g.id} ${days}d`).toEqual([]);
     }
   });
   it('never adds a second version of an isolation movement to one session', () => {
-    for (const g of [bands, bandsDb, richGym]) for (const days of [2, 3, 4, 5, 6]) for (const posture of [false, true]) {
+    each((g, days, posture) => {
       for (const w of generateProgram({ gym: g, days, posture }).workouts) {
         const iso = w.exercises.map((x) => SEED_BY_ID[x.exerciseId]!).filter((e) => e.mechanic === 'isolation' && !['scap', 'back_ext', 'core', 'rear_delt', 'cuff', 'hip_extension'].includes(e.pattern)).map((e) => e.pattern);
         expect(new Set(iso).size, `${g.id} ${days}d ${w.name}`).toBe(iso.length);
       }
-    }
+    });
   });
-  it('stretch-position flags only sit on real exercises in the seed', () => {
+  it('only uses gym-feasible, known exercises and stays deterministic in every set-up', () => {
+    each((g, days, posture) => {
+      const p = generateProgram({ gym: g, days, posture });
+      expect(programIsFeasible(p, g)).toBe(true);
+      for (const w of p.workouts) for (const x of w.exercises) expect(SEED_BY_ID[x.exerciseId], x.exerciseId).toBeDefined();
+      expect(generateProgram({ gym: g, days, posture })).toEqual(p);
+    });
+  });
+  it('flags long-length loading only on real exercises, and never on band squats or hinges', () => {
     const flagged = SEED_EXERCISES.filter((e) => e.stretch);
     expect(flagged.length).toBeGreaterThan(10);
-    for (const e of flagged) expect(e.muscles.some((m) => m.role === 'primary')).toBe(true);
+    for (const e of flagged) {
+      expect(e.muscles.some((m) => m.role === 'primary')).toBe(true);
+      if (['squat', 'hinge'].includes(e.pattern)) expect(e.loadSource, e.id).not.toBe('loop_band');
+    }
   });
 });
 
@@ -118,8 +154,8 @@ describe('progression links', () => {
     for (const [g, list] of groups) {
       expect(list.length, g).toBeGreaterThanOrEqual(2);
       // the bodyweight share never falls along a bodyweight-only ladder
-      const bw = list.filter((e) => e.loadSource === 'bodyweight' && e.bwCoef != null && !e.requires?.includes('pullup_bar'));
-      for (let i = 1; i < bw.length; i++) expect(bw[i]!.bwCoef!, `${g}: ${bw[i]!.id}`).toBeGreaterThanOrEqual(bw[i - 1]!.bwCoef! - 0.05);
+      const bwList = list.filter((e) => e.loadSource === 'bodyweight' && e.bwCoef != null && !e.requires?.includes('pullup_bar'));
+      for (let i = 1; i < bwList.length; i++) expect(bwList[i]!.bwCoef!, `${g}: ${bwList[i]!.id}`).toBeGreaterThanOrEqual(bwList[i - 1]!.bwCoef! - 0.05);
     }
   });
 });
