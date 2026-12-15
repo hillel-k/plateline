@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { SEED_BY_ID } from '@plateline/engine';
-import { createHuman, loadHuman } from '@/components/humanRig';
+import { createHuman, handPoseFor, loadHuman } from '@/components/humanRig';
 import { buildBody, flattenFeet, type MuscleLoad } from '@/components/bodyRig';
 import { cn } from '@/lib/utils';
 import { POSE_OF, hasPose, type Vec3, type IKPose, type IKFamily, type ClipEntry, type PoseSpec, IK_FAMILIES, CLIP_FAMILIES, BAND_OF, BAND_NOTE } from '@/components/poseData';
@@ -223,7 +223,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         const h = createHuman(tpl, bones, isDark, exMuscles, () => {
           bones.forEach((bn, nm) => { const r = rest.get(nm); if (r) { bn.quaternion.copy(r.q); bn.position.copy(r.p); } });
           model?.updateMatrixWorld(true);
-        });
+        }, handPoseFor(id));
         scene.add(h.root);
         bodyTick = (p) => h.update(p);
         humanBone = h.boneWorld;

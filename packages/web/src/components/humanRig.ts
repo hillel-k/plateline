@@ -117,7 +117,23 @@ const _p = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 
-export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: boolean, load: MuscleLoad, resetSrc: () => void) {
+export type HandPose = 'open' | 'fist' | 'flat';
+
+/** What the hands do for an exercise: grip the band or weight, press flat into the floor, or hang relaxed. */
+export function handPoseFor(id: string): HandPose {
+  if (/(^|_)(push_up|plank|bird_dog|cat_camel|donkey|side_plank|bear|crawl|mountain|glute_bridge|frog_pump|dead_bug)/.test(id) || /push_up/.test(id)) return 'flat';
+  if (/band|^db_|barbell|kettlebell|pull_up|chin_up|row|curl|press|suspension|hang|deadlift|dip|raise|fly|pull|squat_(goblet)|goblet/.test(id)) return 'fist';
+  return 'open';
+}
+
+const FINGERS = ['f_index', 'f_middle', 'f_ring', 'f_pinky'];
+const CURL_AXIS = new THREE.Vector3(1, 0, 0);
+const HAND_SIGN = 1;
+/** Palm-down orientation for a hand on the floor: fingers forward, palm to the ground (applied on top of the rest rotation). */
+const FLAT_L = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, Math.PI / 2, 0, 'YXZ'));
+const FLAT_R = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, -Math.PI / 2, 0, 'YXZ'));
+
+export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: boolean, load: MuscleLoad, resetSrc: () => void, hand: HandPose = 'open') {
   const body = SkeletonUtils.clone(tpl.scene) as THREE.Group;
   const root = new THREE.Group();
   root.rotation.y = -Math.PI / 2; // the base mesh faces +x; the rig faces +z
@@ -148,6 +164,20 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
     ua.quaternion.copy(_p.multiply(_q));
     ua.updateMatrixWorld(true);
   }
+  // finger shape: a fist for gripping, a gentle curl when relaxed, straight when pressing flat
+  const curl = hand === 'fist' ? [1.25, 1.45, 1.0] : hand === 'open' ? [0.25, 0.3, 0.2] : [0, 0, 0];
+  for (const side of ['L', 'R']) {
+    const k = -1; // the left and right finger bones share the same curl direction
+    for (const f of FINGERS) for (let n = 1; n <= 3; n++) {
+      const fb = tb.get(`${f}0${n}${side}`);
+      if (fb) fb.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(CURL_AXIS, curl[n - 1]! * k * HAND_SIGN));
+    }
+    for (let n = 1; n <= 3; n++) {
+      const tbn = tb.get(`thumb0${n}${side}`);
+      if (tbn) tbn.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(CURL_AXIS, curl[n - 1]! * 0.5 * k * HAND_SIGN));
+    }
+  }
+
   root.updateMatrixWorld(true);
   resetSrc(); // the source rig must be at rest here, whatever frame it was on
   src.forEach((b) => b.updateMatrixWorld(true));
@@ -227,6 +257,13 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
         // world rotation change of the source bone, applied on top of the human's rest rotation
         const target = sq.multiply(restS.get(s)!.clone().invert()).multiply(restT.get(t)!);
         setWorld(tb.get(t)!, target.clone());
+      }
+      if (hand === 'flat') {
+        for (const side of ['L', 'R']) {
+          const hb = tb.get(`hand${side}`)!;
+          if (hb.getWorldPosition(_v).y > 0.3) continue;
+          setWorld(hb, (side === 'L' ? FLAT_L : FLAT_R).clone().multiply(restT.get(`hand${side}`)!));
+        }
       }
       // keep the pelvis where the source rig's hips are
       root.updateMatrixWorld(true);
