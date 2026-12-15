@@ -206,6 +206,7 @@ export default function App() {
               onProgress={() => setView('progress')}
               onPosture={() => setView('posture-page')}
               swap={swap}
+              sync={sync}
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => setView('posture-page') } : undefined}
             />
           </div>

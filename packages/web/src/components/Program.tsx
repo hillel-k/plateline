@@ -1,3 +1,5 @@
+import { SyncBadge } from '@/components/SyncBadge';
+import type { SyncApi } from '@/lib/sync';
 import { Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun, TrendingUp, Zap } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
@@ -63,7 +65,7 @@ function WorkoutDetail({ w, plan, swap, onStart, doneToday }: { w: PlanWorkout; 
   );
 }
 
-export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, onPosture, swap }: { plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; onPosture?: () => void; swap?: SwapApi; posture?: PostureProp }) {
+export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, onPosture, swap, sync }: { plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; onPosture?: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next, workouts } = plan;
   const c = block[cycle - 1]!;
@@ -131,6 +133,7 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
               <span>{c.isDeload ? 'Lighter week' : `Week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)} · {doneN}/{workouts.length} done</span>
               <ChevronRight className="size-3.5" />
             </button>
+            {sync && <div className="mt-1"><SyncBadge sync={sync} /></div>}
           </div>
           <button onClick={toggle} aria-label="Toggle theme" className="-mr-2 p-1.5 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
         </div>
