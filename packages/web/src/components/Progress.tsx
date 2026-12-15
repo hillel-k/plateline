@@ -11,8 +11,11 @@ const SCALE = 24;
 
 function PostureSummary({ checks }: { checks: Profile['postureChecks'] }) {
   const latest = checks.at(-1);
-  if (!latest) return <p className="mt-1 border-t py-3 text-sm text-muted-foreground">No checks yet. Tracks wall/floor distances (cm), Wall Angel level, and hold timers every 4 weeks.</p>;
+  if (!latest) return <p className="mt-1 border-t py-3 text-sm text-muted-foreground">No checks yet. A 3-minute solo check tracks pelvis, neck and shoulders as trends against yourself.</p>;
   const rows: [string, string][] = [];
+  if (latest.sacralDeg !== undefined) rows.push(['Pelvic forward tilt', `${latest.sacralDeg.toFixed(1)}°`]);
+  if (latest.headFwdDeg !== undefined) rows.push(['Head forward lean', `${latest.headFwdDeg.toFixed(1)}°`]);
+  if (latest.shoulderFwd !== undefined) rows.push(['Shoulder position', latest.shoulderFwd.toFixed(2)]);
   if (latest.ttwNaturalCm !== undefined) rows.push(['Tragus-to-wall', `${latest.ttwNaturalCm.toFixed(1)} cm`]);
   if (latest.acromionFloorLeftCm !== undefined || latest.acromionFloorRightCm !== undefined) {
     const vals = [latest.acromionFloorLeftCm, latest.acromionFloorRightCm].filter((x): x is number => typeof x === 'number');

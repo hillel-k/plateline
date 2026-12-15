@@ -16,3 +16,4 @@ export * from './generate';
 export * from './mobility';
 export * from './swap';
 export * from './postureCheck';
+export * from './postureTrend';

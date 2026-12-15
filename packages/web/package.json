@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@plateline/engine": "*",
+    "@mediapipe/tasks-vision": "^1.4.0",
     "@types/three": "^0.187.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
