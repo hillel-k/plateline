@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0a0a0a" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: data:; manifest-src 'self'; worker-src 'self'; font-src 'self' data:; connect-src 'self' blob:; form-action 'none'; base-uri 'none'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: data:; manifest-src 'self'; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' blob:; form-action 'none'; base-uri 'none'" />
     <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="./icon-192.png" />
@@ -13,7 +13,23 @@
     <title>Plateline</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- boot skeleton: shown until the app mounts and replaces it -->
+      <style>
+        @keyframes sk{50%{opacity:.5}}
+        .sk{max-width:430px;margin:0 auto;padding:max(.75rem,env(safe-area-inset-top)) 1.25rem 0;background:#0a0a0a;height:100vh}
+        .sk i{display:block;background:#262626;border-radius:12px;animation:sk 1.6s ease-in-out infinite}
+      </style>
+      <div class="sk" aria-hidden="true">
+        <i style="height:14px;width:45%;margin-top:6px"></i>
+        <i style="height:10px;width:60%;margin-top:10px"></i>
+        <i style="height:190px;margin-top:28px"></i>
+        <i style="height:52px;margin-top:16px"></i>
+        <i style="height:64px;margin-top:28px"></i>
+        <i style="height:64px;margin-top:12px"></i>
+        <i style="height:64px;margin-top:12px"></i>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
