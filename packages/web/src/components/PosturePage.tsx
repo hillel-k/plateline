@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { comparePostureAssessments, describeTrend, measurePostureBattery, postureFindings, type PostureBatterySummary, type TrendResult } from '@plateline/engine';
+import { comparePostureAssessments, measurePostureBattery, postureFindings, type PostureBatterySummary } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Spark } from '@/components/Spark';
 import { ArrowLeft, Camera, Plus, Trash2 } from 'lucide-react';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, type PostureRecord, type Profile } from '@/lib/profile';
 import { deleteAllMirrorPhotos, deleteMirrorPhoto, getMirrorPhotoBlob } from '@/lib/postureMirror';
-import { V3_NUMBERS, isV3, v3Series, v3Trend } from '@/lib/postureV3';
-import { cn } from '@/lib/utils';
+import { isV3 } from '@/lib/postureV3';
+import { PostureTrendCards } from '@/components/PostureTrends';
 
 const isV2 = (c: PostureRecord) =>
   c.kind === 'battery_v2' ||
@@ -68,51 +68,6 @@ function MirrorCompare({ first, latest }: { first?: PostureRecord; latest?: Post
   );
 }
 
-
-const STATUS_STYLE: Record<string, string> = {
-  improving: 'bg-emerald-500/15 text-emerald-500',
-  worse: 'bg-amber-500/15 text-amber-500',
-  no_change: 'bg-muted text-muted-foreground',
-  building: 'bg-muted text-muted-foreground',
-};
-
-/** Sparkline of session values with a grey band = the noise around your baseline. */
-function BandSpark({ values, baseline, noise }: { values: number[]; baseline: number | null; noise: number }) {
-  if (values.length < 2) return null;
-  const W = 100, H = 40, pad = 4;
-  const lo = Math.min(...values, baseline !== null ? baseline - noise : Infinity);
-  const hi = Math.max(...values, baseline !== null ? baseline + noise : -Infinity);
-  const x = (i: number) => (i / (values.length - 1)) * W;
-  const y = (v: number) => H - pad - ((v - lo) / (hi - lo || 1)) * (H - pad * 2);
-  return (
-    <div className="relative mt-3">
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-10 w-full overflow-visible text-foreground" role="img" aria-label="Trend with noise band">
-      {baseline !== null && <rect x="0" width={W} y={y(baseline + noise)} height={Math.max(1, y(baseline - noise) - y(baseline + noise))} className="fill-muted-foreground/15" />}
-      <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-    </svg>
-    <span className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-background" style={{ left: '100%', top: `${(y(values.at(-1)!) / H) * 100}%` }} />
-    </div>
-  );
-}
-
-function TrendCard({ n, values, trend }: { n: (typeof V3_NUMBERS)[number]; values: number[]; trend: TrendResult }) {
-  const words = describeTrend(n.name, n.unit, trend, n.digits);
-  const latest = values.at(-1);
-  return (
-    <section className="rounded-xl border p-4" aria-label={n.area}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-xs uppercase tracking-wider text-muted-foreground">{n.area}{n.experimental ? ' · experimental' : ''}</div>
-          <div className="mt-0.5 text-2xl font-semibold tabular-nums">{latest !== undefined ? `${latest.toFixed(n.digits)}${n.unit}` : '–'}</div>
-        </div>
-        <span className={cn('rounded-full px-2.5 py-1 text-xs font-medium', STATUS_STYLE[trend.status])}>{words.label}</span>
-      </div>
-      <BandSpark values={values} baseline={trend.baseline} noise={trend.noise} />
-      <p className="mt-2 text-sm">{words.sentence}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{n.hint}</p>
-    </section>
-  );
-}
 
 export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile; onBack?: () => void; onNewCheck: () => void }) {
   const checks = profile.postureChecks;
@@ -269,11 +224,7 @@ export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile;
 
         {hasV3 && (
           <div className="mt-5 space-y-3">
-            {V3_NUMBERS.map((n) => {
-              const values = v3Series(checks, n.key);
-              if (values.length === 0) return null;
-              return <TrendCard key={n.key} n={n} values={values} trend={v3Trend(checks, n.key)} />;
-            })}
+            <PostureTrendCards checks={checks} />
             <p className="text-xs text-muted-foreground">This compares you with yourself under the same setup. It is not a diagnosis. A change only counts once it is bigger than your own measurement noise (the grey band).</p>
           </div>
         )}

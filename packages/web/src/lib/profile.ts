@@ -78,7 +78,7 @@ export interface Profile {
   doneOn: Record<string, string>;
   /** per exercise: what you did each session, newest last */
   history: Record<string, HistoryEntry[]>;
-  recent: { name: string; sets: number; minutes: number }[];
+  recent: { name: string; sets: number; minutes: number; date?: string }[];
   sample: boolean;
   /** lean the program toward pulling and add upper-back work */
   posture: boolean;

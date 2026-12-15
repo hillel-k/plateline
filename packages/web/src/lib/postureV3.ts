@@ -3,7 +3,7 @@ import type { PostureRecord } from './profile';
 
 export const V3_NUMBERS: { key: PostureNumber; area: string; name: string; unit: string; digits: number; experimental?: boolean; hint: string }[] = [
   { key: 'sacralDeg', area: 'Pelvis', name: 'Pelvic forward tilt', unit: '°', digits: 1, hint: 'Phone on your lower back. Lower = less forward tilt.' },
-  { key: 'headFwdDeg', area: 'Neck', name: 'Head forward lean', unit: '°', digits: 1, hint: 'Ear ahead of shoulder, from the side photo. Lower = better.' },
+  { key: 'headFwdDeg', area: 'Neck', name: 'Head forward lean', unit: '°', digits: 1, hint: 'Ear ahead of shoulder, from the side scan. Lower = better.' },
   { key: 'shoulderFwd', area: 'Shoulders', name: 'Shoulder forward position', unit: '', digits: 2, experimental: true, hint: 'Shoulder ahead of hip, as a share of torso. Experimental.' },
 ];
 
