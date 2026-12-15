@@ -1,6 +1,7 @@
 import { availableExercises, resolveExercise, type Exercise, type Gym } from './catalog';
 import { SEED_EXERCISES } from './exercises.seed';
 import type { Experience } from './baseline';
+import { weeklyVolume } from './volume';
 
 /** YOUR DESIGN. A simple, deterministic first-program builder; every number is a tunable default. */
 
@@ -49,6 +50,33 @@ export function estimateMinutes(sets: number[], restSeconds: number | number[] =
   const total = sets.reduce((n, s, i) => n + s * (WORK_SECONDS + (Array.isArray(restSeconds) ? restSeconds[i] ?? 60 : restSeconds)) + 20, 0);
   return Math.round(total / 60 + 2);
 }
+
+/**
+ * Weekly hard-set range per muscle, counted fractionally (a primary muscle gets 1 set, a secondary 0.5).
+ * Floors follow the dose-response data: gains rise with weekly sets with diminishing returns, and most
+ * of the benefit comes from the first several sets (Schoenfeld 2017 PMID 27433992; Pelland 2025 PMID 41343037).
+ * The ceiling stops the generator piling sets onto one muscle; beyond about 20 the extra value is unclear.
+ * Floors are best effort: the session time cap wins.
+ */
+export interface MuscleTarget { min: number; max: number }
+export const MUSCLE_TARGETS: Record<string, MuscleTarget> = {
+  chest: { min: 8, max: 20 }, lats: { min: 8, max: 20 }, upper_back: { min: 8, max: 20 },
+  quads: { min: 8, max: 20 }, glutes: { min: 8, max: 20 }, hamstrings: { min: 6, max: 20 },
+  side_delts: { min: 6, max: 20 }, rear_delts: { min: 6, max: 20 }, biceps: { min: 6, max: 20 }, triceps: { min: 6, max: 20 },
+  calves: { min: 4, max: 16 }, abs: { min: 4, max: 16 },
+};
+/**
+ * Posture mode: the posture slots already schedule shoulder-blade, cuff and back-extensor work about
+ * 3 times a week, as the trials did. These floors only catch a week where a drill fell out; they are
+ * kept low on purpose so posture work does not crowd out the main lifts (no study supports more).
+ */
+export const POSTURE_TARGETS: Record<string, MuscleTarget> = {
+  lower_traps: { min: 4, max: 14 }, serratus: { min: 2, max: 10 }, rotator_cuff: { min: 2, max: 10 },
+};
+/** Most sets one exercise gets in a session (the app's block also caps at 3). */
+const MAX_SETS = 3;
+/** Most exercises in one session: past this, set-up and switching eat the time. */
+const MAX_EXERCISES = 8;
 
 /** Dropped first when a session runs long; everything else keeps its slot order. */
 const DROP_FIRST = ['calf', 'core', 'biceps', 'chest_iso', 'lat_iso'];
@@ -125,6 +153,9 @@ const slotBias = (slot: string[], e: Exercise): number => {
   if (slot.includes('biceps') && e.id === 'db_incline_curl') return 0;
   return 1;
 };
+
+/** Loads the target muscle hard at long length; a tiebreak, per the lengthened-position evidence (Maeo 2023 PMID 35819335; Wolf 2025 PMID 39959841). */
+const stretchTier = (e: Exercise) => (e.stretch ? 0 : 1);
 
 const postureTier = (e: Exercise) =>
   POSTURE_PREFERRED.has(e.id) ? 0 : POSTURE_DEPRIORITIZED.has(e.id) ? 2 : 1;
@@ -211,6 +242,7 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
           (o.posture ? postureTier(a) - postureTier(b) : 0) ||
           slotBias(slot, a) - slotBias(slot, b) ||
           rank(a) - rank(b) ||
+          stretchTier(a) - stretchTier(b) ||
           a.name.localeCompare(b.name),
         );
       const pick = cands[0];
@@ -255,6 +287,8 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
     return { id: `w${wi + 1}`, name: total > 1 ? `${NAMES[kind]} ${nth}` : NAMES[kind], kind, exercises: exs };
   });
 
+  fillWeeklyVolume(workouts, pool, { ...o, rir });
+
   const balance = { push: 0, pull: 0, posture: 0 };
   const byId = new Map(pool.map((e) => [e.id, e]));
   for (const w of workouts) for (const x of w.exercises) {
@@ -270,4 +304,150 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
 export function programIsFeasible(p: GeneratedProgram, gym: Gym, exercises: Exercise[] = SEED_EXERCISES): boolean {
   const byId = new Map(exercises.map((e) => [e.id, e]));
   return p.workouts.every((w) => w.exercises.every((x) => { const e = byId.get(x.exerciseId); return !!e && resolveExercise(e, gym).feasible; }));
+}
+
+/** Muscles each kind of day may add work for (a push day never gains a row). */
+const UPPER = ['chest', 'front_delts', 'side_delts', 'rear_delts', 'triceps', 'biceps', 'lats', 'upper_back', 'lower_traps', 'serratus', 'rotator_cuff'];
+const LOWER = ['quads', 'glutes', 'hamstrings', 'calves', 'abs', 'obliques', 'lower_back', 'adductors'];
+const DAY_MUSCLES: Record<Kind, string[]> = {
+  full: [...UPPER, ...LOWER],
+  upper: UPPER,
+  lower: LOWER,
+  push: ['chest', 'front_delts', 'side_delts', 'triceps', 'serratus', 'rotator_cuff'],
+  pull: ['lats', 'upper_back', 'rear_delts', 'biceps', 'lower_traps', 'rotator_cuff'],
+  legs: LOWER,
+};
+
+/** Weekly hard sets per muscle for a set of workouts (primary 1, secondary 0.5). */
+export function programVolume(workouts: GeneratedWorkout[], exercises: Exercise[] = SEED_EXERCISES): Record<string, number> {
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const sets = workouts.flatMap((w) => w.exercises.flatMap((x) => Array.from({ length: x.sets }, () => ({ exerciseId: x.exerciseId, type: 'standard' as const }))));
+  return weeklyVolume(sets, (id) => byId.get(id)?.muscles ?? []);
+}
+
+/** The weekly set range the generator aims for, per muscle. */
+export function volumeTargets(posture = false): Record<string, MuscleTarget> {
+  return posture ? { ...MUSCLE_TARGETS, ...POSTURE_TARGETS } : { ...MUSCLE_TARGETS };
+}
+
+/**
+ * Second pass over the slot-built week. Muscles under their weekly floor get sets, first by
+ * raising an exercise already in the plan from 2 to 3 sets, then by adding one accessory on the
+ * day with the most time left. A move is only taken if every session stays under the time cap
+ * and no muscle is pushed over its ceiling. Deterministic: ties break by name.
+ */
+function fillWeeklyVolume(workouts: GeneratedWorkout[], pool: Exercise[], o: GenerateOptions & { rir: number }): void {
+  const cap = o.maxMinutes ?? 40;
+  const targets = volumeTargets(o.posture);
+  const byId = new Map(pool.map((e) => [e.id, e]));
+  const minutesOf = (w: GeneratedWorkout) =>
+    estimateMinutes(w.exercises.map((x) => x.sets), w.exercises.map((x) => restFor(byId.get(x.exerciseId) ?? { mechanic: 'isolation' }, o.restSeconds)));
+  const trainable = new Set(pool.flatMap((e) => e.muscles.filter((m) => m.role === 'primary').map((m) => m.muscle)));
+  const weightOf = (e: Exercise, muscle: string) => {
+    const m = e.muscles.find((x) => x.muscle === muscle);
+    return m ? (m.weight ?? (m.role === 'primary' ? 1 : 0.5)) : 0;
+  };
+  /** Would `n` more sets of `e` push any muscle past its ceiling? */
+  const overshoots = (e: Exercise, vol: Record<string, number>, n = 1, slack = 0) =>
+    e.muscles.some((m) => targets[m.muscle] && (vol[m.muscle] ?? 0) + n * weightOf(e, m.muscle) > targets[m.muscle]!.max + slack);
+  // the ceiling is soft for a big muscle under its floor (a squat for the quads may lift the glutes a little past 20);
+  // the trim pass below then takes the excess off isolation work where it can
+  const slackFor = (muscle: string) => (MUSCLE_TARGETS[muscle] ? 2 : 0);
+  /** In posture mode a leg day may also host the light shoulder-blade and cuff drills (no hard upper-body work). */
+  const dayMuscles = (k: Kind) => (o.posture && (k === 'lower' || k === 'legs') ? [...DAY_MUSCLES[k], ...Object.keys(POSTURE_TARGETS)] : DAY_MUSCLES[k]);
+  const usedCount = (id: string) => workouts.reduce((n, w) => n + w.exercises.filter((x) => x.exerciseId === id).length, 0);
+
+  /** One more set for `muscle` in workout `w`: raise an exercise already there, else add an accessory. */
+  const tryIn = (w: GeneratedWorkout, muscle: string, vol: Record<string, number>): boolean => {
+    const bumps = w.exercises
+      .map((x) => ({ x, e: byId.get(x.exerciseId)! }))
+      .filter(({ x, e }) => e && x.sets < MAX_SETS && weightOf(e, muscle) >= 1 && !overshoots(e, vol, 1, slackFor(muscle)))
+      .sort((a, b) => (a.e.mechanic === 'isolation' ? 0 : 1) - (b.e.mechanic === 'isolation' ? 0 : 1) || a.e.name.localeCompare(b.e.name));
+    for (const { x } of bumps) {
+      x.sets++;
+      if (minutesOf(w) <= cap) return true;
+      x.sets--;
+    }
+    const allowed = dayMuscles(w.kind);
+    if (!allowed.includes(muscle) || w.exercises.length >= MAX_EXERCISES) return false;
+    const inW = new Set(w.exercises.map((x) => x.exerciseId));
+    const groups = new Set(w.exercises.map((x) => byId.get(x.exerciseId)?.progressionGroup).filter(Boolean));
+    const patterns = new Set(w.exercises.map((x) => byId.get(x.exerciseId)?.pattern));
+    const cands = pool
+      // no second version of an isolation movement already in the session
+      .filter((e) => weightOf(e, muscle) >= 1 && !inW.has(e.id) && !(e.mechanic === 'isolation' && patterns.has(e.pattern)) && !(e.progressionGroup && groups.has(e.progressionGroup)) && !overshoots(e, vol, 2, slackFor(muscle)))
+      .filter((e) => e.muscles.every((m) => m.role !== 'primary' || allowed.includes(m.muscle)))
+      .sort((a, b) =>
+        usedCount(a.id) - usedCount(b.id) ||
+        (o.posture ? postureTier(a) - postureTier(b) : 0) ||
+        // isolation first: less systemic fatigue and joint cost for a top-up
+        (a.mechanic === 'isolation' ? 0 : 1) - (b.mechanic === 'isolation' ? 0 : 1) ||
+        stretchTier(a) - stretchTier(b) ||
+        loadTier(a) - loadTier(b) ||
+        a.name.localeCompare(b.name));
+    for (const e of cands) {
+      const [lo, hi] = e.repRange ?? (e.mechanic === 'compound' ? [8, 15] : [12, 20]);
+      w.exercises.push({ exerciseId: e.id, name: e.name, sets: 2, repMin: lo, repMax: hi, rir: o.rir });
+      if (minutesOf(w) <= cap) return true;
+      w.exercises.pop();
+    }
+    return false;
+  };
+  /** A third set that can be given away: every targeted muscle it trains stays at or above its floor without it. */
+  const donors = (w: GeneratedWorkout, vol: Record<string, number>, needy: string) =>
+    w.exercises
+      .map((x) => ({ x, e: byId.get(x.exerciseId)! }))
+      .filter(({ x, e }) => e && x.sets > 2 && weightOf(e, needy) === 0 &&
+        e.muscles.every((m) => !targets[m.muscle] || (vol[m.muscle] ?? 0) - weightOf(e, m.muscle) >= targets[m.muscle]!.min))
+      .map((d) => ({ ...d, surplus: Math.min(...d.e.muscles.filter((m) => targets[m.muscle]).map((m) => (vol[m.muscle] ?? 0) - targets[m.muscle]!.min), 99) }))
+      .sort((a, b) => b.surplus - a.surplus || a.e.name.localeCompare(b.e.name));
+
+  /** Over a ceiling: take third sets off exercises that mainly train that muscle, while nothing else drops below its floor. */
+  const trimCeilings = () => {
+    for (let guard = 0; guard < 40; guard++) {
+      const vol = programVolume(workouts, pool);
+      const over = Object.entries(targets).filter(([m, t]) => (vol[m] ?? 0) > t.max).sort((a, b) => a[0].localeCompare(b[0]));
+      const cut = over.flatMap(([m]) => workouts.flatMap((w) => w.exercises.map((x) => ({ x, e: byId.get(x.exerciseId)!, m }))))
+        .filter(({ x, e, m }) => e && x.sets > 2 && weightOf(e, m) >= 1 &&
+          e.muscles.every((q) => !targets[q.muscle] || q.muscle === m || (vol[q.muscle] ?? 0) - weightOf(e, q.muscle) >= targets[q.muscle]!.min))
+        .sort((a, b) => (a.e.mechanic === 'isolation' ? 0 : 1) - (b.e.mechanic === 'isolation' ? 0 : 1) || a.e.name.localeCompare(b.e.name))[0];
+      if (!cut) break;
+      cut.x.sets--;
+    }
+  };
+  trimCeilings();
+
+  // every accepted move lowers the total shortfall and never takes a muscle below its floor, so this ends
+  for (let guard = 0; guard < 200; guard++) {
+    const vol = programVolume(workouts, pool);
+    const short = Object.entries(targets)
+      .filter(([m, t]) => trainable.has(m) && (vol[m] ?? 0) < t.min)
+      // hypertrophy floors for the big muscles first, then the posture floors
+      .sort((a, b) => (MUSCLE_TARGETS[a[0]] ? 0 : 1) - (MUSCLE_TARGETS[b[0]] ? 0 : 1) || (b[1].min - (vol[b[0]] ?? 0)) - (a[1].min - (vol[a[0]] ?? 0)) || a[0].localeCompare(b[0]));
+    const order = [...workouts].sort((a, b) => (cap - minutesOf(b)) - (cap - minutesOf(a)) || a.id.localeCompare(b.id));
+    let moved = false;
+    for (const [muscle] of short) {
+      for (const w of order) if (tryIn(w, muscle, vol)) { moved = true; break; }
+      if (moved) break;
+      // no time left: give a third set from a muscle that is above its floor (up to two). Posture
+      // drills may only take sets from other small isolation work, never from the main lifts.
+      for (const w of order) {
+        const vol1 = { ...vol };
+        const taken: { x: GeneratedExercise; e: Exercise }[] = [];
+        for (let k = 0; k < 2 && !moved; k++) {
+          const d = donors(w, vol1, muscle).find((c) => MUSCLE_TARGETS[muscle] || c.e.mechanic === 'isolation');
+          if (!d) break;
+          d.x.sets--;
+          taken.push(d);
+          for (const m of d.e.muscles) vol1[m.muscle] = (vol1[m.muscle] ?? 0) - weightOf(d.e, m.muscle);
+          if (tryIn(w, muscle, vol1)) moved = true;
+        }
+        if (moved) break;
+        for (const d of taken) d.x.sets++;
+      }
+      if (moved) break;
+    }
+    if (!moved) break;
+  }
+  trimCeilings();
 }
