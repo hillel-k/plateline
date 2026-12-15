@@ -1,6 +1,6 @@
 # Posture check redesign: simple, solo, phone-only
 
-Status: proposal (2026-12-15). Nothing here is implemented. Evidence was read at abstract level on Europe PMC; IDs below are PMIDs. "Not validated" means no study we found checks the exact self-measured version.
+Status: implemented (2026-12-15), all three phases. Engine: `packages/engine/src/postureTrend.ts` (+ tests). Web: `PelvisTiltStep`, `SideBurstStep`, `PostureCheck`, `PosturePage` trend cards, `lib/posturePose.ts`, `lib/postureV3.ts`. Not yet validated on a real phone: the sensor sign convention (positive = more anterior tilt), landmark quality on loose clothing, and the floors. Treat the first weeks as calibration. Evidence was read at abstract level on Europe PMC; IDs below are PMIDs. "Not validated" means no study we found checks the exact self-measured version.
 
 ## 1. What the current check does (as of a953204)
 

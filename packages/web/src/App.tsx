@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChartNoAxesColumn, Dumbbell, PersonStanding, Settings as SettingsIcon } from 'lucide-react';
 import { Program } from '@/components/Program';
 import { Exercises } from '@/components/Exercises';
 import { Progress } from '@/components/Progress';
 import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
-import { PostureCheck } from '@/components/PostureCheck';
+// the posture check pulls in the pose model loader: keep it out of the first-load bundle
+const PostureCheck = lazy(() => import('@/components/PostureCheck').then((m) => ({ default: m.PostureCheck })));
 import { PosturePage } from '@/components/PosturePage';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Login } from '@/components/Login';
 import { useSync } from '@/lib/sync';
 import { Onboarding } from '@/components/Onboarding';
@@ -182,7 +184,7 @@ export default function App() {
   else if (effectiveView === 'workout' && activeWorkoutDef && current) {
     const sessionKey = current + (short ? '-short' : '');
     subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${activeWorkoutDef.name} (short)` : activeWorkoutDef.name} defs={plan.exercisesFor(current, short)} warmUp={profile.mobility && !short} onSave={saveProgress} onExit={finish} swap={swap} startedAt={startedAt.current} />;
-  } else if (effectiveView === 'posture') subView = <PostureCheck onExit={() => setView('posture-page')} />;
+  } else if (effectiveView === 'posture') subView = <Suspense fallback={<div className="p-5"><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-4 h-40" /></div>}><PostureCheck onExit={() => setView('posture-page')} /></Suspense>;
 
   return (
     <div className="mx-auto flex h-full max-w-[430px] flex-col overflow-hidden bg-background md:border-x">

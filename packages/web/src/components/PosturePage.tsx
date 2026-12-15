@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { comparePostureAssessments, measurePostureBattery, postureFindings, type PostureBatterySummary } from '@plateline/engine';
+import { comparePostureAssessments, describeTrend, measurePostureBattery, postureFindings, type PostureBatterySummary, type TrendResult } from '@plateline/engine';
 import { Button } from '@/components/ui/button';
 import { Spark } from '@/components/Spark';
-import { ArrowLeft, Camera, ChevronRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Camera, Plus, Trash2 } from 'lucide-react';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, type PostureRecord, type Profile } from '@/lib/profile';
 import { deleteMirrorPhoto, getMirrorPhotoBlob } from '@/lib/postureMirror';
+import { V3_NUMBERS, isV3, v3Series, v3Trend } from '@/lib/postureV3';
+import { cn } from '@/lib/utils';
 
 const isV2 = (c: PostureRecord) =>
   c.kind === 'battery_v2' ||
@@ -66,9 +68,56 @@ function MirrorCompare({ first, latest }: { first?: PostureRecord; latest?: Post
   );
 }
 
+
+const STATUS_STYLE: Record<string, string> = {
+  improving: 'bg-emerald-500/15 text-emerald-500',
+  worse: 'bg-amber-500/15 text-amber-500',
+  no_change: 'bg-muted text-muted-foreground',
+  building: 'bg-muted text-muted-foreground',
+};
+
+/** Sparkline of session values with a grey band = the noise around your baseline. */
+function BandSpark({ values, baseline, noise }: { values: number[]; baseline: number | null; noise: number }) {
+  if (values.length < 2) return null;
+  const W = 100, H = 40, pad = 4;
+  const lo = Math.min(...values, baseline !== null ? baseline - noise : Infinity);
+  const hi = Math.max(...values, baseline !== null ? baseline + noise : -Infinity);
+  const x = (i: number) => (i / (values.length - 1)) * W;
+  const y = (v: number) => H - pad - ((v - lo) / (hi - lo || 1)) * (H - pad * 2);
+  return (
+    <div className="relative mt-3">
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-10 w-full overflow-visible text-foreground" role="img" aria-label="Trend with noise band">
+      {baseline !== null && <rect x="0" width={W} y={y(baseline + noise)} height={Math.max(1, y(baseline - noise) - y(baseline + noise))} className="fill-muted-foreground/15" />}
+      <polyline points={values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+    <span className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground ring-2 ring-background" style={{ left: '100%', top: `${(y(values.at(-1)!) / H) * 100}%` }} />
+    </div>
+  );
+}
+
+function TrendCard({ n, values, trend }: { n: (typeof V3_NUMBERS)[number]; values: number[]; trend: TrendResult }) {
+  const words = describeTrend(n.name, n.unit, trend, n.digits);
+  const latest = values.at(-1);
+  return (
+    <section className="rounded-xl border p-4" aria-label={n.area}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="text-xs uppercase tracking-wider text-muted-foreground">{n.area}{n.experimental ? ' · experimental' : ''}</div>
+          <div className="mt-0.5 text-2xl font-semibold tabular-nums">{latest !== undefined ? `${latest.toFixed(n.digits)}${n.unit}` : '–'}</div>
+        </div>
+        <span className={cn('rounded-full px-2.5 py-1 text-xs font-medium', STATUS_STYLE[trend.status])}>{words.label}</span>
+      </div>
+      <BandSpark values={values} baseline={trend.baseline} noise={trend.noise} />
+      <p className="mt-2 text-sm">{words.sentence}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{n.hint}</p>
+    </section>
+  );
+}
+
 export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile; onBack?: () => void; onNewCheck: () => void }) {
   const checks = profile.postureChecks;
-  const v2Checks = useMemo(() => checks.filter(isV2), [checks]);
+  const hasV3 = useMemo(() => checks.some(isV3), [checks]);
+  const v2Checks = useMemo(() => checks.filter((c) => !isV3(c) && isV2(c)), [checks]);
   const v2Summaries = useMemo(() => v2Checks.map((c) => ({ rec: c, sum: measurePostureBattery(c) })), [v2Checks]);
   const baseline = v2Summaries[0]?.sum;
   const latestEntry = v2Summaries.at(-1);
@@ -206,30 +255,42 @@ export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile;
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
           {days === null
-            ? 'Measures wall/floor distances (cm), Wall Angel control (0–3), and hold endurance (s) — no noisy camera angles.'
+            ? 'Track pelvis, neck and shoulders alone with your phone. Trends against yourself, not clinical angles.'
             : days >= POSTURE_INTERVAL_DAYS
               ? `Last check ${days} days ago · new 4-week retest due.`
               : `Last check ${days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'} ago`} · next check in ${POSTURE_INTERVAL_DAYS - days} day${POSTURE_INTERVAL_DAYS - days === 1 ? '' : 's'}.`}
         </p>
 
-        {!latest ? (
+        {hasV3 && (
+          <div className="mt-5 space-y-3">
+            {V3_NUMBERS.map((n) => {
+              const values = v3Series(checks, n.key);
+              if (values.length === 0) return null;
+              return <TrendCard key={n.key} n={n} values={values} trend={v3Trend(checks, n.key)} />;
+            })}
+            <p className="text-xs text-muted-foreground">This compares you with yourself under the same setup. It is not a diagnosis. A change only counts once it is bigger than your own measurement noise (the grey band).</p>
+          </div>
+        )}
+
+        {hasV3 && <MirrorCompare first={firstMirror} latest={latestMirror} />}
+
+        {!hasV3 && !latest && (
           <section className="mt-6 rounded-lg border p-5">
             <h2 className="text-lg font-semibold">Set your starting point</h2>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              Takes 2–4 minutes at home using a wall, an optional ruler or playing cards, and built-in audio endurance timers. You can also save an optional side-by-side Visual Mirror photo locally on your phone.
+              About 3 minutes, alone. Phone on your lower back for the pelvis, then a hands-free side photo for neck and shoulders. Repeated three times so one bad reading cannot fool you.
             </p>
-            <div className="mt-4 space-y-2 border-t pt-3 text-sm text-muted-foreground">
-              <div><strong className="text-foreground">Forward head:</strong> Tragus-to-wall &amp; occiput-to-wall (cm)</div>
-              <div><strong className="text-foreground">Rounded shoulders:</strong> Supine shoulder-to-floor (cm / cards)</div>
-              <div><strong className="text-foreground">Kyphosis &amp; core:</strong> Wall Angel (0–3), Plank &amp; Prone Y hold (s)</div>
-            </div>
             <Button size="lg" className="mt-5 h-13 w-full text-base" onClick={onNewCheck}>
               <Plus className="mr-2 size-4" />Start posture check
             </Button>
           </section>
-        ) : (
+        )}
+
+        {latest && (
+          <details className="mt-7" open={!hasV3}>
+            <summary className="cursor-pointer text-sm text-muted-foreground">Older checks: wall, floor and holds</summary>
           <>
-            <section className="mt-6" aria-label="Latest posture battery">
+            <section className="mt-3" aria-label="Latest posture battery">
               <div className="flex items-baseline justify-between">
                 <h2 className="text-sm text-muted-foreground">Latest · {new Date(latestEntry!.rec.date).toLocaleDateString()}</h2>
                 {v2Summaries.length >= 2 && <span className="text-xs text-muted-foreground">vs. baseline ({new Date(v2Summaries[0]!.rec.date).toLocaleDateString()})</span>}
@@ -267,7 +328,7 @@ export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile;
               </div>
             </section>
 
-            <MirrorCompare first={firstMirror} latest={latestMirror} />
+            {!hasV3 && <MirrorCompare first={firstMirror} latest={latestMirror} />}
 
             {findings.length > 0 && (
               <section className="mt-6" aria-label="What it points to">
@@ -291,6 +352,7 @@ export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile;
               </section>
             )}
           </>
+          </details>
         )}
 
         {checks.length > 0 && (
@@ -301,7 +363,12 @@ export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile;
                 const idx = checks.length - 1 - revIdx;
                 const v2 = isV2(c);
                 const bits: string[] = [];
-                if (v2) {
+                if (isV3(c)) {
+                  if (c.sacralDeg !== undefined) bits.push(`Pelvis ${c.sacralDeg.toFixed(1)}°`);
+                  if (c.headFwdDeg !== undefined) bits.push(`Neck ${c.headFwdDeg.toFixed(1)}°`);
+                  if (c.shoulderFwd !== undefined) bits.push(`Shoulders ${c.shoulderFwd.toFixed(2)}`);
+                  if (c.noisy?.length) bits.push('some scattered');
+                } else if (v2) {
                   if (c.ttwNaturalCm !== undefined) bits.push(`TTW ${c.ttwNaturalCm.toFixed(1)} cm`);
                   if (c.acromionFloorLeftCm !== undefined || c.acromionFloorRightCm !== undefined) {
                     const m = measurePostureBattery(c).acromionMeanCm;
@@ -341,13 +408,6 @@ export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile;
           </section>
         )}
 
-        <button onClick={onNewCheck} className="mt-6 flex w-full items-center justify-between rounded-lg border p-4 text-left active:bg-muted/50">
-          <div>
-            <div className="text-sm font-medium">Track what training improves</div>
-            <div className="text-xs text-muted-foreground">MDC-gated against clinical noise so small shifts aren&apos;t mistaken for setbacks</div>
-          </div>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-        </button>
       </main>
     </div>
   );

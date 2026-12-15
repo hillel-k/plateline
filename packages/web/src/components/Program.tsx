@@ -90,13 +90,15 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
   const postureDays = profile ? daysSincePostureCheck(profile) : null;
   const postureDue = postureDays === null || postureDays >= POSTURE_INTERVAL_DAYS;
   const latestPosture = profile?.postureChecks.at(-1);
-  const postureMetric = latestPosture?.ttwNaturalCm !== undefined
-    ? `TTW ${latestPosture.ttwNaturalCm.toFixed(1)} cm`
-    : latestPosture?.wallAngelScore !== undefined
-      ? `Wall Angel ${latestPosture.wallAngelScore}/3`
-      : latestPosture?.plankSec !== undefined
-        ? `Plank ${latestPosture.plankSec}s`
-        : null;
+  const postureMetric = latestPosture?.kind === 'v3'
+    ? [latestPosture.sacralDeg !== undefined && `Pelvis ${latestPosture.sacralDeg.toFixed(1)}°`, latestPosture.headFwdDeg !== undefined && `Neck ${latestPosture.headFwdDeg.toFixed(1)}°`].filter(Boolean).join(' · ') || null
+    : latestPosture?.ttwNaturalCm !== undefined
+      ? `TTW ${latestPosture.ttwNaturalCm.toFixed(1)} cm`
+      : latestPosture?.wallAngelScore !== undefined
+        ? `Wall Angel ${latestPosture.wallAngelScore}/3`
+        : latestPosture?.plankSec !== undefined
+          ? `Plank ${latestPosture.plankSec}s`
+          : null;
 
   // Build a 7-day week view (Mon–Sun when all workouts fit in the current calendar week, otherwise 7 days from the earliest date)
   const todayObj = parseIso(today);

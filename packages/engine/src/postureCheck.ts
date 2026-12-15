@@ -48,7 +48,7 @@ export const POSTURE_THRESHOLDS = {
   owdMdcCm: 2.0,
   /** Wiyanad et al. (2018, PMID 30278361): OWD >= 6.5 cm hyperkyphosis screen cutoff. */
   owdScreenFlagCm: 6.5,
-  /** Rosa et al. (2016, PMID 26982455): pec minor / acromion resting length MDC ~ 1.13-1.14 cm. */
+  /** Borrowed floor: Rosa et al. (2016, PMID 26982455) report ~1.13-1.14 cm MDC for pec minor length, not for acromion-to-floor, so treat this as a rough floor only. */
   acromionMdcCm: 1.2,
   /** Edmondston et al. (2008, PMID 18558277): Scapular muscle endurance MDC = 30.1 s. */
   scapHoldMdcSec: 30,
