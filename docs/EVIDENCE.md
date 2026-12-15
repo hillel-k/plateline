@@ -85,3 +85,19 @@ Offer as optional, 2-5 min, framed as "feels good / prepares movement".
 | Exercise alters adult scoliosis | none/weak | low | not found |
 | Strength training safe with mild scoliosis | weak | low-moderate | recalled |
 | Pull > push ratio fixes posture | none | n/a | none found |
+
+## 7. Workout builder rules, checked 2026-12 (Europe PMC records; abstracts read unless noted)
+
+| Generator rule | Source (verified ID) | What the abstract supports |
+|---|---|---|
+| Weekly set floors per muscle, counted fractionally (primary 1, secondary 0.5) | Pelland et al., Sports Med 2026, PMID 41343037, doi 10.1007/s40279-025-02344-w | 67 studies; "fractional" counting of indirect sets had the strongest evidence; hypertrophy rises with weekly volume with diminishing returns; frequency effect on hypertrophy compatible with negligible. |
+| Floors rather than a single "optimal" number | Schoenfeld et al., J Sports Sci 2017, PMID 27433992, doi 10.1080/02640414.2016.1210197 | Graded dose-response; each extra weekly set added ES ~0.023. |
+| Ceiling of 20 weekly sets (a guard, not a target) | Baz-Valle et al., J Hum Kinet 2022, PMID 35291645, doi 10.2478/hukin-2022-0017 | Trained men: no moderate vs high (>20) difference for quads and biceps; triceps favoured high. Suggests 12-20. |
+| Frequency is a way to spread sets, not a goal | Pelland 2026 (above); Schoenfeld et al., Sports Med 2016, PMID 27102172 (title seen) | Volume-equated frequency effect small for hypertrophy. |
+| Start at 2-3 reps in reserve, not failure | Robinson et al., Sports Med 2024, PMID 38970765; Refalo et al., Sports Med 2023, PMID 36334240 (title seen) | Hypertrophy improves as sets end closer to failure (exploratory); strength insensitive. 2-3 RIR in week 1 is a conservative start that periodization tightens. |
+| Prefer exercises that load the muscle long (tiebreak only) | Maeo et al., Eur J Sport Sci 2023, PMID 35819335; Maeo et al., Med Sci Sports Exerc 2021, PMID 33009197 (title seen); Wolf et al., PeerJ 2025, PMID 39959841 | Overhead vs neutral elbow extension: whole triceps +19.9% vs +13.9%. Lengthened partials matched full ROM; authors advise emphasising the stretched position. |
+| Posture drills about 3 sessions a week, never more | SHEAF results PMID 28689306 and scapular RCT PMID 41220005 (see PROTOCOLS.md) | Trials ran 3 sessions/week; no evidence that more sessions help. |
+| Posture exercise helps posture angles a little, not function | Sepehri et al., BMC Musculoskelet Disord 2024, PMID 38302926 (title seen); Khorramroo et al., BMC Sports Sci Med Rehabil 2026, PMID 42210327 (title seen: "Corrective exercises strongly improve posture but fail to produce consistent clinical or functional benefits") | Supports keeping posture work modest and not crowding out the main lifts. |
+| Pull:push ratio | none found | Searched Europe PMC; no trial links a pull:push ratio to posture. The generator keeps pull >= push and pull <= 1.6x push as a convention only. |
+
+Design choices that are ours, not from a study: the 40-minute cap, the floors (8 sets big muscles, 6 small, 4 calves/abs), the tiebreak order, excluding band squats and hinges from the "long-length" list (a band under the feet is slackest at the bottom), and putting good mornings last in the hinge slot (they load the lower back before the hamstrings).
