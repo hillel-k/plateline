@@ -236,14 +236,15 @@ const PATTERN_CUES: Record<string, string> = {
 };
 
 /**
- * Exercises whose hardest point is with the main muscle at long length. Our own classification from joint
- * angles; the evidence that this helps growth is emerging, not settled (see docs/EVIDENCE.md, section 7).
+ * Exercises that load the main muscle hard while it is long. Our own classification from joint angles and
+ * where the resistance peaks. Band versions of hinges and squats are left out on purpose: a band anchored
+ * under the feet is slackest at the bottom, so it under-loads the stretched position. Used only as a
+ * generator tiebreak; the evidence that long-length loading helps growth is emerging (docs/EVIDENCE.md).
  */
 const STRETCH = new Set([
   'band_overhead_triceps', 'db_overhead_triceps', 'db_incline_curl', 'db_pullover', 'db_chest_fly',
-  'db_rdl', 'band_rdl', 'single_leg_rdl_bw', 'db_single_leg_rdl', 'split_squat', 'db_split_squat', 'rear_foot_split_squat',
-  'band_split_squat', 'cossack_squat', 'sliding_leg_curl', 'calf_raise', 'single_leg_calf_raise', 'db_calf_raise',
-  'feet_elevated_push_up', 'db_bench_press', 'db_incline_press',
+  'db_rdl', 'single_leg_rdl_bw', 'db_single_leg_rdl', 'split_squat', 'db_split_squat', 'rear_foot_split_squat',
+  'cossack_squat', 'calf_raise', 'single_leg_calf_raise', 'db_calf_raise', 'db_bench_press', 'db_incline_press',
 ]);
 
 const NO_LOAD_TRACK = new Set([
