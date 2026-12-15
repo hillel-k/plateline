@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { SEED_BY_ID } from '@plateline/engine';
+import { createHuman, loadHuman } from '@/components/humanRig';
 import { buildBody, flattenFeet, type MuscleLoad } from '@/components/bodyRig';
 import { cn } from '@/lib/utils';
 import { POSE_OF, hasPose, type Vec3, type IKPose, type IKFamily, type ClipEntry, type PoseSpec, IK_FAMILIES, CLIP_FAMILIES, BAND_OF, BAND_NOTE } from '@/components/poseData';
@@ -188,6 +189,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
     }
 
     let bodyTick: (phase: number) => void = () => {};
+    let humanBone: ((name: string, out: THREE.Vector3) => THREE.Vector3 | null) | null = null;
     let model: THREE.Object3D | null = null;
     let mixer: THREE.AnimationMixer | null = null;
     let clipDur = 2.8;
@@ -210,12 +212,24 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           rest.set(b.name, { q: b.quaternion.clone(), p: b.position.clone() });
         }
       });
-      // Flat, outlined, semi-realistic figure built on the rig's bones; the stock mannequin mesh stays hidden.
+      // Flat, outlined human on the rig's bones; the stock mannequin stays hidden. Falls back to a built-in figure if the body model can't load.
       for (const m of flatMeshes) m.visible = false;
       const exMuscles: MuscleLoad = new Map(
         (SEED_BY_ID[id]?.muscles ?? []).map((m) => [m.muscle, m.role === 'primary' ? 'primary' : 'secondary'] as const),
       );
-      bodyTick = buildBody(bones, document.documentElement.classList.contains('dark'), exMuscles);
+      const isDark = document.documentElement.classList.contains('dark');
+      loadHuman().then((tpl) => {
+        if (dead) return;
+        const h = createHuman(tpl, bones, isDark, exMuscles, () => {
+          bones.forEach((bn, nm) => { const r = rest.get(nm); if (r) { bn.quaternion.copy(r.q); bn.position.copy(r.p); } });
+          model?.updateMatrixWorld(true);
+        });
+        scene.add(h.root);
+        bodyTick = (p) => h.update(p);
+        humanBone = h.boneWorld;
+      }).catch(() => {
+        if (!dead) bodyTick = buildBody(bones, isDark, exMuscles);
+      });
       scene.add(model);
 
       if (spec.kind === 'clip') {
@@ -251,7 +265,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         m.scale.set(1, len, 1);
         m.quaternion.setFromUnitVectors(up, d.normalize());
       };
-      const wp = (name: string, out: THREE.Vector3) => (bones.get(name) ?? model!).getWorldPosition(out);
+      const wp = (name: string, out: THREE.Vector3) => humanBone?.(name, out) ?? (bones.get(name) ?? model!).getWorldPosition(out);
       const hL = new THREE.Vector3(), hR = new THREE.Vector3(), aL = new THREE.Vector3(), aR = new THREE.Vector3();
       const syncLines = () => {
         if (!band || !model) return;
@@ -339,13 +353,14 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           });
         }
         box.expandByScalar(0.16);
-        box.max.y += 0.18; // the head sits above the neck joint
+        box.max.y += 0.5; // the head sits above the neck joint
         return box;
       };
 
       const box = computePoseBox();
       applyFrame(0);
       const center = box.getCenter(new THREE.Vector3());
+      center.y += 0.05; // the camera looks down on the figure, so aim a little high to keep the head in frame
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z, 0.8);
       const dist = maxDim * (compact ? 2.2 : 2.05);
