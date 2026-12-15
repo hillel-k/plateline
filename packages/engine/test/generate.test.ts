@@ -158,4 +158,17 @@ describe('progression links', () => {
       for (let i = 1; i < bwList.length; i++) expect(bwList[i]!.bwCoef!, `${g}: ${bwList[i]!.id}`).toBeGreaterThanOrEqual(bwList[i - 1]!.bwCoef! - 0.05);
     }
   });
+
+  it('prefers bodyweight over bands for ordinary lifts, and bands for posture work', () => {
+    const p = generateProgram({ gym: bands, days: 3, posture: true });
+    const ex = p.workouts.flatMap((w) => w.exercises).map((e) => SEED_BY_ID[e.exerciseId]!);
+    const POSTURE_BANDS = ['band_face_pull', 'band_external_rotation', 'band_y_raise', 'banded_glute_bridge', 'band_pallof_press', 'band_hip_thrust'];
+    for (const e of ex) {
+      if (e.loadSource === 'loop_band' && e.mechanic === 'compound' && !POSTURE_BANDS.includes(e.id)) {
+        // a band compound is only used when no bodyweight option exists for the slot
+        const sameSlot = ex.filter((x) => x.pattern === e.pattern && x.loadSource === 'bodyweight');
+        expect(sameSlot.length, e.id).toBe(0);
+      }
+    }
+  });
 });

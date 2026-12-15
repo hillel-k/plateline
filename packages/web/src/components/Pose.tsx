@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { SEED_BY_ID } from '@plateline/engine';
+import { createHuman, handPoseFor, loadHuman } from '@/components/humanRig';
+import { buildBody, flattenFeet, type MuscleLoad } from '@/components/bodyRig';
 import { cn } from '@/lib/utils';
-import { POSE_OF, hasPose, type Vec3, type IKPose, type IKFamily, type ClipEntry, type PoseSpec, IK_FAMILIES, CLIP_FAMILIES } from '@/components/poseData';
+import { POSE_OF, hasPose, type Vec3, type IKPose, type IKFamily, type ClipEntry, type PoseSpec, IK_FAMILIES, CLIP_FAMILIES, BAND_OF, BAND_NOTE } from '@/components/poseData';
 
 
 type Viewpoint = '3/4' | 'side' | 'front' | 'top';
@@ -12,25 +15,6 @@ const VIEWPOINTS: { id: Viewpoint; label: string; dir?: Vec3 }[] = [
   { id: 'side', label: 'Side', dir: [1, 0.2, 0.05] },
   { id: 'front', label: 'Front', dir: [0.05, 0.2, 1] },
   { id: 'top', label: 'Top', dir: [0.05, 1, 0.25] },
-];
-
-const SKELETON_EDGES: [string, string][] = [
-  ['hips', 'spine'],
-  ['spine', 'neck'],
-  ['spine', 'armL'],
-  ['armL', 'elbowL'],
-  ['elbowL', 'handL'],
-  ['spine', 'armR'],
-  ['armR', 'elbowR'],
-  ['elbowR', 'handR'],
-  ['hips', 'legL'],
-  ['legL', 'kneeL'],
-  ['kneeL', 'footL'],
-  ['hips', 'legR'],
-  ['legR', 'kneeR'],
-  ['kneeR', 'footR'],
-  ['legL', 'legR'],
-  ['armL', 'armR'],
 ];
 
 const SKELETON_JOINTS = [
@@ -150,7 +134,8 @@ function solveTwoBoneIK(
   root.updateMatrixWorld(true);
 }
 
-export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?: 'mesh' | 'lines'; compact?: boolean }) {
+export function Pose({ id, compact = false }: { id: string; compact?: boolean }) {
+  const band = BAND_OF[id];
   const spec = POSE_OF[id]!;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState(0);
@@ -171,8 +156,6 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
     let dead = false;
     let raf = 0;
     const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const isLines = mode === 'lines';
-    const isDark = typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
 
     const w = canvas.clientWidth || 320;
     const h = canvas.clientHeight || (compact ? 144 : 192);
@@ -188,15 +171,6 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
     cam.position.set(cp[0], cp[1] + 0.9, cp[2]);
     cam.lookAt(0, 0.9, 0);
 
-    if (!isLines) {
-      scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-      const key = new THREE.DirectionalLight(0xffffff, 1.7);
-      key.position.set(2, 4, 3);
-      scene.add(key);
-      const rim = new THREE.DirectionalLight(0x38bdf8, 0.8);
-      rim.position.set(-2, 2, -2);
-      scene.add(rim);
-    }
 
     // Subtle floor line / grid and pull-up bar
     const lineMat = new THREE.LineBasicMaterial({ color: 0x71717a, transparent: true, opacity: 0.45 });
@@ -204,39 +178,18 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.7, 0, 0), new THREE.Vector3(0.7, 0, 0)]),
       lineMat,
     );
-    const grid = isLines ? new THREE.GridHelper(1.6, 8, isDark ? 0x3f3f46 : 0xd4d4d8, isDark ? 0x27272a : 0xe4e4e7) : null;
-    if (grid) scene.add(grid);
-    else scene.add(floor);
+    scene.add(floor);
 
     if (spec.kind === 'ik' && spec.barY !== undefined) {
       const bar = new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.55, spec.barY, 0.02), new THREE.Vector3(0.55, spec.barY, 0.02)]),
-        new THREE.LineBasicMaterial({ color: isLines ? (isDark ? 0x38bdf8 : 0x0284c7) : 0xd4d4d8 }),
+        new THREE.LineBasicMaterial({ color: 0xd4d4d8 }),
       );
       scene.add(bar);
     }
 
-    // 3D lines skeleton & joint markers
-    const skelPos = new Float32Array(SKELETON_EDGES.length * 2 * 3);
-    const skelGeo = new THREE.BufferGeometry();
-    skelGeo.setAttribute('position', new THREE.BufferAttribute(skelPos, 3));
-    const skelLines = new THREE.LineSegments(
-      skelGeo,
-      new THREE.LineBasicMaterial({ color: isDark ? 0xf4f4f5 : 0x18181b }),
-    );
-
-    const jointPos = new Float32Array(SKELETON_JOINTS.length * 3);
-    const jointGeo = new THREE.BufferGeometry();
-    jointGeo.setAttribute('position', new THREE.BufferAttribute(jointPos, 3));
-    const jointPoints = new THREE.Points(
-      jointGeo,
-      new THREE.PointsMaterial({ color: isDark ? 0x38bdf8 : 0x0284c7, size: compact ? 4.5 : 5.5, sizeAttenuation: false }),
-    );
-    if (isLines) {
-      scene.add(skelLines);
-      scene.add(jointPoints);
-    }
-
+    let bodyTick: (phase: number) => void = () => {};
+    let humanBone: ((name: string, out: THREE.Vector3) => THREE.Vector3 | null) | null = null;
     let model: THREE.Object3D | null = null;
     let mixer: THREE.AnimationMixer | null = null;
     let clipDur = 2.8;
@@ -246,20 +199,36 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
     loadExerciseRig().then(({ scene: srcScene, animations }) => {
       if (dead) return;
       model = SkeletonUtils.clone(srcScene);
+      const flatMeshes: THREE.Mesh[] = [];
       model.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           const m = o as THREE.Mesh;
-          if (isLines) {
-            m.visible = false;
-          } else {
-            m.frustumCulled = false;
-          }
+          m.frustumCulled = false;
+          flatMeshes.push(m);
         }
         if ((o as THREE.Bone).isBone) {
           const b = o as THREE.Bone;
           bones.set(b.name, b);
           rest.set(b.name, { q: b.quaternion.clone(), p: b.position.clone() });
         }
+      });
+      // Flat, outlined human on the rig's bones; the stock mannequin stays hidden. Falls back to a built-in figure if the body model can't load.
+      for (const m of flatMeshes) m.visible = false;
+      const exMuscles: MuscleLoad = new Map(
+        (SEED_BY_ID[id]?.muscles ?? []).map((m) => [m.muscle, m.role === 'primary' ? 'primary' : 'secondary'] as const),
+      );
+      const isDark = document.documentElement.classList.contains('dark');
+      loadHuman().then((tpl) => {
+        if (dead) return;
+        const h = createHuman(tpl, bones, isDark, exMuscles, () => {
+          bones.forEach((bn, nm) => { const r = rest.get(nm); if (r) { bn.quaternion.copy(r.q); bn.position.copy(r.p); } });
+          model?.updateMatrixWorld(true);
+        }, handPoseFor(id));
+        scene.add(h.root);
+        bodyTick = (p) => h.update(p);
+        humanBone = h.boneWorld;
+      }).catch(() => {
+        if (!dead) bodyTick = buildBody(bones, isDark, exMuscles);
       });
       scene.add(model);
 
@@ -274,31 +243,44 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
 
       setReady(true);
 
+      // Resistance band: orange tubes drawn between the hands and wherever the band is anchored.
+      const bandMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+      const tubes: THREE.Mesh[] = [];
+      const tube = () => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 1, 8), bandMat);
+        m.frustumCulled = false;
+        m.visible = false;
+        scene.add(m);
+        tubes.push(m);
+        return m;
+      };
+      const bandTubes = band ? [tube(), tube()] : [];
+      const up = new THREE.Vector3(0, 1, 0);
+      const span = (m: THREE.Mesh, p: THREE.Vector3, q: THREE.Vector3) => {
+        const d = _dir.copy(q).sub(p);
+        const len = d.length();
+        m.visible = len > 0.02;
+        if (!m.visible) return;
+        m.position.copy(p).addScaledVector(d, 0.5);
+        m.scale.set(1, len, 1);
+        m.quaternion.setFromUnitVectors(up, d.normalize());
+      };
+      const wp = (name: string, out: THREE.Vector3) => humanBone?.(name, out) ?? (bones.get(name) ?? model!).getWorldPosition(out);
+      const hL = new THREE.Vector3(), hR = new THREE.Vector3(), aL = new THREE.Vector3(), aR = new THREE.Vector3();
       const syncLines = () => {
-        if (!isLines || !model) return;
+        if (!band || !model) return;
         model.updateMatrixWorld(true);
-        const vA = new THREE.Vector3();
-        const vB = new THREE.Vector3();
-        SKELETON_EDGES.forEach(([from, to], idx) => {
-          const bA = bones.get(from);
-          const bB = bones.get(to);
-          if (!bA || !bB) return;
-          bA.getWorldPosition(vA);
-          bB.getWorldPosition(vB);
-          const o = idx * 6;
-          skelPos[o] = vA.x; skelPos[o + 1] = vA.y; skelPos[o + 2] = vA.z;
-          skelPos[o + 3] = vB.x; skelPos[o + 4] = vB.y; skelPos[o + 5] = vB.z;
-        });
-        (skelGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-
-        SKELETON_JOINTS.forEach((nm, idx) => {
-          const bn = bones.get(nm);
-          if (!bn) return;
-          bn.getWorldPosition(vA);
-          const o = idx * 3;
-          jointPos[o] = vA.x; jointPos[o + 1] = vA.y; jointPos[o + 2] = vA.z;
-        });
-        (jointGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+        wp('handL', hL); wp('handR', hR);
+        const [t0, t1] = bandTubes;
+        if (band === 'hands') { span(t0!, hL, hR); t1!.visible = false; return; }
+        if (band === 'knees') { wp('kneeL', aL); wp('kneeR', aR); span(t0!, aL, aR); t1!.visible = false; return; }
+        if (band === 'feet') { wp('footL', aL); wp('footR', aR); }
+        else {
+          const y = band === 'high' ? 2.1 : (hL.y + hR.y) / 2;
+          const z = band === 'behind' ? -0.9 : band === 'front' ? 0.9 : 0.3;
+          aL.set(hL.x * 0.5, y, z); aR.set(hR.x * 0.5, y, z);
+        }
+        span(t0!, hL, aL); span(t1!, hR, aR);
       };
 
       const applyIK = (k: number) => {
@@ -352,28 +334,33 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
           const k = ease(t < 0.5 ? t * 2 : (1 - t) * 2);
           applyIK(k);
         }
+        flattenFeet(bones);
+        bodyTick(spec.kind === 'clip' ? (tSec % clipDur) / clipDur : (tSec / 2.8) % 1);
         syncLines();
       };
 
-      // Compute bounding box from animated bone world positions at mid-pose so all orientations center cleanly
+      // Frame the whole motion: union of the joints over the full cycle, so raised hands or a deep squat never leave the frame.
       const computePoseBox = () => {
         const box = new THREE.Box3();
         const v = new THREE.Vector3();
-        model!.updateMatrixWorld(true);
-        SKELETON_JOINTS.forEach((nm) => {
-          const bn = bones.get(nm);
-          if (bn) {
-            bn.getWorldPosition(v);
-            box.expandByPoint(v);
-          }
-        });
-        box.expandByScalar(0.14);
+        const dur = spec.kind === 'clip' ? clipDur : 2.8;
+        for (let i = 0; i < 8; i++) {
+          applyFrame((dur * i) / 8);
+          model!.updateMatrixWorld(true);
+          SKELETON_JOINTS.forEach((nm) => {
+            const bn = bones.get(nm);
+            if (bn) { bn.getWorldPosition(v); box.expandByPoint(v); }
+          });
+        }
+        box.expandByScalar(0.16);
+        box.max.y += 0.5; // the head sits above the neck joint
         return box;
       };
 
-      applyFrame(spec.kind === 'clip' ? clipDur * 0.5 : 1.4);
       const box = computePoseBox();
+      applyFrame(0);
       const center = box.getCenter(new THREE.Vector3());
+      center.y += 0.05; // the camera looks down on the figure, so aim a little high to keep the head in frame
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z, 0.8);
       const dist = maxDim * (compact ? 2.2 : 2.05);
@@ -398,8 +385,7 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
           if (reduced) renderer.render(scene, cam);
         },
       };
-      if (grid) grid.position.set(center.x, box.min.y, center.z);
-      else floor.position.set(center.x, box.min.y, center.z);
+      floor.position.set(center.x, box.min.y, center.z);
 
       if (reduced) {
         renderer.render(scene, cam);
@@ -425,7 +411,7 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
       cancelAnimationFrame(raf);
       renderer.dispose();
     };
-  }, [spec, mode, compact]);
+  }, [id, spec, band, compact]);
 
   return (
     <div className="flex w-full flex-col items-center gap-1.5">
@@ -435,15 +421,14 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
       )}>
         <canvas
           ref={canvasRef}
-          className={cn('size-full', mode === 'lines' && 'cursor-grab touch-none active:cursor-grabbing')}
+          className="size-full cursor-grab touch-none active:cursor-grabbing"
           aria-label={`3D demonstration: ${spec.label[0]} to ${spec.label[1]}`}
           onPointerDown={(e) => {
-            if (mode !== 'lines') return;
             dragRef.current = { x: e.clientX, y: e.clientY };
             (e.currentTarget as HTMLCanvasElement).setPointerCapture?.(e.pointerId);
           }}
           onPointerMove={(e) => {
-            if (!dragRef.current || mode !== 'lines') return;
+            if (!dragRef.current) return;
             const dx = e.clientX - dragRef.current.x;
             const dy = e.clientY - dragRef.current.y;
             dragRef.current = { x: e.clientX, y: e.clientY };
@@ -452,7 +437,7 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
           onPointerUp={() => { dragRef.current = null; }}
           onPointerCancel={() => { dragRef.current = null; }}
         />
-        {mode === 'lines' && (
+        {(
           <div className="absolute right-2 top-2 flex gap-1 rounded-lg border bg-background/80 p-0.5 backdrop-blur-sm">
             {VIEWPOINTS.map((v) => (
               <button
@@ -480,6 +465,7 @@ export function Pose({ id, mode = 'mesh', compact = false }: { id: string; mode?
         {' ↔ '}
         <span className={phase === 1 ? 'font-medium text-foreground' : undefined}>{spec.label[1]}</span>
       </p>
+      {band && <p className="text-xs font-medium text-orange-500">{BAND_NOTE[band]}</p>}
     </div>
   );
 }
@@ -492,7 +478,7 @@ export function ExerciseAnimationStage({ id, name }: { id: string; name: string 
   const [view, setView] = useState<Viewpoint>('3/4');
 
   if (hasPose(id)) {
-    return <Pose id={id} mode="lines" compact />;
+    return <Pose id={id} compact />;
   }
 
   return (
