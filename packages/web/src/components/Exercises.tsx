@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
-import { Pose, hasPose } from '@/components/Pose';
+import { Pose, hasPose } from '@/components/PoseLazy';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
