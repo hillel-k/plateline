@@ -71,3 +71,15 @@ export function canvasToMirrorBlob(canvas: HTMLCanvasElement, quality = 0.84): P
     );
   });
 }
+
+/** Delete the whole photo store (every saved snapshot). Used by "Delete saved photos". */
+export async function deleteAllMirrorPhotos(): Promise<void> {
+  await new Promise<void>((resolve) => {
+    try {
+      const req = indexedDB.deleteDatabase(DB_NAME);
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+      req.onblocked = () => resolve();
+    } catch { resolve(); }
+  });
+}

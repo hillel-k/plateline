@@ -6,17 +6,15 @@ import { PostureManual } from '@/components/PostureManual';
 import { SideBurstStep, type SideResult } from '@/components/SideBurstStep';
 import { haptic } from '@/lib/haptics';
 import { getProfile, updateProfile, type PostureRecord } from '@/lib/profile';
-import { saveMirrorPhoto } from '@/lib/postureMirror';
 import { V3_NUMBERS, firstV3WithCamera, isScattered } from '@/lib/postureV3';
 import type { PostureNumber } from '@plateline/engine';
 
 type Step = 'intro' | 'pelvis' | 'side' | 'review' | 'manual';
 
-/** Posture check v3: pelvis (phone on the sacrum) then a hands-free side photo burst. About 3 minutes, alone. */
+/** Posture check v3: pelvis (phone on the sacrum) then a hands-free side scan. About 3 minutes, alone. */
 export function PostureCheck({ onExit }: { onExit: () => void }) {
   const checks = useMemo(() => getProfile().postureChecks, []);
   const first = useMemo(() => firstV3WithCamera(checks), [checks]);
-  const ghostId = useMemo(() => [...checks].reverse().find((c) => c.mirrorPhotoId)?.mirrorPhotoId, [checks]);
   const [step, setStep] = useState<Step>('intro');
   const [pelvis, setPelvis] = useState<PelvisResult | null>(null);
   const [side, setSide] = useState<SideResult | null>(null);
@@ -25,7 +23,7 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
   if (step === 'manual') return <PostureManual onExit={onExit} />;
 
   const back = () => (step === 'intro' ? onExit() : step === 'pelvis' ? setStep('intro') : step === 'side' ? setStep('pelvis') : setStep('side'));
-  const title = { intro: 'Posture check', pelvis: '1 · Pelvis', side: '2 · Side photo', review: 'Review' }[step];
+  const title = { intro: 'Posture check', pelvis: '1 · Pelvis', side: '2 · Neck & shoulders', review: 'Review' }[step];
 
   const scatter: Partial<Record<PostureNumber, boolean>> = {
     sacralDeg: isScattered(checks, 'sacralDeg', pelvis?.spread),
@@ -37,7 +35,6 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
     if (saving || (!pelvis && !side)) return;
     setSaving(true);
     try {
-      const mirrorPhotoId = side ? await saveMirrorPhoto(side.blob) : undefined;
       const noisy = (Object.keys(scatter) as PostureNumber[]).filter((k) => scatter[k]);
       const rec: PostureRecord = {
         date: new Date().toISOString(),
@@ -45,7 +42,6 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
         ...(pelvis ? { sacralDeg: pelvis.value, sacralSpread: pelvis.spread } : {}),
         ...(side ? { headFwdDeg: side.headFwdDeg, headFwdSpread: side.headFwdSpread, shoulderFwd: side.shoulderFwd, shoulderFwdSpread: side.shoulderFwdSpread, bodyHeight: side.bodyHeight, cam: side.cam } : {}),
         ...(noisy.length ? { noisy } : {}),
-        mirrorPhotoId,
       };
       updateProfile((p) => ({ postureChecks: [...p.postureChecks, rec] }));
       haptic(40);
@@ -77,6 +73,7 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
             </section>
             <Button className="w-full" onClick={() => setStep('pelvis')}>Start</Button>
             <Button variant="link" className="w-full" onClick={() => setStep('manual')}>Manual extras (old wall, floor and hold tests)</Button>
+            <p className="text-xs text-muted-foreground">Private by design: the camera image is read on your phone to find your joints and then discarded. No photo or video is saved or sent, only the numbers.</p>
             <p className="text-xs text-muted-foreground">These are personal trends under one setup, not clinical angles. Real change needs a few weeks.</p>
           </div>
         )}
@@ -84,7 +81,6 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
         {step === 'side' && (
           <SideBurstStep
             baseline={first ? { bodyHeight: first.bodyHeight, cam: first.cam } : undefined}
-            ghostPhotoId={ghostId}
             onDone={(r) => { setSide(r); setStep('review'); }}
             onSkip={() => setStep('review')}
           />
@@ -106,7 +102,7 @@ export function PostureCheck({ onExit }: { onExit: () => void }) {
               );
             })}
             {side && !first && <p className="text-xs text-muted-foreground">This check sets your baseline for the camera distance. Next time, keep the phone on the same mark.</p>}
-            {side && !side.levelChecked && <p className="text-xs text-amber-500">The phone level was not checked on this device, so the photo numbers are less reliable.</p>}
+            {side && !side.levelChecked && <p className="text-xs text-amber-500">The phone level was not checked on this device, so the neck and shoulder numbers are less reliable.</p>}
             <Button className="w-full" disabled={saving || (!pelvis && !side)} onClick={() => void save()}><Check className="size-4" /> Save check</Button>
             <Button variant="link" className="w-full" onClick={() => setStep('pelvis')}>Redo</Button>
           </div>

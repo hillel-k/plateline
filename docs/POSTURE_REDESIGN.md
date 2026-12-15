@@ -75,7 +75,7 @@ Metrics (gravity frame from phone roll, reusing the old `measurePosture` u/r pro
 - `headFwdDeg` = atan2(forward(ear − shoulder), up(ear − shoulder)) in degrees. This is ear-over-shoulder forward lean, a CVA-like proxy (roughly 90° − CVA, but measured to the shoulder landmark, not C7). Lower is better.
 - `shoulderFwd` = forward(shoulder − hip) / |shoulder − hip|. This is the shoulder ahead of the hip, as a fraction of torso length. Lower is better. It is confounded by trunk sway, so it is the weakest of the three numbers and should be labelled "experimental".
 - Per capture: median of the frames. Per session: median of 3 captures, plus spread.
-- Save one frame as the mirror photo (existing IndexedDB store), so a visual comparison is still available.
+- **Privacy decision (implemented): no photo or video is ever saved.** Frames are read in memory to find landmarks and discarded; only the numbers are stored. Old mirror photos can be deleted from the Posture page.
 
 ### Optional Step 3 (manual extras, collapsed by default)
 Tragus-to-wall, supine acromion, and the holds, kept for anyone who wants them. None of them feed the main trend.

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Spark } from '@/components/Spark';
 import { ArrowLeft, Camera, Plus, Trash2 } from 'lucide-react';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, updateProfile, type PostureRecord, type Profile } from '@/lib/profile';
-import { deleteMirrorPhoto, getMirrorPhotoBlob } from '@/lib/postureMirror';
+import { deleteAllMirrorPhotos, deleteMirrorPhoto, getMirrorPhotoBlob } from '@/lib/postureMirror';
 import { V3_NUMBERS, isV3, v3Series, v3Trend } from '@/lib/postureV3';
 import { cn } from '@/lib/utils';
 
@@ -135,6 +135,12 @@ export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile;
   );
 
   const mirrorChecks = useMemo(() => checks.filter((c) => !!c.mirrorPhotoId), [checks]);
+  const [confirmPhotos, setConfirmPhotos] = useState(false);
+  const purgePhotos = async () => {
+    await deleteAllMirrorPhotos();
+    updateProfile((p) => ({ postureChecks: p.postureChecks.map(({ mirrorPhotoId: _drop, ...rest }) => rest) }));
+    setConfirmPhotos(false);
+  };
   const firstMirror = mirrorChecks[0];
   const latestMirror = mirrorChecks.at(-1);
 
@@ -274,11 +280,25 @@ export function PosturePage({ profile, onBack, onNewCheck }: { profile: Profile;
 
         {hasV3 && <MirrorCompare first={firstMirror} latest={latestMirror} />}
 
+        {mirrorChecks.length > 0 && (
+          <section className="mt-6 rounded-lg border p-4 text-sm" aria-label="Saved photos">
+            <p>{mirrorChecks.length} old progress photo{mirrorChecks.length === 1 ? ' is' : 's are'} stored on this phone. New checks never save photos.</p>
+            {confirmPhotos ? (
+              <div className="mt-2 flex items-center gap-3 text-xs">
+                <button onClick={() => void purgePhotos()} className="font-medium text-destructive underline underline-offset-4">Delete all photos for good</button>
+                <button onClick={() => setConfirmPhotos(false)} className="text-muted-foreground">Cancel</button>
+              </div>
+            ) : (
+              <button onClick={() => setConfirmPhotos(true)} className="mt-2 text-xs underline underline-offset-4">Delete saved photos</button>
+            )}
+          </section>
+        )}
+
         {!hasV3 && !latest && (
           <section className="mt-6 rounded-lg border p-5">
             <h2 className="text-lg font-semibold">Set your starting point</h2>
             <p className="mt-1.5 text-sm text-muted-foreground">
-              About 3 minutes, alone. Phone on your lower back for the pelvis, then a hands-free side photo for neck and shoulders. Repeated three times so one bad reading cannot fool you.
+              About 3 minutes, alone. Phone on your lower back for the pelvis, then a hands-free side scan for neck and shoulders. Repeated three times so one bad reading cannot fool you. No photos are saved.
             </p>
             <Button size="lg" className="mt-5 h-13 w-full text-base" onClick={onNewCheck}>
               <Plus className="mr-2 size-4" />Start posture check
