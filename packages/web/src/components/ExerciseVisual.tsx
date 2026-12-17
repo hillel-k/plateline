@@ -49,7 +49,7 @@ export function ExerciseVisual({ id, name, compact = false }: { id: string; name
       )}
       {photo ? (
         <div>
-          <div className={cn('relative mx-auto overflow-hidden rounded-xl bg-white', media.s === 'f' ? 'aspect-[3/2] w-full' : 'aspect-square w-52 max-w-full')}>
+          <div className={cn('relative mx-auto isolate overflow-hidden rounded-xl bg-white', media.s === 'f' ? 'aspect-[3/2] w-full' : 'aspect-square w-52 max-w-full dark:bg-card')}>
             {media.s === 'f' ? (
               [0, 1].map((n) => (
                 <img
@@ -63,7 +63,7 @@ export function ExerciseVisual({ id, name, compact = false }: { id: string; name
                 />
               ))
             ) : (
-              <img src={`/media/h/${media.k}.gif`} alt={name} loading="lazy" onError={() => setFailed(true)} className="size-full object-contain" />
+              <img src={`/media/h/${media.k}.gif`} alt={name} loading="lazy" onError={() => setFailed(true)} className="size-full object-contain dark:invert dark:hue-rotate-180 dark:mix-blend-screen" />
             )}
           </div>
           <p className="mt-1.5 text-center text-[10px] leading-snug text-muted-foreground">
