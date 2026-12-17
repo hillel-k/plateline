@@ -286,7 +286,7 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
     );
   }
   if (!w.warmUpDone && !anyLogged) {
-    return <Mobility minutes={5} workoutName={name} onSkipToWorkout={w.finishWarmUp} onExit={() => onExit(null)} />;
+    return <Mobility minutes={5} workoutName={name} onFinish={w.finishWarmUp} onSkip={w.finishWarmUp} onExit={() => onExit(null)} />;
   }
 
   const entry = run.lattice[Math.min(loadIdx, run.lattice.length - 1)]!;

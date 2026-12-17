@@ -1,6 +1,6 @@
 import { SyncBadge } from '@/components/SyncBadge';
 import type { SyncApi } from '@/lib/sync';
-import { Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Sun, TrendingUp, Zap } from 'lucide-react';
+import { Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Shuffle, Sparkles, Sun, TrendingUp, Zap } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
@@ -15,6 +15,7 @@ import { addDays, dateLabel, isoDate, longDate, parseIso } from '@/lib/dates';
 import { SEED_BY_ID } from '@plateline/engine';
 
 type PostureProp = { due: boolean; days: number | null; onStart: () => void };
+export type StretchCard = { minutes: number; moves: string[]; doneToday: boolean; streak: number; onStart: () => void; onShuffle: () => void };
 
 const SHORT_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -65,7 +66,7 @@ function WorkoutDetail({ w, plan, swap, onStart, doneToday }: { w: PlanWorkout; 
   );
 }
 
-export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, onPosture, swap, sync }: { plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; onPosture?: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
+export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, onPosture, swap, sync, stretch }: { stretch?: StretchCard; plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; onPosture?: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next, workouts } = plan;
   const c = block[cycle - 1]!;
@@ -305,6 +306,30 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
                 <ChevronRight className="size-4 text-muted-foreground" />
               </div>
             </button>
+          </section>
+        )}
+
+        {stretch && (
+          <section className="animate-rise mt-3" style={{ ["--i" as string]: 5 }} aria-label="Daily stretch">
+            <div className="flex items-stretch overflow-hidden rounded-xl border bg-card">
+              <button onClick={stretch.onStart} className="flex min-w-0 flex-1 items-center gap-3.5 p-4 text-left active:bg-muted/50">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                  <Sparkles className="size-5 text-foreground" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 text-sm font-semibold tracking-tight">
+                    Daily stretch
+                    {stretch.doneToday && <span className="flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"><Check className="size-3.5" />Done</span>}
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                    {stretch.minutes} min · {stretch.moves.join(' · ')}{stretch.streak > 1 ? ` · ${stretch.streak} days in a row` : ''}
+                  </div>
+                </div>
+              </button>
+              <button onClick={stretch.onShuffle} aria-label="Pick different stretches" className="flex w-12 shrink-0 items-center justify-center border-l text-muted-foreground active:bg-muted/50">
+                <Shuffle className="size-4" />
+              </button>
+            </div>
           </section>
         )}
       </main>

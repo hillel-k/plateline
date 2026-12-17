@@ -5,6 +5,8 @@ import { Exercises } from '@/components/Exercises';
 import { Progress } from '@/components/Progress';
 import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
+import { Mobility } from '@/components/Mobility';
+import { buildDailyStretch } from '@plateline/engine';
 // the posture check pulls in the pose model loader: keep it out of the first-load bundle
 const PostureCheck = lazy(() => import('@/components/PostureCheck').then((m) => ({ default: m.PostureCheck })));
 import { PosturePage } from '@/components/PosturePage';
@@ -12,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Login } from '@/components/Login';
 import { useSync } from '@/lib/sync';
 import { Onboarding } from '@/components/Onboarding';
-import { isoDate } from '@/lib/dates';
+import { addDays, isoDate } from '@/lib/dates';
 import { haptic } from '@/lib/haptics';
 import { useReminders } from '@/lib/reminders';
 import { buildPlan } from '@/lib/plan';
@@ -21,7 +23,7 @@ import { clearActiveWorkout, loadText, type Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page';
+type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page' | 'stretch';
 
 const ACTIVE_KEY = 'plateline.activeWorkout.v1';
 function loadActiveWorkout(): { current: string; short: boolean; startedAt: number } | null {
@@ -75,6 +77,31 @@ export default function App() {
   const [short, setShort] = useState(() => initialActive?.short ?? false);
   useReminders(profile, plan);
 
+  // daily stretch: same set all day, reshuffled on request
+  const [shuffle, setShuffle] = useState(0);
+  const todayIso = isoDate();
+  const stretchSteps = useMemo(
+    () => buildDailyStretch(Number(todayIso.replace(/-/g, '')) * 31 + shuffle, 5),
+    [todayIso, shuffle],
+  );
+  const stretchDone = profile.stretchDays.includes(todayIso);
+  const stretchStreak = useMemo(() => {
+    const days = new Set(profile.stretchDays);
+    let d = days.has(todayIso) ? todayIso : addDays(todayIso, -1);
+    let n = 0;
+    while (days.has(d)) { n++; d = addDays(d, -1); }
+    return n;
+  }, [profile.stretchDays, todayIso]);
+  const AREA = { apt: 'Hips', rounded: 'Shoulders', neck: 'Neck' } as const;
+  const stretchCard = {
+    minutes: Math.max(1, Math.round(stretchSteps.reduce((n, s) => n + s.seconds, 0) / 60)),
+    moves: [...new Set(stretchSteps.map((s) => AREA[s.item.targets[0]!]))],
+    doneToday: stretchDone,
+    streak: stretchStreak,
+    onStart: () => setView('stretch'),
+    onShuffle: () => { haptic(10); setShuffle((n) => n + 1); },
+  };
+
   const swap: SwapApi = useMemo(() => ({
     detail: plan.detailOf,
     alternatives: plan.alternativesFor,
@@ -122,7 +149,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'posture' ||
+    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -147,6 +174,7 @@ export default function App() {
       pushedRef.current = false;
       if (view === 'exercises' && selectedExercise !== null) setSelectedExercise(null);
       else if (view === 'posture') setView('posture-page');
+      else if (view === 'stretch') setView('program');
       else if (view === 'workout') finish(null);
       else setView('program');
     };
@@ -184,6 +212,21 @@ export default function App() {
   else if (effectiveView === 'workout' && activeWorkoutDef && current) {
     const sessionKey = current + (short ? '-short' : '');
     subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${activeWorkoutDef.name} (short)` : activeWorkoutDef.name} defs={plan.exercisesFor(current, short)} warmUp={profile.mobility && !short} onSave={saveProgress} onExit={finish} swap={swap} startedAt={startedAt.current} />;
+  } else if (effectiveView === 'stretch') {
+    subView = (
+      <Mobility
+        key={`stretch-${shuffle}`}
+        steps={stretchSteps}
+        label="Daily stretch"
+        finishScreen
+        finishLabel="Done"
+        onFinish={() => {
+          updateProfile((p) => ({ stretchDays: p.stretchDays.includes(todayIso) ? p.stretchDays : [...p.stretchDays, todayIso].slice(-60) }));
+          setView('program');
+        }}
+        onExit={() => setView('program')}
+      />
+    );
   } else if (effectiveView === 'posture') subView = <Suspense fallback={<div className="p-5"><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-4 h-40" /></div>}><PostureCheck onExit={() => setView('posture-page')} /></Suspense>;
 
   return (
@@ -209,6 +252,7 @@ export default function App() {
               onPosture={() => setView('posture-page')}
               swap={swap}
               sync={sync}
+              stretch={stretchCard}
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => setView('posture-page') } : undefined}
             />
           </div>

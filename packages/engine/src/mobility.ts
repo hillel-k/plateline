@@ -11,6 +11,8 @@ export interface MobilityPhase {
   kind?: 'work' | 'rest';
 }
 
+export type PostureTarget = 'apt' | 'rounded' | 'neck';
+
 export interface MobilityItem {
   id: string;
   name: string;
@@ -20,6 +22,10 @@ export interface MobilityItem {
   seconds: number;
   sides: 1 | 2;
   area: 'thoracic' | 'chest' | 'hips' | 'neck' | 'shoulder';
+  /** which posture complaint this move is aimed at (anterior pelvic tilt, rounded shoulders, forward neck) */
+  targets: PostureTarget[];
+  /** body position, used to keep floor moves together and standing moves together */
+  pos: 'floor' | 'kneel' | 'stand';
   /** Optional repeating action phases for moves with timing constraints. */
   phases?: MobilityPhase[];
   /** Repeat the item this many times (trials used 2 to 3 pec-stretch holds). */
@@ -30,7 +36,7 @@ export interface MobilityItem {
 }
 
 export const MOBILITY_ITEMS: MobilityItem[] = [
-  { id: 'hip_flexor', name: 'Hip flexor stretch', cue: 'Half kneeling, squeeze your back glute and tuck your pelvis under before shifting forward gently. Keep your lower back flat.', seconds: 25, sides: 2, area: 'hips', evidence: 'weak-moderate', rank: 1 },
+  { id: 'hip_flexor', name: 'Hip flexor stretch', cue: 'Half kneeling, squeeze your back glute and tuck your pelvis under before shifting forward gently. Keep your lower back flat.', seconds: 25, sides: 2, area: 'hips', targets: ['apt'], pos: 'kneel', evidence: 'weak-moderate', rank: 1 },
   {
     id: 'thoracic_extension',
     name: 'Upper back extension over a roll',
@@ -38,6 +44,8 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
     seconds: 50,
     sides: 1,
     area: 'thoracic',
+    targets: ['rounded'],
+    pos: 'floor',
     phases: [
       { action: 'Inhale', seconds: 4, kind: 'rest' },
       { action: 'Exhale & arch', seconds: 6, kind: 'work' },
@@ -45,7 +53,7 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
     evidence: 'weak-moderate',
     rank: 2,
   },
-  { id: 'doorway_pec', name: 'Doorway chest stretch', cue: 'Forearm on a door frame, elbow at shoulder height, step through until you feel a stretch across the front of the chest. Keep ribs down.', seconds: 20, sides: 2, area: 'chest', evidence: 'weak-moderate', rank: 3 },
+  { id: 'doorway_pec', name: 'Doorway chest stretch', cue: 'Forearm on a door frame, elbow at shoulder height, step through until you feel a stretch across the front of the chest. Keep ribs down.', seconds: 20, sides: 2, area: 'chest', targets: ['rounded'], pos: 'stand', evidence: 'weak-moderate', rank: 3 },
   {
     id: 'chin_tuck',
     name: 'Chin tuck',
@@ -53,6 +61,8 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
     seconds: 45,
     sides: 1,
     area: 'neck',
+    targets: ['neck'],
+    pos: 'stand',
     phases: [
       { action: 'Tuck & hold', seconds: 5, kind: 'work' },
       { action: 'Release', seconds: 2, kind: 'rest' },
@@ -67,6 +77,8 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
     seconds: 40,
     sides: 1,
     area: 'shoulder',
+    targets: ['rounded', 'neck'],
+    pos: 'stand',
     phases: [
       { action: 'Slide up', seconds: 4, kind: 'work' },
       { action: 'Slide down', seconds: 4, kind: 'rest' },
@@ -81,6 +93,8 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
     seconds: 40,
     sides: 2,
     area: 'thoracic',
+    targets: ['rounded'],
+    pos: 'floor',
     phases: [
       { action: 'Open & hold', seconds: 5, kind: 'work' },
       { action: 'Return', seconds: 3, kind: 'rest' },
@@ -95,6 +109,8 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
     seconds: 40,
     sides: 1,
     area: 'thoracic',
+    targets: ['apt', 'rounded'],
+    pos: 'kneel',
     phases: [
       { action: 'Round back (Cat)', seconds: 4, kind: 'work' },
       { action: 'Arch back (Camel)', seconds: 4, kind: 'rest' },
@@ -102,7 +118,7 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
     evidence: 'weak',
     rank: 7,
   },
-  { id: 'upper_trap', name: 'Neck side stretch', cue: 'Sit tall, drop one shoulder, and tilt your ear away from it until you feel the side of the neck. Keep the shoulder down.', seconds: 30, sides: 2, area: 'neck', evidence: 'weak', rank: 8 },
+  { id: 'upper_trap', name: 'Neck side stretch', cue: 'Sit tall, drop one shoulder, and tilt your ear away from it until you feel the side of the neck. Keep the shoulder down.', seconds: 30, sides: 2, area: 'neck', targets: ['neck'], pos: 'stand', evidence: 'weak', rank: 8 },
 ];
 
 export interface MobilityStep {
@@ -116,20 +132,70 @@ export interface MobilityStep {
 export function buildMobility(minutes = 5): MobilityStep[] {
   const ev = (i: MobilityItem) => (i.evidence === 'weak-moderate' ? 0 : 1);
   const order = [...MOBILITY_ITEMS].sort((a, b) => (a.rank ?? 5) - (b.rank ?? 5) || ev(a) - ev(b));
-  const steps: MobilityStep[] = [];
+  const picked: MobilityItem[] = [];
   let total = 0;
   for (const item of order) {
-    const rounds = item.rounds ?? 1;
-    const add = (item.seconds * item.sides + (item.sides === 2 ? 5 : 0)) * rounds;
-    if (total + add > minutes * 60 && steps.length >= 3) continue;
+    const add = itemSeconds(item);
+    if (total + add > minutes * 60 && picked.length >= 3) continue;
     total += add;
-    for (let r = 0; r < rounds; r++) {
+    picked.push(item);
+  }
+  return expand(picked);
+}
+/** One step per side per round, in the order given. */
+function expand(items: MobilityItem[]): MobilityStep[] {
+  const steps: MobilityStep[] = [];
+  for (const item of items) {
+    for (let r = 0; r < (item.rounds ?? 1); r++) {
       if (item.sides === 2) steps.push({ item, side: 1, seconds: item.seconds }, { item, side: 2, seconds: item.seconds });
       else steps.push({ item, side: 0, seconds: item.seconds });
     }
   }
   return steps;
 }
+const itemSeconds = (i: MobilityItem) => (i.seconds * i.sides + (i.sides === 2 ? 5 : 0)) * (i.rounds ?? 1);
+
+function mulberry32(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const POS_ORDER = { floor: 0, kneel: 1, stand: 2 } as const;
+
+/**
+ * A stretch-only set for the daily card. Every day it covers all three posture complaints (pelvis, shoulders, neck)
+ * with one move each, then fills the rest of `minutes` with other moves. The same `seed` always gives the same set,
+ * so it is stable through the day; a different seed reshuffles. Moves are ordered floor, kneeling, standing so you
+ * never get up and down more than once.
+ */
+export function buildDailyStretch(seed: number, minutes = 5): MobilityStep[] {
+  const rnd = mulberry32(seed);
+  const shuffled = <T,>(a: T[]) => {
+    const o = [...a];
+    for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [o[i], o[j]] = [o[j]!, o[i]!]; }
+    return o;
+  };
+  const chosen: MobilityItem[] = [];
+  for (const t of ['apt', 'rounded', 'neck'] as const) {
+    const pool = shuffled(MOBILITY_ITEMS.filter((i) => i.targets[0] === t && !chosen.includes(i)));
+    if (pool[0]) chosen.push(pool[0]);
+  }
+  let total = chosen.reduce((n, i) => n + itemSeconds(i), 0);
+  for (const i of shuffled(MOBILITY_ITEMS.filter((x) => !chosen.includes(x)))) {
+    if (total + itemSeconds(i) > minutes * 60) continue;
+    chosen.push(i);
+    total += itemSeconds(i);
+  }
+  chosen.sort((a, b) => POS_ORDER[a.pos] - POS_ORDER[b.pos]);
+  return expand(chosen);
+}
+
 export const mobilityMinutes = (steps: MobilityStep[]) => Math.max(1, Math.round(steps.reduce((n, s) => n + s.seconds, 0) / 60));
 
 export interface ActiveMobilityPhase {
