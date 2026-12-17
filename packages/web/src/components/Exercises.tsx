@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
-import { Pose, hasPose } from '@/components/PoseLazy';
+import { hasPose } from '@/components/PoseLazy';
+import { ExerciseVisual } from '@/components/ExerciseVisual';
+import { MEDIA_OF } from '@/lib/exerciseMedia';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -38,9 +40,9 @@ function ExerciseDetail({ item, profile, onBack }: { item: ExerciseItem; profile
           </div>
         </div>
 
-        {hasPose(item.id) && (
+        {(hasPose(item.id) || MEDIA_OF[item.id]) && (
           <div className="mt-5 rounded-lg border bg-card/40 p-3">
-            <Pose id={item.id} />
+            <ExerciseVisual id={item.id} name={item.name} />
           </div>
         )}
 

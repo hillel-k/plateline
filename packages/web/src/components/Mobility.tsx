@@ -7,7 +7,7 @@ import { soundCues } from '@/lib/sound';
 import { tts, useTtsMuted } from '@/lib/tts';
 import { useKeepScreenOn, useWakeLock } from '@/lib/wakeLock';
 import { clearWorkoutNotification, showWorkoutNotification, updateMediaSession } from '@/lib/workoutNotify';
-import { ExerciseAnimationStage } from '@/components/PoseLazy';
+import { ExerciseVisual } from '@/components/ExerciseVisual';
 import { cn } from '@/lib/utils';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -268,7 +268,7 @@ export function Mobility({
           )}
 
           <div className="mt-3 [@media(max-height:600px)]:hidden">
-            <ExerciseAnimationStage id={step.item.id} name={step.item.name} />
+            <ExerciseVisual id={step.item.id} name={step.item.name} compact />
           </div>
         </div>
 
