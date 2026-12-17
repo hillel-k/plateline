@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import https from 'node:https';
 
 const PORT = Number(process.env.PORT ?? 80);
 const DATA = process.env.DATA_DIR ?? '/data';
@@ -139,12 +140,51 @@ async function api(req, res, url) {
   return json(res, 404, { error: 'Not found' });
 }
 
+// Exercise photos for the guide: fetched from GitHub the first time they are opened, then kept in DATA/media.
+// Only these two fixed URL shapes are ever requested, so this cannot be used as a general proxy.
+const MEDIA = [
+  { re: /^\/media\/f\/([A-Za-z0-9_()-]{1,80})\/([01])\.jpg$/, from: (m) => `/yuhonas/free-exercise-db/main/exercises/${m[1]}/${m[2]}.jpg`, type: 'image/jpeg', name: (m) => `f_${m[1]}_${m[2]}.jpg` },
+  { re: /^\/media\/h\/([A-Za-z0-9_-]{1,40})\.gif$/, from: (m) => `/hasaneyldrm/exercises-dataset/main/videos/${m[1]}.gif`, type: 'image/gif', name: (m) => `h_${m[1]}.gif` },
+];
+const mediaDir = path.join(DATA, 'media');
+function fetchRaw(p) {
+  return new Promise((resolve, reject) => {
+    const r = https.get({ host: 'raw.githubusercontent.com', path: p, timeout: 15000, headers: { 'User-Agent': 'plateline' } }, (up) => {
+      if (up.statusCode !== 200) { up.resume(); return reject(new Error(String(up.statusCode))); }
+      const chunks = []; let n = 0;
+      up.on('data', (c) => { n += c.length; if (n > 3e6) { r.destroy(); reject(new Error('big')); } else chunks.push(c); });
+      up.on('end', () => resolve(Buffer.concat(chunks)));
+    });
+    r.on('timeout', () => r.destroy(new Error('timeout')));
+    r.on('error', reject);
+  });
+}
+async function media(req, res, pathname) {
+  for (const d of MEDIA) {
+    const m = pathname.match(d.re);
+    if (!m) continue;
+    const file = path.join(mediaDir, d.name(m));
+    let buf;
+    try { buf = fs.readFileSync(file); } catch {
+      try {
+        buf = await fetchRaw(d.from(m));
+        fs.mkdirSync(mediaDir, { recursive: true });
+        writeAtomic(file, buf);
+      } catch { res.writeHead(404, BASE); return res.end(); }
+    }
+    res.writeHead(200, { ...BASE, 'Content-Type': d.type, 'Cache-Control': 'public, max-age=2592000, immutable' });
+    return res.end(req.method === 'HEAD' ? undefined : buf);
+  }
+  res.writeHead(404, BASE); return res.end();
+}
+
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     if (req.headers['x-forwarded-proto'] === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+    if (url.pathname.startsWith('/media/')) return await media(req, res, url.pathname);
     let rel = decodeURIComponent(url.pathname);
     let file = path.join(PUBLIC, rel);
     if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html');

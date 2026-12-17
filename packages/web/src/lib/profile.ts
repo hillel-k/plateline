@@ -92,6 +92,8 @@ export interface Profile {
   postureChecks: PostureRecord[];
   /** remind about a posture check every 4 weeks on the Program screen */
   postureWeekly: boolean;
+  /** days (yyyy-mm-dd) the daily stretch was finished; newest last, kept to the last 60 */
+  stretchDays: string[];
   /** workout reminder notification at a set time on training days */
   reminders: { on: boolean; time: string };
 }
@@ -119,6 +121,7 @@ export const DEFAULT_PROFILE: Profile = {
   swaps: {},
   postureChecks: [],
   postureWeekly: true,
+  stretchDays: [],
   reminders: { on: false, time: '18:00' },
 };
 
@@ -145,6 +148,7 @@ export function migrateProfile(raw: unknown): Profile {
     completed: Array.isArray(p.completed) ? p.completed : [],
     recent: Array.isArray(p.recent) ? p.recent : [],
     postureChecks: Array.isArray(p.postureChecks) ? p.postureChecks : [],
+    stretchDays: Array.isArray(p.stretchDays) ? p.stretchDays.filter((d) => typeof d === 'string').slice(-60) : [],
   };
 }
 

@@ -23,7 +23,7 @@ import {
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import { Mobility } from '@/components/Mobility';
 import { MuscleMap } from '@/components/MuscleMap';
-import { ExerciseAnimationStage } from '@/components/PoseLazy';
+import { ExerciseVisual } from '@/components/ExerciseVisual';
 import type { SwapApi } from '@/lib/swap';
 
 type Ok = Extract<Prescription, { status: 'ok' | 'matched' | 'expanded' }>;
@@ -286,7 +286,7 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
     );
   }
   if (!w.warmUpDone && !anyLogged) {
-    return <Mobility minutes={5} workoutName={name} onSkipToWorkout={w.finishWarmUp} onExit={() => onExit(null)} />;
+    return <Mobility minutes={5} workoutName={name} onFinish={w.finishWarmUp} onSkip={w.finishWarmUp} onExit={() => onExit(null)} />;
   }
 
   const entry = run.lattice[Math.min(loadIdx, run.lattice.length - 1)]!;
@@ -425,7 +425,7 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
 
           {!done && (
             <div className="mt-3 [@media(max-height:600px)]:hidden">
-              <ExerciseAnimationStage id={run.def.id} name={run.def.name} />
+              <ExerciseVisual id={run.def.id} name={run.def.name} compact />
             </div>
           )}
         </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_EXERCISES, availableExercises, buildMobility, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
+import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
 
 describe('posture emphasis', () => {
   const gym = PRESETS.bands_starter!;
@@ -111,5 +111,21 @@ describe('session length and names', () => {
       for (const w of g.workouts) expect(estimateMinutes(w.exercises.map((x) => x.sets))).toBeLessThanOrEqual(40);
       expect(new Set(g.workouts.map((w) => w.name)).size).toBe(g.workouts.length);
     }
+  });
+});
+
+describe('daily stretch set', () => {
+  it('covers pelvis, shoulders and neck, is stable per seed, and fits the time', () => {
+    const a = buildDailyStretch(20261217, 5);
+    const b = buildDailyStretch(20261217, 5);
+    expect(a.map((s) => s.item.id + s.side)).toEqual(b.map((s) => s.item.id + s.side));
+    for (const t of ['apt', 'rounded', 'neck'] as const) expect(a.some((s) => s.item.targets.includes(t))).toBe(true);
+    expect(a.reduce((n, s) => n + s.seconds, 0)).toBeLessThanOrEqual(6.5 * 60);
+    const pos = a.map((s) => ({ floor: 0, kneel: 1, stand: 2 })[s.item.pos]);
+    expect(pos).toEqual([...pos].sort());
+  });
+  it('varies across days', () => {
+    const sets = new Set(Array.from({ length: 12 }, (_, d) => buildDailyStretch(20261201 + d).map((s) => s.item.id).join()));
+    expect(sets.size).toBeGreaterThan(2);
   });
 });
