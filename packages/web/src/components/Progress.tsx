@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { liftChanges, overallStrengthChange, SEED_BY_ID, streakWeeks, weeklyTraining, type WeekStat } from '@plateline/engine';
+import { liftChanges, overallStrengthChange, SEED_BY_ID, streakWeeks, weeklyTraining, weekStartOf, type WeekStat } from '@plateline/engine';
 import { cn } from '@/lib/utils';
 import { SAMPLE_LIFTS, SAMPLE_RECENT, type Lift } from '@/lib/program';
 import { Spark } from '@/components/Spark';
@@ -221,7 +221,8 @@ export function Progress({ plan, profile, onPosture }: { plan: Plan; profile: Pr
   );
   const streak = streakWeeks(weekly, profile.days);
   const overall = useMemo(() => overallStrengthChange(liftChanges(Object.fromEntries(lifts.filter((l) => l.values).map((l) => [l.id, l.values!])), 12)), [lifts]);
-  const doneN = plan.workouts.filter((w) => w.status === 'done').length;
+  // training days in this calendar week, the same count the homepage calendar shows
+  const doneN = new Set(plan.sessions.filter((x) => x.date >= weekStartOf(plan.today)).map((x) => x.date)).size;
   const posture = postureHeadline(profile.postureChecks);
 
   return (
