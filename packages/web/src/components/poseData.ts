@@ -41,6 +41,8 @@ export interface IKFamily {
   cam?: Vec3;
   /** Equipment drawn as lines: bar, bench, box. */
   props?: [Vec3, Vec3][];
+  /** the first prop is a bar the hands hold */
+  onBar?: boolean;
   label: [string, string];
 }
 
@@ -147,21 +149,21 @@ export const IK_FAMILIES: Record<string, IKFamily> = {
     },
   },
   pullup: {
-    kind: 'ik', label: ['Hang', 'Chin over bar'], cam: [1.2, 0.25, 1.9], props: [line(2.02, 0.02, 0.55)],
+    kind: 'ik', label: ['Hang', 'Chin over bar'], cam: [1.2, 0.25, 1.9], onBar: true, props: [line(2.02, 0.02, 0.55)],
     a: mirrored([0, 1.03, 0], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { foot: [0.1, 0.25, -0.24] }),
     b: mirrored([0, 1.45, 0], [0.28, 2.02, 0.02], [0.7, -0.6, 0.2], { spine: -0.1, foot: [0.1, 0.67, -0.24] }),
   },
   scappullup: {
-    kind: 'ik', label: ['Dead hang', 'Pull shoulders down'], cam: [1.2, 0.25, 1.9], props: [line(2.02, 0.02, 0.55)],
+    kind: 'ik', label: ['Dead hang', 'Pull shoulders down'], cam: [1.2, 0.25, 1.9], onBar: true, props: [line(2.02, 0.02, 0.55)],
     a: mirrored([0, 1.02, 0], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { foot: [0.1, 0.24, -0.24] }),
     b: mirrored([0, 1.09, 0], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { spine: -0.12, foot: [0.1, 0.31, -0.24] }),
   },
   kneeraise: {
-    kind: 'ik', label: ['Hang', 'Knees up'], cam: [1.8, 0.25, 1.1], props: [line(2.02, 0.02, 0.55)],
+    kind: 'ik', label: ['Hang', 'Knees up'], cam: [1.8, 0.25, 1.1], onBar: true, props: [line(2.02, 0.02, 0.55)],
     a: mirrored([0, 1.03, 0], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { foot: [0.1, 0.18, 0.02] }),
     b: mirrored([0, 1.05, -0.04], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { pitch: -0.15, spine: 0.25, foot: [0.1, 0.72, 0.28], knee: [0.1, 1, 1] }),
   },
-  invrow: { kind: 'ik', label: ['Arms straight', 'Pull chest up'], cam: [1.9, 0.45, 0.6], props: [line(0.78, -0.56, 0.5)], a: rowPose(0.24), b: rowPose(0.62) },
+  invrow: { kind: 'ik', label: ['Arms straight', 'Pull chest up'], cam: [1.9, 0.45, 0.6], onBar: true, props: [line(0.78, -0.56, 0.5)], a: rowPose(0.24), b: rowPose(0.62) },
   bentrow: {
     kind: 'ik', label: ['Arms hang', 'Pull to ribs'], cam: [1.8, 0.35, 1.0],
     a: mirrored([0, 0.88, -0.14], [0.22, 0.55, 0.3], [0.3, 0.3, -1], { pitch: 1.1, foot: [0.14, 0.08, 0.02] }),

@@ -15,14 +15,14 @@ DATA = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/models/human.glb'
 HEIGHT, FLOOR = 1.945, -0.997
 
-# MakeHuman's own blend for a young, muscular man, and nothing on top of it: stacking proportion or single-muscle
-# targets (or inflating the surface) makes the body look morphed.
+# A standard athletic male: MakeHuman's own young man with its muscle setting three quarters of the way up (half
+# average, half maximum). Nothing else: extra waist, V-shape, proportion or single-muscle targets looked morphed.
 SHAPE = {  # target file (under targets/) -> strength
-    'macrodetails/universal-male-young-maxmuscle-averageweight': 1.0,
+    'macrodetails/universal-male-young-averagemuscle-averageweight': 0.5,
+    'macrodetails/universal-male-young-maxmuscle-averageweight': 0.5,
     'macrodetails/caucasian-male-young': 1 / 3,
     'macrodetails/african-male-young': 1 / 3,
     'macrodetails/asian-male-young': 1 / 3,
-    'stomach/stomach-tone-incr': 0.6,
 }
 
 verts, groups, group = [], {}, None
@@ -43,6 +43,11 @@ for name, strength in SHAPE.items():
         if len(p) == 4 and p[0].isdigit():
             for k in range(3):
                 verts[int(p[0])][k] += strength * float(p[k + 1])
+
+def smooth(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
 
 # only the body itself (the other groups are clothing helpers and joint markers)
 used = sorted({i for f in groups['body'] for i in f})
@@ -112,11 +117,6 @@ for bone, pairs in painted.items():
     for i, w in pairs:
         if i in index_of and w > 0:
             skinned[index_of[i]][NAMES[bone]] = skinned[index_of[i]].get(NAMES[bone], 0) + w
-
-
-def smooth(a, b, x):
-    t = max(0.0, min(1.0, (x - a) / (b - a)))
-    return t * t * (3 - 2 * t)
 
 
 for side in 'LR':

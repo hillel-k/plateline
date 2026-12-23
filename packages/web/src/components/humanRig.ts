@@ -104,7 +104,7 @@ function creases(geo: THREE.BufferGeometry) {
       return near[i]!.size ? (v + sum / near[i]!.size) / 2 : v;
     });
   }
-  return bend.map((v) => Math.max(0.6, Math.min(1.2, 1 - (v + 0.06) * 2)));
+  return bend.map((v) => Math.max(0.75, Math.min(1.12, 1 - (v + 0.06) * 1.3)));
 }
 
 interface Template {
@@ -160,7 +160,10 @@ const _w = new THREE.Vector3();
 
 const FINGERS = ['f_index', 'f_middle', 'f_ring', 'f_pinky'];
 /** Bend of the three finger joints, in radians, for each hand shape. */
-const CURL = { fist: [1.2, 1.45, 1.05], relaxed: [0.22, 0.35, 0.25], flat: [0, 0, 0] };
+const CURL = { fist: [1.4, 1.7, 1.25], relaxed: [0.22, 0.35, 0.25], flat: [0, 0, 0] };
+
+/** How far hanging arms are eased outward, to clear the lats and thighs. */
+const ARM_CLEARANCE = 0.12;
 
 const worldPos = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
 /** Rotate a bone by a world-space rotation, keeping its place in the hierarchy. */
@@ -192,17 +195,22 @@ function shapeHand(tb: Map<string, THREE.Object3D>, side: 'L' | 'R', shape: Hand
     const q = new THREE.Quaternion().setFromUnitVectors(now, dir.clone().normalize());
     turnWorld(bone, new THREE.Quaternion().slerp(q, amount));
   };
+  const mix = (f: number, a: number, p: number) => new THREE.Vector3().addScaledVector(fingers, f).addScaledVector(across, a).addScaledVector(palm, p);
   for (const f of FINGERS) {
     const joints = [1, 2, 3].map((n) => tb.get(`${f}0${n}${side}`)!);
-    if (shape === 'flat') { aim(joints[0]!, joints[1], null, fingers, 1); aim(joints[1]!, joints[2], null, fingers, 1); continue; }
+    if (shape !== 'relaxed') aim(joints[0]!, joints[1], null, fingers, 1); // close the spread between the fingers
+    if (shape === 'flat') { aim(joints[1]!, joints[2], null, fingers, 1); continue; }
     joints.forEach((j, n) => turnWorld(j, new THREE.Quaternion().setFromAxisAngle(bend, CURL[shape][n]!)));
   }
   const thumb = [1, 2, 3].map((n) => tb.get(`thumb0${n}${side}`)!);
-  const mix = (f: number, a: number, p: number) => new THREE.Vector3().addScaledVector(fingers, f).addScaledVector(across, a).addScaledVector(palm, p);
-  if (shape === 'fist') { // wrap the thumb over the curled fingers
-    aim(thumb[0]!, thumb[1], null, mix(0.6, 0.45, 0.65), 1);
-    aim(thumb[1]!, thumb[2], null, mix(0.7, -0.35, 0.65), 1);
-    turnWorld(thumb[2]!, new THREE.Quaternion().setFromAxisAngle(bend, 0.6));
+  if (shape === 'fist') { // wrap the thumb across the outside of the index and middle fingers
+    const over = worldPos(tb.get(`f_index02${side}`)!).lerp(worldPos(tb.get(`f_middle02${side}`)!), 0.5);
+    const reach = worldPos(thumb[0]!).distanceTo(over);
+    over.addScaledVector(palm, reach * 0.2);
+    aim(thumb[0]!, thumb[1], null, worldPos(tb.get(`f_index01${side}`)!).addScaledVector(palm, reach * 0.55).sub(worldPos(thumb[0]!)), 1);
+    aim(thumb[1]!, thumb[2], null, over.clone().sub(worldPos(thumb[1]!)), 1);
+    const last = worldPos(thumb[2]!).sub(worldPos(thumb[1]!)).normalize();
+    aim(thumb[2]!, undefined, last, over.sub(worldPos(thumb[2]!)), 0.7);
   } else if (shape === 'flat') { // thumb beside the index finger, in the plane of the palm
     aim(thumb[0]!, thumb[1], null, mix(0.7, 0.7, 0), 0.8);
     aim(thumb[1]!, thumb[2], null, mix(0.9, 0.4, 0), 0.8);
@@ -231,7 +239,7 @@ function frameTurn(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THRE
   return new THREE.Quaternion().setFromRotationMatrix(to.multiply(from.transpose()));
 }
 
-export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: boolean, load: MuscleLoad, resetSrc: () => void, hand: HandSpec) {
+export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: boolean, load: MuscleLoad, resetSrc: () => void, hand: HandSpec, bar?: THREE.Vector3) {
   const body = SkeletonUtils.clone(tpl.scene) as THREE.Group;
   const root = new THREE.Group();
   root.rotation.y = -Math.PI / 2; // the base mesh faces +x; the rig faces +z
@@ -261,6 +269,17 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
     ua.parent!.getWorldQuaternion(_p).invert();
     ua.quaternion.copy(_p.multiply(_q));
     ua.updateMatrixWorld(true);
+  }
+  // bring the legs most of the way under the hips (the mesh rests with them spread), feet staying flat
+  root.updateMatrixWorld(true);
+  for (const s of ['L', 'R']) {
+    const thigh = tb.get(`thigh${s}`)!, foot = tb.get(`foot${s}`)!;
+    const flat = foot.getWorldQuaternion(new THREE.Quaternion());
+    const dir = wp(foot).sub(wp(thigh)).normalize();
+    const upright = new THREE.Quaternion().setFromUnitVectors(dir, new THREE.Vector3(0, -1, 0));
+    turnWorld(thigh, new THREE.Quaternion().slerp(upright, 0.6)); // keep a little of the natural stance
+    const now = foot.getWorldQuaternion(new THREE.Quaternion());
+    turnWorld(foot, flat.multiply(now.invert()));
   }
   // shape the fingers, and note which way each hand points at rest
   root.updateMatrixWorld(true);
@@ -368,6 +387,13 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
     o.updateMatrixWorld(true);
   };
 
+  /** where something held in that hand sits: inside the curled fingers, or on the palm of an open hand */
+  function holdPoint(side: 'L' | 'R', out: THREE.Vector3) {
+    const knuckle = worldPos(tb.get(`f_middle01${side}`)!);
+    if (hand.shape === 'fist') return out.copy(knuckle).lerp(worldPos(tb.get(`f_middle03${side}`)!), 0.5);
+    return out.copy(worldPos(tb.get(`hand${side}`)!)).lerp(knuckle, 0.7);
+  }
+
   return {
     root,
     /** world position of one of the human's bones, for things that attach to it (the band) */
@@ -375,8 +401,7 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
       const b = tb.get(name.replace(/^knee/, 'shin'));
       if (!b) return null;
       b.getWorldPosition(out);
-      const knuckle = /^hand[LR]$/.test(name) ? tb.get(`f_middle01${name.slice(-1)}`) : undefined;
-      return knuckle ? out.lerp(worldPos(knuckle), 0.7) : out; // a band is held in the palm, not at the wrist
+      return /^hand[LR]$/.test(name) ? holdPoint(name.slice(-1) as 'L' | 'R', out) : out; // held in the hand, not at the wrist
     },
     update(phase: number) {
       swellU.value = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
@@ -397,6 +422,12 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
         const from = (n: string) => worldPos(src.get(`${n}${side}`)!);
         const upper = from('elbow').sub(from('arm')).normalize();
         const along = from('hand').sub(from('elbow')).normalize();
+        // a broad back holds hanging arms a little away from the sides
+        for (const v of [upper, along]) {
+          v.applyQuaternion(untorso);
+          v.x += sign * ARM_CLEARANCE * Math.max(0, -v.y);
+          v.normalize().applyQuaternion(torso);
+        }
         const rest = armRest.get(side)!;
 
         const collar = tb.get(`shoulder${side}`)!;
@@ -461,6 +492,12 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
       const have = _w.copy(wp(tb.get('thighL')!)).add(wp(tb.get('thighR')!)).multiplyScalar(0.5);
       root.position.add(want.sub(have));
       root.updateMatrixWorld(true);
+      if (bar) { // hanging from, or pulling to, a fixed bar: the hands stay on it and the body follows
+        const held = holdPoint('L', new THREE.Vector3()).add(holdPoint('R', new THREE.Vector3())).multiplyScalar(0.5);
+        root.position.x += bar.x - held.x;
+        root.position.y += bar.y - held.y;
+        root.updateMatrixWorld(true);
+      }
     },
   };
 }

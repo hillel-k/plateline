@@ -228,7 +228,9 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         const h = createHuman(tpl, bones, isDark, exMuscles, () => {
           bones.forEach((bn, nm) => { const r = rest.get(nm); if (r) { bn.quaternion.copy(r.q); bn.position.copy(r.p); } });
           model?.updateMatrixWorld(true);
-        }, handSpec(id));
+        }, handSpec(id), spec.kind === 'ik' && spec.onBar && spec.props
+          ? new THREE.Vector3(...spec.props[0]![0]).add(new THREE.Vector3(...spec.props[0]![1])).multiplyScalar(0.5)
+          : undefined);
         restartClip();
         scene.add(h.root);
         bodyTick = (p) => h.update(p);
