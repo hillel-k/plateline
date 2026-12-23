@@ -104,7 +104,7 @@ function creases(geo: THREE.BufferGeometry) {
       return near[i]!.size ? (v + sum / near[i]!.size) / 2 : v;
     });
   }
-  return bend.map((v) => Math.max(0.75, Math.min(1.12, 1 - (v + 0.06) * 1.3)));
+  return bend.map((v) => Math.max(0.68, Math.min(1.16, 1 - (v + 0.06) * 1.8)));
 }
 
 interface Template {

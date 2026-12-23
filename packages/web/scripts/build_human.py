@@ -15,14 +15,18 @@ DATA = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/models/human.glb'
 HEIGHT, FLOOR = 1.945, -0.997
 
-# A standard athletic male: MakeHuman's own young man with its muscle setting three quarters of the way up (half
-# average, half maximum). Nothing else: extra waist, V-shape, proportion or single-muscle targets looked morphed.
+# MakeHuman's own muscular young man, with a little more on the chest, shoulders, arms and legs. Waist and proportion
+# targets are deliberately left out: they looked morphed.
 SHAPE = {  # target file (under targets/) -> strength
-    'macrodetails/universal-male-young-averagemuscle-averageweight': 0.5,
-    'macrodetails/universal-male-young-maxmuscle-averageweight': 0.5,
+    'macrodetails/universal-male-young-maxmuscle-averageweight': 1.3,
+    'macrodetails/universal-male-young-averagemuscle-averageweight': -0.3,
     'macrodetails/caucasian-male-young': 1 / 3,
     'macrodetails/african-male-young': 1 / 3,
     'macrodetails/asian-male-young': 1 / 3,
+    'torso/torso-muscle-pectoral-incr': 0.8,
+    'stomach/stomach-tone-incr': 0.5,
+    **{f'arms/{s}-{part}-incr': 0.8 for s in 'lr' for part in ('upperarm-muscle', 'upperarm-shoulder-muscle', 'lowerarm-muscle')},
+    **{f'legs/{s}-{part}-muscle-incr': 0.6 for s in 'lr' for part in ('upperleg', 'lowerleg')},
 }
 
 verts, groups, group = [], {}, None
