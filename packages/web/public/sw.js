@@ -1,6 +1,6 @@
 /* Plateline service worker: the app shell works offline.
    Network first so a new version is picked up as soon as the phone is online; the cache is the fallback. */
-const CACHE = 'plateline-shell-v7';
+const CACHE = 'plateline-shell-v8';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './models/human.glb', './models/exercises.glb'];
 let workoutTimerId = null;
 

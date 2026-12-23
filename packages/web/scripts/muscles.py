@@ -2,8 +2,8 @@
 github.com/Charleeh/ecorche, built from BodyParts3D and Z-Anatomy).
 
 Each part of the body (torso, upper arm, forearm, thigh, shin) is unwrapped around its axis on both figures, so a point
-of the skin finds the muscle lying under it whatever the two figures' pose and build. The skin then gets, per vertex:
-the muscle group the app highlights, a bulge following that muscle's belly, and a groove where it meets its neighbour.
+of the skin finds the muscle lying under it whatever the two figures' pose and build. Each vertex then gets the
+muscle group the app highlights. The shape of the skin is not touched: relief from this projection looked bumpy.
 """
 import json, re, struct
 import numpy as np
@@ -12,22 +12,22 @@ from scipy import ndimage, sparse
 GROUPS = ['chest', 'abs', 'obliques', 'serratus', 'lats', 'upper_back', 'lower_traps', 'lower_back', 'rotator_cuff',
           'front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'glutes', 'quads', 'hamstrings', 'adductors', 'calves']
 
-# (name pattern, group the app highlights or None, parts it covers, how far its belly swells in metres)
+# (name pattern, group the app highlights or None, parts it covers)
 MUSCLES = [
-    (r'pectoralis major', 'chest', 'torso', 0.016), (r'rectus abdominis', 'abs', 'torso', 0.006),
-    (r'external oblique', 'obliques', 'torso', 0.006), (r'serratus anterior', 'serratus', 'torso', 0.006),
-    (r'latissimus|teres major', 'lats', 'torso', 0.012), (r'(descending|transverse) part of \w+ trapezius', 'upper_back', 'torso', 0.010),
-    (r'ascending part of \w+ trapezius', 'lower_traps', 'torso', 0.007), (r'thoracolumbar', 'lower_back', 'torso', 0.004),
-    (r'infraspinatus|teres minor', 'rotator_cuff', 'torso', 0.006),
-    (r'clavicular part of \w+ deltoid', 'front_delts', 'torso arm', 0.015), (r'acromial part', 'side_delts', 'torso arm', 0.017),
-    (r'spinal part', 'rear_delts', 'torso arm', 0.013), (r'biceps brachii|brachialis', 'biceps', 'arm', 0.012),
-    (r'triceps brachii', 'triceps', 'arm', 0.012), (r'gluteus', 'glutes', 'torso thigh', 0.010),
-    (r'vastus|rectus femoris|sartorius', 'quads', 'thigh', 0.011), (r'biceps femoris|semitendinosus|semimembranosus', 'hamstrings', 'thigh', 0.009),
-    (r'adductor (longus|magnus)|gracilis|pectineus', 'adductors', 'thigh', 0.006),
-    (r'gastrocnemius|soleus', 'calves', 'shin', 0.010),
-    (r'brachioradialis|carpi|pronator|anconeus|extensor digitorum$|extensor digiti|digitorum superficialis|palmaris', None, 'forearm', 0.005),
-    (r'tibialis anterior|fibularis|digitorum longus', None, 'shin', 0.004),
-    (r'sternocleidomastoid', None, 'torso', 0.004), (r'tensor fasciae', None, 'thigh torso', 0.005),
+    (r'pectoralis major', 'chest', 'torso'), (r'rectus abdominis', 'abs', 'torso'),
+    (r'external oblique', 'obliques', 'torso'), (r'serratus anterior', 'serratus', 'torso'),
+    (r'latissimus|teres major', 'lats', 'torso'), (r'(descending|transverse) part of \w+ trapezius', 'upper_back', 'torso'),
+    (r'ascending part of \w+ trapezius', 'lower_traps', 'torso'), (r'thoracolumbar', 'lower_back', 'torso'),
+    (r'infraspinatus|teres minor', 'rotator_cuff', 'torso'),
+    (r'clavicular part of \w+ deltoid', 'front_delts', 'torso arm'), (r'acromial part', 'side_delts', 'torso arm'),
+    (r'spinal part', 'rear_delts', 'torso arm'), (r'biceps brachii|brachialis', 'biceps', 'arm'),
+    (r'triceps brachii', 'triceps', 'arm'), (r'gluteus', 'glutes', 'torso thigh'),
+    (r'vastus|rectus femoris|sartorius', 'quads', 'thigh'), (r'biceps femoris|semitendinosus|semimembranosus', 'hamstrings', 'thigh'),
+    (r'adductor (longus|magnus)|gracilis|pectineus', 'adductors', 'thigh'),
+    (r'gastrocnemius|soleus', 'calves', 'shin'),
+    (r'brachioradialis|carpi|pronator|anconeus|extensor digitorum$|extensor digiti|digitorum superficialis|palmaris', None, 'forearm'),
+    (r'tibialis anterior|fibularis|digitorum longus', None, 'shin'),
+    (r'sternocleidomastoid', None, 'torso'), (r'tensor fasciae', None, 'thigh torso'),
 ]
 T_BINS, A_BINS = 160, 180
 
@@ -120,29 +120,26 @@ class Trunk:
         return t, np.arctan2(z, x), np.hypot(x, z)
 
 
-def unwrap(coords, points, labels, soft):
-    """The outermost muscle at every (t, angle) of one part, with its belly and groove maps."""
+def unwrap(coords, points, labels):
+    """The outermost muscle at every (t, angle) of one part."""
     t, angle, r = coords(points)
     keep = (t > -0.08) & (t < 1.08)
     ti = np.clip(((t[keep] + 0.08) / 1.16 * T_BINS).astype(int), 0, T_BINS - 1)
     ai = ((angle[keep] + np.pi) / (2 * np.pi) * A_BINS).astype(int) % A_BINS
-    lab, rad, soft = labels[keep], r[keep], soft[keep]
+    lab, rad = labels[keep], r[keep]
     ids = np.unique(lab)
     wrap = lambda m: np.pad(m, ((0, 0), (12, 12)), mode='wrap')
     # one outer-radius sheet per muscle, its pinholes closed: the muscle on top at a point is the farthest sheet there
-    reach, pales = [], []
+    reach = []
     for i in ids:
         m = lab == i
-        sheet, tone, count = np.zeros((T_BINS, A_BINS)), np.zeros((T_BINS, A_BINS)), np.zeros((T_BINS, A_BINS))
+        sheet = np.zeros((T_BINS, A_BINS))
         np.maximum.at(sheet, (ti[m], ai[m]), rad[m])
-        np.add.at(tone, (ti[m], ai[m]), soft[m])
-        np.add.at(count, (ti[m], ai[m]), 1)
         closed = ndimage.grey_closing(wrap(sheet), size=5)[:, 12:-12]
         inside = ndimage.binary_opening(wrap(closed > 0), np.ones((3, 3)))[:, 12:-12]
         weight = ndimage.gaussian_filter((closed > 0).astype(float), 1.5, mode=('nearest', 'wrap'))
         level = ndimage.gaussian_filter(closed, 1.5, mode=('nearest', 'wrap')) / np.maximum(weight, 1e-6)
         reach.append(np.where(inside, level, 0))
-        pales.append(tone / np.maximum(count, 1))
     reach = np.array(reach)
     top = reach.argmax(0)
     empty = reach.max(0) <= 0
@@ -150,39 +147,18 @@ def unwrap(coords, points, labels, soft):
     top = wrap(top)[tuple(near)][:, 12:-12]
     # round off ragged borders: every muscle votes with a blurred copy of where it is
     votes = np.array([ndimage.gaussian_filter((top == k).astype(float), 1.8, mode=('nearest', 'wrap')) for k in range(len(ids))])
-    top = votes.argmax(0)
-    label = ids[top]
-    pale = np.take_along_axis(np.array(pales), top[None], 0)[0]
-    pale = ndimage.gaussian_filter(pale, 2, mode=('nearest', 'wrap'))
-    wrapped = np.pad(label, ((0, 0), (30, 30)), mode='wrap')
-    edge = (ndimage.maximum_filter(wrapped, 2) != ndimage.minimum_filter(wrapped, 2))
-    far = ndimage.distance_transform_edt(~edge)[:, 30:-30]
-    edge = edge[:, 30:-30]
-    belly = np.zeros_like(far)
-    for i in np.unique(label):
-        m = label == i
-        top = max(np.percentile(far[m], 92), 1.5)
-        belly[m] = np.sqrt(np.clip(far[m] / top, 0, 1))
-    belly *= 1 - pale * 0.6  # tendons do not swell
-    groove = np.exp(-(far / 1.6) ** 2)
-    groove[edge] = 1
-    smooth = lambda m, s: ndimage.gaussian_filter(m, s, mode=('nearest', 'wrap'))
-    return label, smooth(belly, 1.5), smooth(groove, 0.8)
+    return ids[votes.argmax(0)]
 
 
-def sample(maps, coords, points):
+def sample(label, coords, points):
     t, angle, _ = coords(points)
     ti = np.clip((t + 0.08) / 1.16 * T_BINS - 0.5, 0, T_BINS - 1)
     ai = (angle + np.pi) / (2 * np.pi) * A_BINS - 0.5
-    label, belly, groove = maps
-    l = label[np.rint(ti).astype(int), np.rint(ai).astype(int) % A_BINS]
-    at = np.stack([ti, np.mod(ai, A_BINS)])
-    value = lambda m: ndimage.map_coordinates(np.pad(m, ((0, 0), (0, 1)), mode='wrap'), at, order=1, mode='nearest')
-    return l, value(belly), value(groove), t
+    return label[np.rint(ti).astype(int), np.rint(ai).astype(int) % A_BINS]
 
 
 def anatomy(parts, skin, part_of, mh, triangles):
-    """Returns (group index + 1, bulge in metres, groove 0..1) for every skin vertex.
+    """Returns the highlight group (index into GROUPS + 1, or 0) of every skin vertex.
 
     part_of: per vertex, one of torso/arm/forearm/thigh/shin plus side ('L'/'R'), or ('', '').
     mh: the body's joint positions by bone name.
@@ -202,7 +178,7 @@ def anatomy(parts, skin, part_of, mh, triangles):
         }
     neck = bone('Seventh cervical vertebra').mean(0)
 
-    chosen = []  # (points, label, pale, parts, side)
+    chosen = []  # (points, muscle, parts, side)
     for name, (extra, points, colour) in parts.items():
         if extra['layer'] != 'superficial muscles':
             continue
@@ -210,14 +186,13 @@ def anatomy(parts, skin, part_of, mh, triangles):
         match = next((k for k, m in enumerate(MUSCLES) if re.search(m[0], low.replace(' (2)', ''))), None)
         if match is None:
             continue
-        soft = np.clip((colour[:, 1] - 0.25) / 0.3, 0, 1) if colour is not None else np.zeros(len(points))
-        if 'external oblique' in low:  # its sheath covers the rectus: let the rectus show through
-            points, soft = points[soft < 0.5], soft[soft < 0.5]
+        if 'external oblique' in low:  # its pale sheath covers the rectus: let the rectus show through
+            points = points[colour[:, 1] < 0.4]
         sides = ['L'] if extra['side'] == 'left' else ['R'] if extra['side'] == 'right' else ['L', 'R']
-        chosen.append((points, match, soft, MUSCLES[match][2].split(), sides))
+        chosen.append((points, match, MUSCLES[match][2].split(), sides))
 
     total = len(skin)
-    muscle, bulge, tendon = np.full(total, -1), np.zeros(total), np.zeros(total)
+    muscle = np.full(total, -1)
     for side, sign in (('L', -1), ('R', 1)):
         e, j = joints[side], {k: mh[f'{k}.{side}'] for k in ('upper_arm', 'forearm', 'hand', 'thigh', 'shin', 'foot')}
         thumb = mh[f'f_index.01.{side}'] - mh[f'f_pinky.01.{side}']
@@ -228,36 +203,27 @@ def anatomy(parts, skin, part_of, mh, triangles):
             'shin': (Limb(e['knee'], e['ankle'], front, front), Limb(j['shin'], j['foot'], front, front)),
         }
         for part, (theirs, ours) in limbs.items():
-            use = [c for c in chosen if part in c[3] and side in c[4]]
+            use = [c for c in chosen if part in c[2] and side in c[3]]
             pts = np.concatenate([c[0] for c in use])
             pts_side = pts[:, 2] * sign > 0
-            maps = unwrap(theirs, pts[pts_side], np.concatenate([np.full(len(c[0]), c[1]) for c in use])[pts_side],
-                          np.concatenate([c[2] for c in use])[pts_side])
+            labels = np.concatenate([np.full(len(c[0]), c[1]) for c in use])
             mine = np.array([p == part and s == side for p, s in part_of])
-            label, belly, edge, t = sample(maps, ours, skin[mine])
-            fade = np.clip(t / 0.08, 0, 1) * np.clip((1 - t) / 0.08, 0, 1) if part in ('forearm', 'shin') else np.ones(len(t))
-            muscle[mine] = label
-            bulge[mine] = belly * fade * np.array([MUSCLES[i][3] for i in label])
-            tendon[mine] = 1 - fade
+            muscle[mine] = sample(unwrap(theirs, pts[pts_side], labels[pts_side]), ours, skin[mine])
 
     # torso: landmarks up the body are knee, hip joint, shoulder joint, base of the neck
     e = joints['L']
     theirs_y = [e['knee'][1], e['hip'][1], e['shoulder'][1], neck[1] + 0.05]
     ours_y = [mh['shin.L'][1], mh['thigh.L'][1], mh['upper_arm.L'][1], mh['spine.004'][1] + 0.03]
-    use = [c for c in chosen if 'torso' in c[3]]
+    use = [c for c in chosen if 'torso' in c[2]]
     pts = np.concatenate([c[0] for c in use])
     trunk_parts = np.array([p in ('torso',) for p, _ in part_of])
     theirs = Trunk(theirs_y, pts[~((np.abs(pts[:, 2]) > 0.17) & (pts[:, 1] < e['shoulder'][1] - 0.08))])
     ours = Trunk(ours_y, skin[trunk_parts])
-    maps = unwrap(theirs, pts, np.concatenate([np.full(len(c[0]), c[1]) for c in use]), np.concatenate([c[2] for c in use]))
-    label, belly, edge, t = sample(maps, ours, skin[trunk_parts])
-    fade = np.clip((0.99 - t) / 0.08, 0, 1)
-    muscle[trunk_parts] = label
-    bulge[trunk_parts] = belly * fade * np.array([MUSCLES[i][3] for i in label])
-    tendon[trunk_parts] = 1 - fade
+    labels = np.concatenate([np.full(len(c[0]), c[1]) for c in use])
+    muscle[trunk_parts] = sample(unwrap(theirs, pts, labels), ours, skin[trunk_parts])
 
     # Settle the borders on the skin itself: each muscle's territory diffuses over the mesh and the strongest wins, which
-    # rounds off ragged edges and the seams between parts. Where two are close in strength lies the groove between them.
+    # rounds off ragged edges and the seams between parts.
     edges = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
     edges = np.concatenate([edges, edges[:, ::-1]])
     adjacent = sparse.csr_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), (total, total))
@@ -267,21 +233,5 @@ def anatomy(parts, skin, part_of, mh, triangles):
     ids = np.arange(-1, len(MUSCLES))
     votes = spread((muscle[:, None] == ids[None]).astype(float), 12)
     muscle = ids[votes.argmax(1)]
-    ranked = np.sort(votes, 1)
-    groove = np.clip(1 - (ranked[:, -1] - ranked[:, -2]) / 0.45, 0, 1) * (1 - spread(tendon, 4))
     group = np.array([GROUPS.index(MUSCLES[i][1]) + 1 if i >= 0 and MUSCLES[i][1] else 0 for i in muscle])
-    bulge = spread(bulge, 5) * 1.35 * (1 - 0.6 * groove)
-
-    # the six-pack: the midline and three tendinous bands across the rectus
-    abs_ = group == GROUPS.index('abs') + 1
-    if abs_.any():
-        y, z = skin[abs_][:, 1], skin[abs_][:, 2]
-        lo, hi = y.min(), y.max()
-        bands = np.max([np.exp(-((y - (lo + (hi - lo) * f)) / 0.011) ** 2) for f in (0.47, 0.65, 0.83)], 0)
-        line = np.maximum(bands, np.exp(-(z / 0.008) ** 2))
-        groove[abs_] = np.maximum(groove[abs_], line)
-        bulge[abs_] = 0.007 * (1 - line)
-    # keep the groin plain: the muscles meeting there only make clutter
-    hip = mh['thigh.L'][1]
-    calm = 1 - np.exp(-((skin[:, 1] - hip + 0.02) / 0.09) ** 4 - (skin[:, 2] / 0.085) ** 4) * (skin[:, 0] > 0)
-    return group, bulge * calm, groove * calm
+    return group

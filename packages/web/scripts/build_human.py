@@ -9,7 +9,7 @@
 The skin, rig and skin weights are MakeHuman's (CC0). The muscles under it come from the Ecorche model (CC BY-SA 4.0),
 so the result is CC BY-SA 4.0 too: see public/models/ATTRIBUTION.md.
 Out: +x forward, +y up, the body's left at -z, arms in an A-pose. Per vertex, _MUSCLE holds the highlight group
-(1-based index into muscles.GROUPS) and the shading of the groove between muscles.
+(1-based index into muscles.GROUPS); the second byte is a shading factor, left at full.
 """
 import gzip, json, math, pathlib, struct, sys
 
@@ -194,21 +194,12 @@ def subdivide():
 
 subdivide()
 
-# lay the anatomy on the skin: which muscle is under each point, its belly pushed out, grooves between neighbours
+# which muscle is under each point of the skin: only the highlight follows it, the body keeps its own smooth shape
 normals = vertex_normals()
-group, bulge, groove = muscles.anatomy(muscles.load(pathlib.Path(sys.argv[2])), np.array(positions),
+group = muscles.anatomy(muscles.load(pathlib.Path(sys.argv[2])), np.array(positions),
                                        [part_of_weights(w) for w in skinned], {n: np.array(head[n]) for n in head},
                                        np.array(triangles))
-near = [set() for _ in positions]
-for tri in triangles:
-    for a in tri:
-        near[a].update(b for b in tri if b != a)
-relief = [float(bulge[i] - 0.0025 * groove[i]) for i in range(len(positions))]
-for _ in range(3):
-    relief = [(r + sum(relief[j] for j in near[i]) / len(near[i])) / 2 if near[i] else r for i, r in enumerate(relief)]
-positions[:] = [[p[k] + normals[i][k] * relief[i] for k in range(3)] for i, p in enumerate(positions)]
-normals = vertex_normals()
-paint = [[int(group[i]), round(255 * (1 - 0.26 * min(1.0, float(groove[i])))), 0, 0] for i in range(len(positions))]
+paint = [[int(group[i]), 255, 0, 0] for i in range(len(positions))]
 
 
 joints, weights = [], []
