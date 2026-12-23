@@ -38,7 +38,7 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
     <div>
       <div className="mb-2 flex items-baseline justify-between text-xs text-muted-foreground">
         <span className="text-sm font-medium">Effort</span>
-        <span>{rir === null ? (tgt !== null ? `Target ${tgt} · 10 = all out` : '10 = all out') : HELP(rir)}</span>
+        <span>{rir === null ? (tgt !== null ? `Aim for ${tgt} (dashed) · tap how it felt` : '10 = all out') : HELP(rir)}</span>
       </div>
       <div className="grid grid-cols-6 gap-1.5" role="radiogroup" aria-label="Effort from 5 to 10">
         {EFFORT_STEPS.map((e) => {
@@ -53,8 +53,9 @@ export function EffortPicker({ rir, onChange, targetRir }: { rir: number | null;
               aria-label={`Effort ${e}`}
               onClick={() => { haptic(10); onChange(active ? null : effortToRir(e)); }}
               style={{
-                backgroundColor: active ? swatch(e) : swatchTint(e, isTarget ? 0.22 : 0.11),
-                borderColor: active ? 'transparent' : swatchTint(e, isTarget ? 0.65 : 0.26),
+                backgroundColor: active ? swatch(e) : swatchTint(e, 0.11),
+                borderColor: active ? 'transparent' : swatchTint(e, isTarget ? 0.9 : 0.26),
+                borderStyle: isTarget ? 'dashed' : 'solid',
               }}
               className={cn(
                 'flex h-11 items-center justify-center rounded-lg border text-base font-bold tabular-nums transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring',

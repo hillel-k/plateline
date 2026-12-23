@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChartNoAxesColumn, Dumbbell, PersonStanding, Settings as SettingsIcon } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumn, Dumbbell } from 'lucide-react';
 import { Program } from '@/components/Program';
 import { Exercises } from '@/components/Exercises';
 import { Progress } from '@/components/Progress';
@@ -46,14 +46,12 @@ function saveActiveWorkout(v: { current: string; short: boolean; startedAt: numb
 
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
   const tabs: [View, string, typeof Dumbbell][] = [
-    ['program', 'Program', Dumbbell],
-    ['exercises', 'Exercises', BookOpen],
-    ['posture-page', 'Posture', PersonStanding],
+    ['program', 'Train', Dumbbell],
     ['progress', 'Progress', ChartNoAxesColumn],
-    ['settings', 'Settings', SettingsIcon],
+    ['exercises', 'Exercises', BookOpen],
   ];
   return (
-    <nav className="relative z-10 grid shrink-0 grid-cols-5 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
+    <nav className="relative z-10 grid shrink-0 grid-cols-3 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
       {tabs.map(([v, label, Icon]) => (
         <button key={v} onClick={() => { haptic(10); go(v); }} aria-current={view === v ? 'page' : undefined} className={cn('flex flex-col items-center gap-1 py-2.5 text-xs transition-colors', view === v ? 'font-semibold' : 'text-muted-foreground')}>
           <Icon className={cn('size-5 transition-transform', view === v && 'scale-110')} strokeWidth={view === v ? 2.25 : 1.75} />
@@ -75,6 +73,9 @@ export default function App() {
   }, []);
   const [view, setView] = useState<View>(() => (initialActive ? 'workout' : 'program'));
   const [selectedExercise, setSelectedExercise] = useState<string | null>(null);
+  // posture opens from Train or Progress and goes back to where it came from
+  const [postureFrom, setPostureFrom] = useState<'program' | 'progress'>('program');
+  const openPosture = (from: 'program' | 'progress') => { setPostureFrom(from); setView('posture-page'); };
   const startedAt = useRef(initialActive?.startedAt ?? 0);
   const [current, setCurrent] = useState<string | null>(() => initialActive?.current ?? null);
   const [short, setShort] = useState(() => initialActive?.short ?? false);
@@ -155,7 +156,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' ||
+    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'settings' || view === 'posture-page' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -180,7 +181,13 @@ export default function App() {
       fromPopRef.current = true;
       pushedRef.current = false;
       if (view === 'exercises' && selectedExercise !== null) setSelectedExercise(null);
-      else if (view === 'posture') setView('posture-page');
+      else if (view === 'posture') {
+        setView('posture-page');
+        window.history.pushState({ platelineSub: true }, ''); // the posture page is itself one step in
+        pushedRef.current = true;
+        fromPopRef.current = false;
+      }
+      else if (view === 'posture-page') setView(postureFrom);
       else if (view === 'stretch') setView('program');
       else if (view === 'workout') {
         if (workoutBack.current?.()) { // still training: stay, and catch the next back press too
@@ -189,6 +196,7 @@ export default function App() {
           fromPopRef.current = false;
         } else if (!workoutBack.current) finish(null); // warm-up: nothing logged yet
       }
+      else if (view === 'gym') { setView('settings'); window.history.pushState({ platelineSub: true }, ''); pushedRef.current = true; fromPopRef.current = false; }
       else setView('program');
     };
     window.addEventListener('popstate', onPop);
@@ -197,7 +205,7 @@ export default function App() {
 
   const activeWorkoutDef = view === 'workout' && current ? plan.workouts.find((x) => x.id === current) : undefined;
   const effectiveView: View = view === 'workout' && !activeWorkoutDef ? 'program' : view;
-  const showTabs = profile.onboarded && !sync.gate && (effectiveView === 'program' || effectiveView === 'exercises' || effectiveView === 'posture-page' || effectiveView === 'progress' || effectiveView === 'settings');
+  const showTabs = profile.onboarded && !sync.gate && (effectiveView === 'program' || effectiveView === 'exercises' || effectiveView === 'progress');
   const goTab = (v: View) => {
     if (v === 'exercises') setSelectedExercise(null);
     setView(v);
@@ -221,7 +229,9 @@ export default function App() {
   }
 
   let subView: React.ReactNode = null;
-  if (effectiveView === 'gym') subView = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('program')} />;
+  if (effectiveView === 'gym') subView = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('settings')} />;
+  else if (effectiveView === 'settings') subView = <Settings profile={profile} onBack={() => setView('program')} onEditGym={() => setView('gym')} sync={sync} />;
+  else if (effectiveView === 'posture-page') subView = <PosturePage profile={profile} onBack={() => setView(postureFrom)} onNewCheck={() => setView('posture')} />;
   else if (effectiveView === 'workout' && activeWorkoutDef && current) {
     const sessionKey = current + (short ? '-short' : '');
     subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${activeWorkoutDef.name} (short)` : activeWorkoutDef.name} defs={plan.exercisesFor(current, short)} warmUp={profile.mobility && !short} onSave={saveProgress} onExit={finish} swap={swap} startedAt={startedAt.current} backRef={workoutBack} />;
@@ -261,24 +271,19 @@ export default function App() {
                 setView('workout');
               }}
               onProgress={() => setView('progress')}
-              onPosture={() => setView('posture-page')}
+              onPosture={() => openPosture('program')}
+              onSettings={() => setView('settings')}
               swap={swap}
               sync={sync}
               stretch={stretchCard}
-              posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => setView('posture-page') } : undefined}
+              posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => openPosture('program') } : undefined}
             />
           </div>
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'exercises' && 'hidden')}>
             <Exercises profile={profile} selectedId={selectedExercise} onSelect={setSelectedExercise} />
           </div>
-          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'posture-page' && 'hidden')}>
-            <PosturePage profile={profile} onNewCheck={() => setView('posture')} />
-          </div>
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'progress' && 'hidden')}>
-            <Progress plan={plan} profile={profile} onPosture={() => setView('posture-page')} />
-          </div>
-          <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'settings' && 'hidden')}>
-            <Settings profile={profile} onEditGym={() => setView('gym')} sync={sync} />
+            <Progress plan={plan} profile={profile} onPosture={() => openPosture('progress')} />
           </div>
         </div>
       )}

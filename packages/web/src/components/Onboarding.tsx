@@ -293,7 +293,7 @@ export function Onboarding({ mode, profile, onDone }: { mode: Mode; profile: Pro
             )}
           </div>
         )}
-        <Button size="lg" className="h-14 w-full text-base" onClick={advance}>{last ? (mode === 'edit' ? 'Save' : 'See my program') : 'Continue'}</Button>
+        <Button size="lg" className="h-14 w-full text-base" onClick={advance} disabled={cur === 'you' && !exp}>{cur === 'you' && !exp ? 'Choose your training history' : last ? (mode === 'edit' ? 'Save' : 'See my program') : 'Continue'}</Button>
       </div>
     </div>
   );

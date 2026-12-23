@@ -19,3 +19,4 @@ export * from './postureCheck';
 export * from './postureTrend';
 export * from './progress';
 export * from './schedule';
+export * from './level';

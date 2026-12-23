@@ -1,6 +1,7 @@
 import { availableExercises, resolveExercise, type Exercise, type Gym } from './catalog';
 import { SEED_EXERCISES } from './exercises.seed';
 import type { Experience } from './baseline';
+import { levelCap, levelOf, type MaxReps } from './level';
 import { weeklyVolume } from './volume';
 
 /** YOUR DESIGN. A simple, deterministic first-program builder; every number is a tunable default. */
@@ -33,6 +34,10 @@ export interface GenerateOptions {
   gym: Gym;
   days: number;
   experience?: Experience;
+  /** Tested reps from setup: decides how hard a bodyweight variation may be. */
+  maxReps?: MaxReps;
+  /** Exercise ids the user has already done: never taken away for being too hard. */
+  known?: string[];
   exercises?: Exercise[];
   /** Add upper-back, scapular, rotator-cuff, glute and anti-extension core work and balance pulling. */
   posture?: boolean;
@@ -166,14 +171,27 @@ const postureTier = (e: Exercise) =>
   POSTURE_PREFERRED.has(e.id) ? 0 : POSTURE_DEPRIORITIZED.has(e.id) ? 2 : 1;
 
 export function generateProgram(o: GenerateOptions): GeneratedProgram {
-  const pool = availableExercises(o.gym, o.exercises ?? SEED_EXERCISES);
+  const all = availableExercises(o.gym, o.exercises ?? SEED_EXERCISES);
+  const experience = o.experience ?? 'under_1y';
+  const known = new Set(o.known ?? []);
+  const fits = (e: Exercise) => known.has(e.id) || levelOf(e) <= levelCap(e, experience, o.maxReps);
+  // a movement with nothing easy enough keeps its easiest options rather than disappearing
+  const easiest = new Map<string, number>();
+  for (const e of all) easiest.set(e.pattern, Math.min(easiest.get(e.pattern) ?? 3, levelOf(e)));
+  const pool = all.filter((e) => fits(e) || (!all.some((x) => x.pattern === e.pattern && fits(x)) && levelOf(e) === easiest.get(e.pattern)));
+  // where a harder bodyweight version was held back, repeat an easier one rather than swap in a band
+  const held = new Set(all.filter((e) => e.loadSource === 'bodyweight' && !pool.includes(e)).map((e) => e.pattern));
+  const bandStandIn = (e: Exercise) => (held.has(e.pattern) && isBand(e) && e.mechanic === 'compound' && !(o.posture && POSTURE_PREFERRED.has(e.id)) ? 1 : 0);
+  /** Prefer the standard version of a movement for this person over an easier or showier one. */
+  const levelGap = (e: Exercise) => Math.abs(levelOf(e) - Math.min(levelCap(e, experience, o.maxReps), 2));
   const rir = o.experience === 'new' ? 3 : 2;
   const gaps = CORE_PATTERNS.filter(([, ps]) => !pool.some((e) => ps.includes(e.pattern))).map(([label]) => label);
 
   let { label, kinds } = splitFor(o.days);
   let note: string | undefined;
   // too little equipment for body-part splits: full-body sessions only
-  const thin = pool.length < 14 || new Set(pool.map((e) => e.pattern)).size < 13;
+  // judged on the equipment, not the level filter: a beginner keeps the same split
+  const thin = all.length < 14 || new Set(all.map((e) => e.pattern)).size < 13;
   if (thin && kinds.some((k) => k !== 'full')) {
     kinds = Array.from({ length: Math.min(4, kinds.length) }, () => 'full' as Kind);
     label = `${kinds.length} full-body workouts`;
@@ -252,10 +270,12 @@ export function generateProgram(o: GenerateOptions): GeneratedProgram {
         .filter((e) => slot.includes(e.pattern) && !inWorkout.has(e.id) && !(e.progressionGroup && groups.has(e.progressionGroup)))
         .sort((a, b) =>
           slot.indexOf(a.pattern) - slot.indexOf(b.pattern) ||
+          bandStandIn(a) - bandStandIn(b) ||
           (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0) ||
           (o.posture ? postureTier(a) - postureTier(b) : 0) ||
           slotBias(slot, a) - slotBias(slot, b) ||
           rank(a) - rank(b) ||
+          levelGap(a) - levelGap(b) ||
           stretchTier(a) - stretchTier(b) ||
           a.name.localeCompare(b.name),
         );

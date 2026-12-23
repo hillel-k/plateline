@@ -33,6 +33,20 @@ function verify(token) {
 }
 const fileFor = (user) => path.join(DATA, 'users', `${crypto.createHash('sha256').update(user).digest('hex')}.json`);
 
+/** Before the first write of a day, keep yesterday's copy. The last 14 are kept, in DATA/backups. */
+const BACKUPS = path.join(DATA, 'backups');
+function backup(file) {
+  try {
+    if (!fs.existsSync(file)) return;
+    fs.mkdirSync(BACKUPS, { recursive: true });
+    const stem = path.basename(file, '.json');
+    const today = path.join(BACKUPS, `${stem}.${new Date().toISOString().slice(0, 10)}.json`);
+    if (fs.existsSync(today)) return;
+    fs.copyFileSync(file, today);
+    for (const old of fs.readdirSync(BACKUPS).filter((n) => n.startsWith(`${stem}.`)).sort().slice(0, -14)) fs.unlinkSync(path.join(BACKUPS, old));
+  } catch (e) { console.error('backup failed', e.message); }
+}
+
 
 // ---- passkeys (WebAuthn), verified with node:crypto only ----
 const b64u = (b) => Buffer.from(b).toString('base64url');
@@ -133,6 +147,7 @@ async function api(req, res, url) {
     if (req.method === 'PUT') {
       let d; try { d = JSON.parse(await body(req, 2e6)); } catch { return json(res, 400, { error: 'Bad data' }); }
       if (typeof d?.at !== 'number' || typeof d?.profile !== 'object') return json(res, 400, { error: 'Bad data' });
+      backup(f);
       writeAtomic(f, JSON.stringify({ at: d.at, profile: d.profile }));
       return json(res, 200, { ok: true });
     }

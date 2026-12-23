@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import { MuscleMap } from '@/components/MuscleMap';
 import { hasPose } from '@/components/PoseLazy';
 import { ExerciseVisual } from '@/components/ExerciseVisual';
 import { MEDIA_OF } from '@/lib/exerciseMedia';
@@ -46,9 +45,6 @@ function ExerciseDetail({ item, profile, onBack }: { item: ExerciseItem; profile
           </div>
         )}
 
-        <div className="mt-5 rounded-lg border bg-card/40 px-4 py-4">
-          <MuscleMap exercises={[{ muscles: item.muscles }]} />
-        </div>
 
         {item.cue && (
           <div className="mt-5">
@@ -119,7 +115,7 @@ export function Exercises({
   const [type, setType] = useState<TypeFilter>('All');
   const [equipment, setEquipment] = useState<string>('all');
   const [muscle, setMuscle] = useState<string>('all');
-  const [onlyFits, setOnlyFits] = useState(false);
+  const [onlyFits, setOnlyFits] = useState(true);
 
   const all = useMemo(() => buildExerciseList(profile), [profile]);
 
