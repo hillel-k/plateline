@@ -72,12 +72,11 @@ export interface Profile {
   states: Record<string, ExerciseState>;
   /** strength estimate after each finished session, per exercise id */
   strength: Record<string, number[]>;
-  /** first day of the current training week (yyyy-mm-dd); null until the first workout is finished */
-  weekStart: string | null;
   /** workout id -> date it was finished, this week */
   doneOn: Record<string, string>;
   /** per exercise: what you did each session, newest last */
   history: Record<string, HistoryEntry[]>;
+  /** newest first, kept to the last 60 */
   recent: { name: string; sets: number; minutes: number; date?: string }[];
   sample: boolean;
   /** lean the program toward pulling and add upper-back work */
@@ -111,7 +110,6 @@ export const DEFAULT_PROFILE: Profile = {
   states: {},
   strength: {},
   history: {},
-  weekStart: null,
   doneOn: {},
   recent: [],
   sample: false,

@@ -18,3 +18,4 @@ export * from './swap';
 export * from './postureCheck';
 export * from './postureTrend';
 export * from './progress';
+export * from './schedule';

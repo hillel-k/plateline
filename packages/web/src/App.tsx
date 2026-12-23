@@ -14,7 +14,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Login } from '@/components/Login';
 import { useSync } from '@/lib/sync';
 import { Onboarding } from '@/components/Onboarding';
-import { addDays, isoDate } from '@/lib/dates';
+import { addDays } from '@/lib/dates';
+import { useToday } from '@/lib/useToday';
+import { currentRound } from '@/lib/round';
 import { haptic } from '@/lib/haptics';
 import { useReminders } from '@/lib/reminders';
 import { buildPlan } from '@/lib/plan';
@@ -65,7 +67,8 @@ function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
 export default function App() {
   const profile = useProfile();
   const sync = useSync();
-  const plan = useMemo(() => buildPlan(profile), [profile]);
+  const todayIso = useToday();
+  const plan = useMemo(() => buildPlan(profile, todayIso), [profile, todayIso]);
   const initialActive = useMemo(() => {
     const a = loadActiveWorkout();
     return a && plan.workouts.some((w) => w.id === a.current) ? a : null;
@@ -79,7 +82,6 @@ export default function App() {
 
   // daily stretch: same set all day, reshuffled on request
   const [shuffle, setShuffle] = useState(0);
-  const todayIso = isoDate();
   const stretchSteps = useMemo(
     () => buildDailyStretch(Number(todayIso.replace(/-/g, '')) * 31 + shuffle, 5),
     [todayIso, shuffle],
@@ -124,18 +126,22 @@ export default function App() {
     const done = runs ? runs.filter((r) => r.logged.length > 0) : [];
     if (runs && current && done.length > 0) {
       savedSession.current = true;
-      updateProfile((p) => ({
-        completed: [...p.completed, current],
-        doneOn: { ...p.doneOn, [current]: isoDate() },
-        history: { ...p.history, ...Object.fromEntries(done.map((r) => [r.def.id, [...(p.history[r.def.id] ?? []), { d: isoDate(), s: r.logged.map((l) => ({ r: l.reps, l: loadText(r.def.kind, l.label, l.ext), e: 10 - l.rir })) }].slice(-40)])) },
-        weekStart: p.weekStart ?? isoDate(),
-        states: { ...p.states, ...Object.fromEntries(done.map((r) => [r.def.id, r.st])) },
-        strength: {
-          ...p.strength,
-          ...Object.fromEntries(done.filter((r) => r.def.trackLoad !== false).map((r) => [r.def.id, [...(p.strength[r.def.id] ?? []), r.st.e]])),
-        },
-        recent: [{ date: isoDate(), name: plan.workouts.find((w) => w.id === current)?.name ?? 'Workout', sets: done.reduce((n, r) => n + r.logged.length, 0), minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }, ...p.recent].slice(0, 10),
-      }));
+      const day = todayIso;
+      updateProfile((saved) => {
+        const p = currentRound(saved, plan.workouts.map((w) => w.id), day);
+        return {
+          week: p.week,
+          completed: [...p.completed, current],
+          doneOn: { ...p.doneOn, [current]: day },
+          history: { ...p.history, ...Object.fromEntries(done.map((r) => [r.def.id, [...(p.history[r.def.id] ?? []), { d: day, s: r.logged.map((l) => ({ r: l.reps, l: loadText(r.def.kind, l.label, l.ext), e: 10 - l.rir })) }].slice(-40)])) },
+          states: { ...p.states, ...Object.fromEntries(done.map((r) => [r.def.id, r.st])) },
+          strength: {
+            ...p.strength,
+            ...Object.fromEntries(done.filter((r) => r.def.trackLoad !== false).map((r) => [r.def.id, [...(p.strength[r.def.id] ?? []), r.st.e]])),
+          },
+          recent: [{ date: day, name: plan.workouts.find((w) => w.id === current)?.name ?? 'Workout', sets: done.reduce((n, r) => n + r.logged.length, 0), minutes: Math.max(1, Math.round((Date.now() - startedAt.current) / 60000)) }, ...p.recent].slice(0, 60),
+        };
+      });
     }
   };
 
@@ -247,7 +253,6 @@ export default function App() {
                 saveActiveWorkout({ current: id, short: !!s, startedAt: t });
                 setView('workout');
               }}
-              onNextWeek={() => updateProfile((p) => ({ completed: [], doneOn: {}, weekStart: isoDate(), week: p.week + 1 }))}
               onProgress={() => setView('progress')}
               onPosture={() => setView('posture-page')}
               swap={swap}

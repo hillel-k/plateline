@@ -172,7 +172,7 @@ function TrainingTab({ plan, profile, weekly, streak, recent }: { plan: Plan; pr
       <div>
         <h2 className="text-sm font-medium">Recent workouts</h2>
         <div className="mt-1 divide-y border-y">
-          {recent.length ? recent.map((r, i) => (
+          {recent.length ? recent.slice(0, 10).map((r, i) => (
             <div key={i} className="flex items-baseline justify-between py-3">
               <span><span className="font-medium">{r.name}</span>{r.date && <span className="ml-2 text-xs text-muted-foreground">{parseIso(r.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>}</span>
               <span className="text-sm text-muted-foreground">{r.sets} sets · {r.minutes} min</span>
