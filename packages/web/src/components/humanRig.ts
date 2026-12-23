@@ -5,9 +5,10 @@ import type { MuscleLoad } from '@/components/bodyRig';
 import type { HandSpec, Palm } from '@/components/handData';
 
 /**
- * Real human body (CC0 "3D Male Base" mesh, public/models/human.glb) driven by the app's simple 15-bone rig:
+ * Real human body (public/models/human.glb, built from CC0 MakeHuman assets by scripts/build_human.py) driven by the app's simple 15-bone rig:
  * every frame each human bone copies the world-space rotation change of its matching source bone.
  * Muscle regions are mapped onto the mesh by position, so the trained ones can be tinted and swell with the rep.
+ * The surface is lit by a fixed light from the front, with creases darkened, so the muscles read.
  */
 
 const sm = (a: number, b: number, x: number) => {
@@ -16,7 +17,28 @@ const sm = (a: number, b: number, x: number) => {
 };
 const band = (y: number, lo: number, hi: number, soft: number) => sm(lo - soft, lo, y) * (1 - sm(hi, hi + soft, y));
 
-/** Muscle weights (0..1) for one vertex at bind pose. Frame: +x forward, +y up, left side at -z. */
+/** Piecewise-linear map through [from, to] pairs. */
+function remap(v: number, pairs: [number, number][]) {
+  const i = Math.max(1, pairs.findIndex(([from]) => v <= from));
+  const [a, b] = v > pairs[pairs.length - 1]![0] ? pairs.slice(-2) : [pairs[i - 1]!, pairs[i]!];
+  return a![1] + ((v - a![0]) / (b![0] - a![0])) * (b![1] - a![1]);
+}
+
+/**
+ * The muscle map below is drawn on a reference figure. This moves a vertex of the model to the matching place on it:
+ * arms by how far along the upper arm it is, everything else by joint heights (ankle, knee, hip, shoulder, head).
+ */
+function toMap(p: THREE.Vector3, bone: string, joint: (name: string) => THREE.Vector3): [number, number, number] {
+  const side = bone.endsWith('R') ? 'R' : 'L';
+  const y = remap(p.y, [[-0.917, -0.91], [-0.418, -0.413], [0.052, -0.018], [0.556, 0.585], [0.78, 0.8]]);
+  if (!/^(upper_arm|forearm)/.test(bone)) return [p.x + 0.01, y, p.z * 0.8];
+  const top = joint(`upper_arm${side}`), elbow = joint(`forearm${side}`);
+  const axis = elbow.clone().sub(top);
+  const t = p.clone().sub(top).dot(axis) / axis.lengthSq();
+  return [p.x - (top.x + axis.x * t) - 0.02, 0.585 - 0.276 * t, (side === 'L' ? -1 : 1) * (0.195 + 0.177 * t)];
+}
+
+/** Muscle weights (0..1) for one point of the map. Frame: +x forward, +y up, left side at -z. */
 function regionWeights(x: number, y: number, z: number, bone: string): Record<string, number> {
   const u = Math.abs(z);
   const front = sm(0.03, 0.09, x);
@@ -35,7 +57,7 @@ function regionWeights(x: number, y: number, z: number, bone: string): Record<st
     w.rotator_cuff = band(y, 0.5, 0.64, 0.03) * back * sm(0.11, 0.15, u) * (1 - sm(0.2, 0.26, u));
   }
   if (torso || /^thigh/.test(bone)) w.glutes = band(y, -0.2, -0.01, 0.04) * back * (1 - sm(0.14, 0.2, u));
-  if (/^(upper_arm|shoulder)[LR]$/.test(bone)) {
+  if (/^(upper_arm|forearm|shoulder)[LR]$/.test(bone)) {
     const t = Math.max(0, Math.min(1, (u - 0.17) / 0.2));
     const delt = 1 - sm(0.3, 0.55, t);
     w.front_delts = delt * sm(0.02, 0.07, x);
@@ -54,58 +76,42 @@ function regionWeights(x: number, y: number, z: number, bone: string): Record<st
   return w;
 }
 
-/** How far (m, before the body scale) each muscle pushes the surface out, to turn a slim base into a fit build. */
-const BULK: Record<string, number> = {
-  chest: 0.022, abs: 0.008, obliques: 0.008, serratus: 0.008, lats: 0.025, upper_back: 0.014, lower_traps: 0.01, lower_back: 0.008, rotator_cuff: 0.01,
-  front_delts: 0.024, side_delts: 0.026, rear_delts: 0.02, biceps: 0.016, triceps: 0.018, glutes: 0.02, quads: 0.024, hamstrings: 0.016, adductors: 0.012, calves: 0.016,
-};
+const MUSCLES = ['chest', 'abs', 'obliques', 'serratus', 'lats', 'upper_back', 'lower_traps', 'lower_back', 'rotator_cuff',
+  'front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'glutes', 'quads', 'hamstrings', 'adductors', 'calves'];
 
-/** Share of BULK applied, and the most any point may move: a fit build, not a bodybuilder. */
-const BUILD = 1.25;
-const MAX_BULK = 0.028;
-
-/**
- * Push the bind-pose surface out along its normals (shared by every instance). Vertices split for shading move
- * together, and the amount is evened out with the neighbours so no edge of a muscle region shows as a step.
- */
-function build(geo: THREE.BufferGeometry, pos: THREE.BufferAttribute, nor: THREE.BufferAttribute, bulk: Float32Array) {
-  const at = new Map<string, number>();
-  const point = Array.from({ length: pos.count }, (_, i) => {
-    const key = `${pos.getX(i).toFixed(5)},${pos.getY(i).toFixed(5)},${pos.getZ(i).toFixed(5)}`;
-    if (!at.has(key)) at.set(key, at.size);
-    return at.get(key)!;
-  });
-  const normal = Array.from({ length: at.size }, () => new THREE.Vector3());
-  const amount = new Float32Array(at.size);
-  const near = Array.from({ length: at.size }, () => new Set<number>());
-  for (let i = 0; i < pos.count; i++) {
-    normal[point[i]!]!.add(_v.fromBufferAttribute(nor, i));
-    amount[point[i]!] = Math.max(amount[point[i]!]!, bulk[i]!);
-  }
-  const index = geo.index;
-  const corners = index ? index.count : pos.count;
-  for (let t = 0; t < corners; t += 3) {
-    const tri = [0, 1, 2].map((k) => point[index ? index.getX(t + k) : t + k]!);
+/** How dark each vertex is for sitting in a crease (between muscles) rather than on a bulge: 1 = not at all. */
+function creases(geo: THREE.BufferGeometry) {
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const nor = geo.attributes.normal as THREE.BufferAttribute;
+  const near = Array.from({ length: pos.count }, () => new Set<number>());
+  const index = geo.index!;
+  for (let t = 0; t < index.count; t += 3) {
+    const tri = [index.getX(t), index.getX(t + 1), index.getX(t + 2)];
     for (const a of tri) for (const b of tri) if (a !== b) near[a]!.add(b);
   }
-  const even = amount.map((a, p) => {
+  const p = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3();
+  let bend = Float32Array.from({ length: pos.count }, (_, i) => {
+    p.fromBufferAttribute(pos, i);
+    n.fromBufferAttribute(nor, i);
     let sum = 0;
-    for (const q of near[p]!) sum += amount[q]!;
-    return near[p]!.size ? (a + sum / near[p]!.size) / 2 : a;
+    for (const j of near[i]!) sum += q.fromBufferAttribute(pos, j).sub(p).normalize().dot(n);
+    return near[i]!.size ? sum / near[i]!.size : 0; // positive in a hollow, negative on a bulge
   });
-  for (const n of normal) n.normalize();
-  for (let i = 0; i < pos.count; i++) {
-    const p = point[i]!, b = even[p]!, n = normal[p]!;
-    bulk[i] = b;
-    pos.setXYZ(i, pos.getX(i) + n.x * b, pos.getY(i) + n.y * b, pos.getZ(i) + n.z * b);
+  for (let pass = 0; pass < 2; pass++) {
+    bend = bend.map((v, i) => {
+      let sum = 0;
+      for (const j of near[i]!) sum += bend[j]!;
+      return near[i]!.size ? (v + sum / near[i]!.size) / 2 : v;
+    });
   }
+  return bend.map((v) => Math.max(0.6, Math.min(1.2, 1 - (v + 0.06) * 2)));
 }
 
 interface Template {
   scene: THREE.Group;
-  /** per-muscle vertex weights and bulk, computed once on the shared mesh */
+  /** per-muscle vertex weights and crease shading, computed once on the shared mesh */
   weights: Map<string, Float32Array>;
-  bulk: Float32Array;
+  shade: Float32Array;
 }
 
 let templatePromise: Promise<Template> | null = null;
@@ -117,26 +123,23 @@ export function loadHuman(): Promise<Template> {
     const m = mesh as THREE.SkinnedMesh | null;
     if (!m) throw new Error('human.glb has no skinned mesh');
     const pos = m.geometry.attributes.position as THREE.BufferAttribute;
-    const nor = m.geometry.attributes.normal as THREE.BufferAttribute;
     const si = m.geometry.attributes.skinIndex as THREE.BufferAttribute;
     const sw = m.geometry.attributes.skinWeight as THREE.BufferAttribute;
     const n = pos.count;
     const weights = new Map<string, Float32Array>();
-    for (const k of Object.keys(BULK)) weights.set(k, new Float32Array(n));
-    const bulk = new Float32Array(n);
+    for (const k of MUSCLES) weights.set(k, new Float32Array(n));
+    const bones = new Map(m.skeleton.bones.map((b) => [b.name, b.getWorldPosition(new THREE.Vector3())]));
     const v = new THREE.Vector3();
     for (let i = 0; i < n; i++) {
       v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
       let best = 0, bw = -1;
       for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > bw) { bw = w; best = si.getComponent(i, j); } }
-      const rw = regionWeights(v.x, v.y, v.z, m.skeleton.bones[best]?.name ?? '');
-      let b = 0;
-      for (const [k, w] of Object.entries(rw)) { weights.get(k)![i] = w; b += w * (BULK[k] ?? 0); }
-      bulk[i] = Math.min(b, MAX_BULK) * BUILD; // overlapping regions must not stack into lumps
+      // the forearm_twist joint carries part of the forearm's skin
+      const bone = (m.skeleton.bones[best]?.name ?? '').replace('forearm_twist', 'forearm');
+      const rw = regionWeights(...toMap(v, bone, (name) => bones.get(name)!), bone);
+      for (const [k, w] of Object.entries(rw)) weights.get(k)![i] = w;
     }
-    build(m.geometry, pos, nor, bulk);
-    pos.needsUpdate = true;
-    return { scene: g.scene, weights, bulk };
+    return { scene: g.scene, weights, shade: creases(m.geometry) };
   });
   return templatePromise;
 }
@@ -300,7 +303,7 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
 
   // per-instance geometry: vertex colours for the trained muscles and a swell weight
   const swellU = { value: 0 };
-  const base = new THREE.Color(dark ? 0x27272a : 0xf4f4f5);
+  const base = new THREE.Color(dark ? 0x52525b : 0xf4f4f5);
   const prime = new THREE.Color(dark ? 0x0284c7 : 0x38bdf8);
   const second = new THREE.Color(dark ? 0x1e4a6e : 0xbae6fd);
   const patch = (mat: THREE.Material, out: number) => {
@@ -312,9 +315,22 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
     };
   };
   const fill = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const edge = new THREE.MeshBasicMaterial({ color: dark ? 0xe4e4e7 : 0x18181b, side: THREE.BackSide });
+  const edge = new THREE.MeshBasicMaterial({ color: dark ? 0xa1a1aa : 0x18181b, side: THREE.BackSide });
   patch(fill, 0);
-  patch(edge, 0.006);
+  patch(edge, 0.004);
+  // light the fill from above the viewer's left shoulder (the view-space normal is there because the mesh is skinned)
+  const swelling = fill.onBeforeCompile;
+  fill.onBeforeCompile = (sh, renderer) => {
+    swelling.call(fill, sh, renderer);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLit;')
+      .replace('#include <defaultnormal_vertex>', '#include <defaultnormal_vertex>\n vLit = transformedNormal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLit;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float lit = dot(normalize(vLit), normalize(vec3(-0.45, 0.6, 0.65))) * 0.5 + 0.5;
+        diffuseColor.rgb *= ${dark ? '0.18 + 1.45 * lit * lit' : '0.42 + 0.68 * lit'};`);
+  };
 
   body.traverse((o) => {
     const sk = o as THREE.SkinnedMesh;
@@ -331,6 +347,7 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
         if (role === 'primary') p = Math.max(p, w); else s = Math.max(s, w);
       }
       c.copy(base).lerp(second, Math.min(1, s * 1.4)).lerp(prime, Math.min(1, p * 1.4));
+      c.multiplyScalar(tpl.shade[i]!);
       colors.set([c.r, c.g, c.b], i * 3);
       swell[i] = 0.02 * Math.max(p, s * 0.5);
     }
