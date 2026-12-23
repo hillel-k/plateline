@@ -159,6 +159,7 @@ export default function App() {
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
+  const workoutBack = useRef<(() => boolean) | null>(null);
   const fromPopRef = useRef(false);
   useEffect(() => {
     if (isPushed && !pushedRef.current) {
@@ -181,7 +182,13 @@ export default function App() {
       if (view === 'exercises' && selectedExercise !== null) setSelectedExercise(null);
       else if (view === 'posture') setView('posture-page');
       else if (view === 'stretch') setView('program');
-      else if (view === 'workout') finish(null);
+      else if (view === 'workout') {
+        if (workoutBack.current?.()) { // still training: stay, and catch the next back press too
+          window.history.pushState({ platelineSub: true }, '');
+          pushedRef.current = true;
+          fromPopRef.current = false;
+        } else if (!workoutBack.current) finish(null); // warm-up: nothing logged yet
+      }
       else setView('program');
     };
     window.addEventListener('popstate', onPop);
@@ -217,7 +224,7 @@ export default function App() {
   if (effectiveView === 'gym') subView = <Onboarding key="gym" mode="edit" profile={profile} onDone={() => setView('program')} />;
   else if (effectiveView === 'workout' && activeWorkoutDef && current) {
     const sessionKey = current + (short ? '-short' : '');
-    subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${activeWorkoutDef.name} (short)` : activeWorkoutDef.name} defs={plan.exercisesFor(current, short)} warmUp={profile.mobility && !short} onSave={saveProgress} onExit={finish} swap={swap} startedAt={startedAt.current} />;
+    subView = <Workout key={sessionKey} sessionKey={sessionKey} name={short ? `${activeWorkoutDef.name} (short)` : activeWorkoutDef.name} defs={plan.exercisesFor(current, short)} warmUp={profile.mobility && !short} onSave={saveProgress} onExit={finish} swap={swap} startedAt={startedAt.current} backRef={workoutBack} />;
   } else if (effectiveView === 'stretch') {
     subView = (
       <Mobility

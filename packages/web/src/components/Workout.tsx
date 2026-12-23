@@ -138,7 +138,7 @@ function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescrip
   );
 }
 
-export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit, swap, startedAt }: { name: string; defs: DemoExercise[]; sessionKey?: string; warmUp?: boolean; onSave?: (runs: Run[]) => void; onExit: (runs: Run[] | null) => void; swap?: SwapApi; startedAt?: number }) {
+export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit, swap, startedAt, backRef }: { /** set while the workout is open: handles the phone's back button, true if the workout stays */ backRef?: { current: (() => boolean) | null }; name: string; defs: DemoExercise[]; sessionKey?: string; warmUp?: boolean; onSave?: (runs: Run[]) => void; onExit: (runs: Run[] | null) => void; swap?: SwapApi; startedAt?: number }) {
   const w = useWorkout(defs, sessionKey, warmUp);
   const [sheet, setSheet] = useState(false);
   const origin = useRef<Record<number, string>>({});
@@ -152,6 +152,8 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>(() => (remindersSupported() ? Notification.permission : 'denied'));
   const [workStart, setWorkStart] = useState(Date.now());
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  useEffect(() => { if (!confirmLeave) setConfirmDiscard(false); }, [confirmLeave]);
   const j = run.logged.length + 1;
   const free = run.forced !== null;
   const repOnly = run.def.trackLoad === false;
@@ -278,6 +280,18 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
   }, [inMainWorkout, done, w.exIdx, run.def.id, run.def.name]);
   useEffect(() => () => tts.stop(), []);
 
+  useEffect(() => {
+    if (!backRef) return;
+    // back never throws away logged sets: it asks, the same as the exit button
+    backRef.current = () => {
+      if (w.finished) { onExit(w.runs); return false; }
+      if (!anyLogged) { onExit(null); return false; }
+      setConfirmLeave(true);
+      return true;
+    };
+    return () => { backRef.current = null; };
+  });
+
   if (w.finished) {
     return (
       <SummaryBoundary onFallback={() => onExit(w.runs)}>
@@ -333,11 +347,11 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
       </header>
       {confirmLeave && (
         <div className="mx-5 mt-1 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
-          <span className="font-medium">End workout?</span>
+          <span className="font-medium">{confirmDiscard ? 'Delete logged sets?' : 'End workout?'}</span>
           <span className="flex shrink-0 items-center gap-3">
             <button onClick={() => setConfirmLeave(false)} className="text-muted-foreground underline underline-offset-4">Cancel</button>
-            <button onClick={() => { setConfirmLeave(false); w.finishNow(); }} className="font-semibold text-foreground underline underline-offset-4">Finish</button>
-            <button onClick={() => onExit(null)} className="font-semibold text-destructive">Leave</button>
+            {anyLogged && <button onClick={() => { setConfirmLeave(false); w.finishNow(); }} className="font-semibold text-foreground underline underline-offset-4">Save &amp; finish</button>}
+            <button onClick={() => { if (anyLogged && !confirmDiscard) setConfirmDiscard(true); else onExit(null); }} className="font-semibold text-destructive">{!anyLogged ? 'Leave' : confirmDiscard ? 'Yes, delete' : 'Discard'}</button>
           </span>
         </div>
       )}
@@ -430,40 +444,7 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
           )}
         </div>
 
-        {(run.def.cue || getProfile().posture) && (
-          <div className="mt-2.5 [@media(max-height:600px)]:hidden">
-            <Drawer>
-              <DrawerTrigger asChild>
-                <button className="flex w-full items-center justify-between rounded-xl border bg-card px-4 py-2.5 text-left text-xs font-medium text-muted-foreground active:bg-muted/50">
-                  <span>Execution &amp; posture cues</span>
-                  <ChevronRight className="size-4" />
-                </button>
-              </DrawerTrigger>
-              <DrawerContent>
-                <DrawerHeader>
-                  <DrawerTitle>{run.def.name}</DrawerTitle>
-                  <DrawerDescription>Execution and posture cues</DrawerDescription>
-                </DrawerHeader>
-                <div className="space-y-3 px-4 pb-8 text-sm leading-relaxed">
-                  {run.def.cue && (
-                    <div className="rounded-xl border bg-card p-3.5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Execution</div>
-                      <p className="mt-1 text-foreground">{run.def.cue}</p>
-                    </div>
-                  )}
-                  {getProfile().posture && (
-                    <div className="rounded-xl border bg-card p-3.5">
-                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Shoulders &amp; APT</div>
-                      <p className="mt-1 text-foreground">{postureTipFor(SEED_BY_ID[run.def.id] ?? {})}</p>
-                    </div>
-                  )}
-                </div>
-              </DrawerContent>
-            </Drawer>
-          </div>
-        )}
-
-        <div className="border-b py-4 [@media(max-height:700px)]:py-2">
+        <div className="border-b py-2.5">
           <div className="grid grid-cols-3 gap-3">
             {Array.from({ length: run.def.sets }, (_, i) => {
               const row = run.logged[i];
@@ -471,7 +452,7 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
               return (
                 <div key={i} className={cn('border-t-2 pt-2', cur ? 'border-foreground' : row ? 'border-foreground/40' : 'border-border')}>
                   <div className={cn('text-xs', cur ? 'font-semibold text-foreground' : 'text-muted-foreground')}>Set {i + 1}</div>
-                  <div className={cn('text-2xl font-semibold tabular-nums [@media(max-height:700px)]:text-xl', !row && 'text-muted-foreground/40')}>{row ? row.reps : '–'}</div>
+                  <div className={cn('text-xl font-semibold tabular-nums', !row && 'text-muted-foreground/40')}>{row ? row.reps : '–'}</div>
                 </div>
               );
             })}
@@ -511,25 +492,58 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
                 <button className="flex size-10 items-center justify-center rounded-full border disabled:opacity-30" disabled={loadIdx === run.lattice.length - 1} onClick={() => setLoadIdx(loadIdx + 1)} aria-label="Heavier load"><ChevronRight className="size-4" /></button>
               </div>
             )}
-            <div className="space-y-3 rounded-xl border bg-card p-4">
-              <RepsStepper value={reps} onChange={setReps} />
-              <div className="border-t pt-3">
-                <EffortPicker rir={rir} onChange={setRir} targetRir={planned ? planned.rir : run.target.rir} />
-              </div>
-            </div>
           </section>
         )}
+        {(run.def.cue || getProfile().posture) && (
+          <div className="pb-3 [@media(max-height:600px)]:hidden">
+            <Drawer>
+              <DrawerTrigger asChild>
+                <button className="flex w-full items-center justify-between rounded-xl border bg-card px-4 py-2.5 text-left text-xs font-medium text-muted-foreground active:bg-muted/50">
+                  <span>Execution &amp; posture cues</span>
+                  <ChevronRight className="size-4" />
+                </button>
+              </DrawerTrigger>
+              <DrawerContent>
+                <DrawerHeader>
+                  <DrawerTitle>{run.def.name}</DrawerTitle>
+                  <DrawerDescription>Execution and posture cues</DrawerDescription>
+                </DrawerHeader>
+                <div className="space-y-3 px-4 pb-8 text-sm leading-relaxed">
+                  {run.def.cue && (
+                    <div className="rounded-xl border bg-card p-3.5">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Execution</div>
+                      <p className="mt-1 text-foreground">{run.def.cue}</p>
+                    </div>
+                  )}
+                  {getProfile().posture && (
+                    <div className="rounded-xl border bg-card p-3.5">
+                      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Shoulders &amp; APT</div>
+                      <p className="mt-1 text-foreground">{postureTipFor(SEED_BY_ID[run.def.id] ?? {})}</p>
+                    </div>
+                  )}
+                </div>
+              </DrawerContent>
+            </Drawer>
+          </div>
+        )}
+
       </main>
 
-      <div className={cn('shrink-0 h-[88px] bg-background px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3', (done || rir !== null) && !showFix && 'border-t')}>
-        {(done || rir !== null) && !showFix && (done ? (
-          <Button size="lg" className="h-14 w-full text-base" onClick={() => { tts.unlock(); w.next(); }}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
-        ) : (
-          <Button size="lg" className="h-14 w-full text-base" onClick={() => { if (rir !== null) { soundCues.unlock(); tts.unlock(); w.logSet(repOnly ? 0 : entry.ext, repOnly ? 'Bodyweight' : entry.label, reps, rir, false); } }}>
-            {j >= run.def.sets ? (w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise') : 'Next set'}
-          </Button>
-        ))}
-      </div>
+      {!showFix && (
+        <div className="shrink-0 space-y-2.5 border-t bg-background px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
+          {done ? (
+            <Button size="lg" className="h-14 w-full text-base" onClick={() => { tts.unlock(); w.next(); }}>{w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise'}</Button>
+          ) : (
+            <>
+              <RepsStepper value={reps} onChange={setReps} />
+              <EffortPicker rir={rir} onChange={setRir} targetRir={planned ? planned.rir : run.target.rir} />
+              <Button size="lg" disabled={rir === null} className="h-12 w-full text-base disabled:bg-muted disabled:text-muted-foreground" onClick={() => { if (rir !== null) { soundCues.unlock(); tts.unlock(); w.logSet(repOnly ? 0 : entry.ext, repOnly ? 'Bodyweight' : entry.label, reps, rir, false); } }}>
+                {rir === null ? 'Pick your effort' : j >= run.def.sets ? (w.exIdx + 1 >= w.runs.length ? 'Finish workout' : 'Next exercise') : 'Next set'}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

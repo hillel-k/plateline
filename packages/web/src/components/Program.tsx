@@ -138,7 +138,7 @@ export function Program({ plan, profile, days, onStart, onProgress, onPosture, s
           <div>
             <div className="text-sm font-medium text-foreground">{longDate(today)}</div>
             <button onClick={onProgress} className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-label="Progress">
-              <span>{c.isDeload ? 'Lighter week' : `Week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)} · {doneN}/{workouts.length} done</span>
+              <span>{c.isDeload ? 'Lighter week' : `Program week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)} · {doneN}/{workouts.length} sessions</span>
               <ChevronRight className="size-3.5" />
             </button>
             {sync && <div className="mt-1"><SyncBadge sync={sync} /></div>}
@@ -299,11 +299,10 @@ export function Program({ plan, profile, days, onStart, onProgress, onPosture, s
               <TrendingUp className="size-3.5" />
             </div>
             <div className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums">
-              {topLift ? `${topLift.pct >= 0 ? '+' : ''}${topLift.pct}%` : `${strengthEntries.length}`}
-              {!topLift && <span className="ml-1 text-xs font-normal tracking-normal text-muted-foreground">lifts</span>}
+              {topLift ? `${topLift.pct >= 0 ? '+' : ''}${topLift.pct}%` : 'Not yet'}
             </div>
             <div className="mt-2 truncate text-xs text-muted-foreground">
-              {topLift ? topLift.name : 'Log 2+ sessions for trend'}
+              {topLift ? topLift.name : 'Needs 2 sessions'}
             </div>
           </button>
         </section>

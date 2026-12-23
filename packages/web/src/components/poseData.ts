@@ -15,6 +15,8 @@ export interface IKPose {
   hipPos: Vec3;
   /** Whole-body pitch in radians (+ = face down / lean forward, - = lean back). */
   hipPitch?: number;
+  /** Whole-body roll in radians, for lying on one side (+ = head toward -x, right side down). */
+  hipRoll?: number;
   /** Additional spine pitch in radians (+ = flex forward, - = arch back). */
   spinePitch?: number;
   /** World-space left & right hand targets. */
@@ -34,8 +36,11 @@ export interface IKFamily {
   kind: 'ik';
   a: IKPose;
   b: IKPose;
+  /** Optional halfway pose, for hands that travel on an arc. */
+  m?: IKPose;
   cam?: Vec3;
-  barY?: number;
+  /** Equipment drawn as lines: bar, bench, box. */
+  props?: [Vec3, Vec3][];
   label: [string, string];
 }
 
@@ -48,37 +53,205 @@ export interface ClipEntry {
 
 export type PoseSpec = IKFamily | ClipEntry;
 
+/*
+ * Skeleton (metres): hip 0.95 above the floor standing, ankle joint 0.08, ankle to hips 0.87, hips to shoulders 0.47,
+ * shoulders 0.205 either side, arm 0.54. The poses below are built from these so hands and feet reach their targets.
+ */
+const ANKLE_HIP = 0.87;
+const ANKLE_SHOULDER = 1.34;
+const FLAT = Math.PI / 2;
+
+type Side = [x: number, y: number, z: number];
+/** A pose that is the same left and right. */
+function mirrored(hipPos: Vec3, hand: Side, elbow: Side, extra: { pitch?: number; spine?: number; foot?: Side; knee?: Side } = {}): IKPose {
+  const flip = ([x, y, z]: Side): Vec3 => [-x, y, z];
+  return {
+    hipPos, hipPitch: extra.pitch ?? 0, spinePitch: extra.spine ?? 0,
+    handL: hand, handR: flip(hand), elbowPoleL: elbow, elbowPoleR: flip(elbow),
+    ...(extra.foot ? { footL: extra.foot, footR: flip(extra.foot), kneePoleL: extra.knee ?? [0.2, 0.1, 1], kneePoleR: flip(extra.knee ?? [0.2, 0.1, 1]) } : {}),
+  };
+}
+
+/** A straight-bodied plank on hands and toes, with the shoulders at the given height. */
+function plankPose(shoulderY: number, handY: number, handZ: number, ankleY = 0.08, elbow: Side = [0.7, 0.3, -0.7]): IKPose {
+  const pitch = Math.acos((shoulderY - ankleY) / ANKLE_SHOULDER);
+  return mirrored([0, ankleY + ANKLE_HIP * Math.cos(pitch), -0.75 + ANKLE_HIP * Math.sin(pitch)], [0.23, handY, handZ], elbow,
+    { pitch, foot: [0.1, ankleY, -0.75], knee: [0.05, -1, 0.1] });
+}
+
+/** A straight body hanging under a bar by the hands, heels on the floor, with the shoulders at the given height. */
+function rowPose(shoulderY: number): IKPose {
+  const lean = Math.acos((shoulderY - 0.08) / ANKLE_SHOULDER);
+  return mirrored([0, 0.08 + ANKLE_HIP * Math.cos(lean), 0.7 - ANKLE_HIP * Math.sin(lean)], [0.26, 0.76, -0.56], [0.8, -0.6, 0.2],
+    { pitch: -lean, foot: [0.1, 0.08, 0.7], knee: [0.05, 1, 0.1] });
+}
+
+const line = (y: number, z: number, half = 0.45): [Vec3, Vec3] => [[-half, y, z], [half, y, z]];
+/** A bench or box seen from the side: its top surface and two legs. */
+const bench = (y: number, z0: number, z1: number): [Vec3, Vec3][] => [[[0, y, z0], [0, y, z1]], [[0, 0, z0], [0, y, z0]], [[0, 0, z1], [0, y, z1]]];
+
+/** Lying on the back with the head toward -z, knees bent and feet on the floor. */
+const supine = (hipY: number, hand: Side, elbow: Side, pitch = -FLAT): IKPose =>
+  mirrored([0, hipY, 0.1], hand, elbow, { pitch, foot: [0.16, 0.08, 0.55], knee: [0.15, 1, 0.1] });
+
+/** Standing with the hands set and legs straight. */
+const stand = (hand: Side, elbow: Side, spine = 0): IKPose => mirrored([0, 0.95, 0], hand, elbow, { spine });
+
+/** Both feet planted on the floor in any stance, hands relaxed by the sides. */
+function legs(hipPos: Vec3, footL: Vec3, footR: Vec3, pitch = 0, knee: Side = [0.15, 0, 1]): IKPose {
+  const [x, y, z] = hipPos;
+  const hy = y - 0.04, hz = z + 0.47 * Math.sin(pitch) + 0.06;
+  return {
+    hipPos, hipPitch: pitch,
+    handL: [x + 0.27, hy, hz], handR: [x - 0.27, hy, hz], elbowPoleL: [0.3, 0, -1], elbowPoleR: [-0.3, 0, -1],
+    footL, footR, kneePoleL: knee, kneePoleR: [-knee[0], knee[1], knee[2]],
+  };
+}
+
 export const IK_FAMILIES: Record<string, IKFamily> = {
-  pushup: {
-    kind: 'ik',
-    label: ['Top', 'Bottom'],
-    cam: [1.8, 0.55, 0.9],
+  pushup: { kind: 'ik', label: ['Top', 'Bottom'], cam: [1.8, 0.55, 0.9], a: plankPose(0.57, 0.05, 0.5), b: plankPose(0.22, 0.05, 0.5) },
+  narrowpushup: {
+    kind: 'ik', label: ['Top', 'Bottom'], cam: [1.8, 0.55, 0.9],
+    a: { ...plankPose(0.57, 0.05, 0.5, 0.08, [0.2, 0.3, -1]), handL: [0.08, 0.05, 0.5], handR: [-0.08, 0.05, 0.5] },
+    b: { ...plankPose(0.24, 0.05, 0.5, 0.08, [0.3, 0.3, -1]), handL: [0.08, 0.05, 0.5], handR: [-0.08, 0.05, 0.5] },
+  },
+  archerpushup: {
+    kind: 'ik', label: ['Top', 'Lower to one side'], cam: [0.6, 1.0, 1.7],
+    a: { ...plankPose(0.5, 0.05, 0.5), handL: [0.55, 0.05, 0.5], handR: [-0.55, 0.05, 0.5] },
+    b: { ...plankPose(0.24, 0.05, 0.5), hipPos: [0.24, plankPose(0.24, 0.05, 0.5).hipPos[1], plankPose(0.24, 0.05, 0.5).hipPos[2]], handL: [0.55, 0.05, 0.5], handR: [-0.55, 0.05, 0.5] },
+  },
+  inclinepushup: { kind: 'ik', label: ['Top', 'Bottom'], cam: [1.8, 0.45, 0.9], props: bench(0.43, 0.3, 0.6), a: plankPose(0.98, 0.47, 0.36), b: plankPose(0.66, 0.47, 0.36) },
+  declinepushup: { kind: 'ik', label: ['Top', 'Bottom'], cam: [1.8, 0.55, 0.9], props: bench(0.43, -0.92, -0.68), a: plankPose(0.57, 0.05, 0.57, 0.5), b: plankPose(0.24, 0.05, 0.57, 0.5) },
+  scappushup: { kind: 'ik', label: ['Let the chest sink', 'Push away'], cam: [1.8, 0.55, 0.9], a: plankPose(0.54, 0.05, 0.5), b: plankPose(0.59, 0.05, 0.5) },
+  pikepushup: {
+    kind: 'ik', label: ['Hips high', 'Head toward floor'], cam: [1.9, 0.4, 0.8],
+    a: mirrored([0, 0.8, -0.25], [0.24, 0.05, 0.3], [0.8, 0.2, -0.5], { pitch: 2.2, foot: [0.1, 0.08, -0.62], knee: [0.05, 0, 1] }),
+    b: mirrored([0, 0.68, -0.08], [0.24, 0.05, 0.36], [0.9, 0.3, -0.4], { pitch: 2.5, foot: [0.1, 0.08, -0.62], knee: [0.05, 0, 1] }),
+  },
+  elevatedpike: {
+    kind: 'ik', label: ['Hips high', 'Head toward floor'], cam: [1.9, 0.4, 0.8], props: bench(0.43, -0.95, -0.68),
+    a: mirrored([0, 0.95, -0.1], [0.24, 0.05, 0.27], [0.8, 0.2, -0.5], { pitch: 2.6, foot: [0.1, 0.5, -0.78], knee: [0.05, 0, 1] }),
+    b: mirrored([0, 0.76, -0.04], [0.24, 0.05, 0.3], [0.9, 0.3, -0.4], { pitch: 2.75, foot: [0.1, 0.5, -0.78], knee: [0.05, 0, 1] }),
+  },
+  sideplank: {
+    kind: 'ik', label: ['Hips down', 'Hips up'], cam: [0.3, 0.45, 1.9],
     a: {
-      hipPos: [0, 0.42, -0.24],
-      hipPitch: 1.24,
-      spinePitch: 0.04,
-      handL: [0.22, 0.04, 0.48],
-      handR: [-0.22, 0.04, 0.48],
-      elbowPoleL: [0.6, 0.3, -0.7],
-      elbowPoleR: [-0.6, 0.3, -0.7],
-      footL: [0.1, 0.06, -0.76],
-      footR: [-0.1, 0.06, -0.76],
-      kneePoleL: [0.1, -0.8, 0.2],
-      kneePoleR: [-0.1, -0.8, 0.2],
+      hipPos: [-0.13, 0.17, 0], hipRoll: 0.95,
+      handR: [-0.62, 0.04, 0.26], elbowPoleR: [0, -1, 0], handL: [-0.08, 0.36, 0.04], elbowPoleL: [0, 1, -0.3],
+      footL: [0.7, 0.17, 0], footR: [0.7, 0.07, 0], kneePoleL: [0, 0, 1], kneePoleR: [0, 0, 1],
     },
     b: {
-      hipPos: [0, 0.24, -0.24],
-      hipPitch: 1.44,
-      spinePitch: 0.02,
-      handL: [0.24, 0.04, 0.48],
-      handR: [-0.24, 0.04, 0.48],
-      elbowPoleL: [0.8, 0.5, -0.6],
-      elbowPoleR: [-0.8, 0.5, -0.6],
-      footL: [0.1, 0.06, -0.76],
-      footR: [-0.1, 0.06, -0.76],
-      kneePoleL: [0.1, -0.8, 0.2],
-      kneePoleR: [-0.1, -0.8, 0.2],
+      hipPos: [-0.12, 0.37, 0], hipRoll: 1.23,
+      handR: [-0.62, 0.04, 0.26], elbowPoleR: [0, -1, 0], handL: [-0.06, 0.55, 0.04], elbowPoleL: [0, 1, -0.3],
+      footL: [0.7, 0.19, 0], footR: [0.7, 0.07, 0], kneePoleL: [0, 0, 1], kneePoleR: [0, 0, 1],
     },
+  },
+  pullup: {
+    kind: 'ik', label: ['Hang', 'Chin over bar'], cam: [1.2, 0.25, 1.9], props: [line(2.02, 0.02, 0.55)],
+    a: mirrored([0, 1.03, 0], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { foot: [0.1, 0.25, -0.24] }),
+    b: mirrored([0, 1.45, 0], [0.28, 2.02, 0.02], [0.7, -0.6, 0.2], { spine: -0.1, foot: [0.1, 0.67, -0.24] }),
+  },
+  scappullup: {
+    kind: 'ik', label: ['Dead hang', 'Pull shoulders down'], cam: [1.2, 0.25, 1.9], props: [line(2.02, 0.02, 0.55)],
+    a: mirrored([0, 1.02, 0], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { foot: [0.1, 0.24, -0.24] }),
+    b: mirrored([0, 1.09, 0], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { spine: -0.12, foot: [0.1, 0.31, -0.24] }),
+  },
+  kneeraise: {
+    kind: 'ik', label: ['Hang', 'Knees up'], cam: [1.8, 0.25, 1.1], props: [line(2.02, 0.02, 0.55)],
+    a: mirrored([0, 1.03, 0], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { foot: [0.1, 0.18, 0.02] }),
+    b: mirrored([0, 1.05, -0.04], [0.28, 2.02, 0.02], [0.5, -0.2, 0.4], { pitch: -0.15, spine: 0.25, foot: [0.1, 0.72, 0.28], knee: [0.1, 1, 1] }),
+  },
+  invrow: { kind: 'ik', label: ['Arms straight', 'Pull chest up'], cam: [1.9, 0.45, 0.6], props: [line(0.78, -0.56, 0.5)], a: rowPose(0.24), b: rowPose(0.62) },
+  bentrow: {
+    kind: 'ik', label: ['Arms hang', 'Pull to ribs'], cam: [1.8, 0.35, 1.0],
+    a: mirrored([0, 0.88, -0.14], [0.22, 0.55, 0.3], [0.3, 0.3, -1], { pitch: 1.1, foot: [0.14, 0.08, 0.02] }),
+    b: mirrored([0, 0.88, -0.14], [0.24, 0.92, 0.1], [0.3, 0.6, -1], { pitch: 1.1, foot: [0.14, 0.08, 0.02] }),
+  },
+  floorpress: { kind: 'ik', label: ['Elbows on floor', 'Press up'], cam: [1.8, 0.7, 0.8], a: supine(0.11, [0.3, 0.3, -0.36], [1, -0.6, 0.3]), b: supine(0.11, [0.18, 0.64, -0.37], [1, -0.4, 0.3]) },
+  benchpress: { kind: 'ik', label: ['At chest', 'Press up'], cam: [1.8, 0.6, 0.8], props: bench(0.38, -0.75, 0.15), a: supine(0.49, [0.32, 0.66, -0.35], [1, -0.7, 0.3]), b: supine(0.49, [0.18, 1.02, -0.37], [1, -0.4, 0.3]) },
+  inclinepress: {
+    kind: 'ik', label: ['At chest', 'Press up'], cam: [1.8, 0.45, 0.8], props: [[[0, 0.38, 0.2], [0, 0.7, -0.45]], [[0, 0, -0.2], [0, 0.45, -0.2]]],
+    a: supine(0.48, [0.32, 0.93, -0.22], [1, -0.7, 0.2], -1.0), b: supine(0.48, [0.18, 1.28, -0.3], [1, -0.4, 0.2], -1.0),
+  },
+  lyingfly: {
+    kind: 'ik', label: ['Open wide', 'Hands together'], cam: [0.9, 0.9, 1.4], props: bench(0.38, -0.75, 0.15),
+    a: supine(0.49, [0.68, 0.6, -0.37], [0.4, -1, 0]), m: supine(0.49, [0.5, 0.88, -0.37], [1, -0.6, 0]), b: supine(0.49, [0.07, 1.02, -0.37], [1, -0.3, 0]),
+  },
+  pullover: {
+    kind: 'ik', label: ['Behind head', 'Over chest'], cam: [1.8, 0.55, 0.6], props: bench(0.38, -0.75, 0.15),
+    a: supine(0.49, [0.07, 0.6, -0.86], [0.4, 1, -0.3]), m: supine(0.49, [0.07, 0.95, -0.67], [0.4, 0.5, -1]), b: supine(0.49, [0.07, 1.02, -0.36], [0.6, 0, -1]),
+  },
+  standfly: { kind: 'ik', label: ['Open wide', 'Hands together'], cam: [1.1, 0.7, 1.7], a: stand([0.7, 1.38, 0.06], [0.2, -1, -0.5]), m: stand([0.5, 1.37, 0.36], [0.6, -1, -0.3]), b: stand([0.07, 1.35, 0.51], [1, -0.6, 0]) },
+  serratus: { kind: 'ik', label: ['Arms long', 'Reach further'], cam: [1.8, 0.35, 0.9], a: stand([0.2, 1.4, 0.45], [0.5, -1, 0]), b: stand([0.19, 1.4, 0.55], [0.5, -1, 0], 0.08) },
+  pallof: { kind: 'ik', label: ['Hands at chest', 'Press out and hold'], cam: [1.5, 0.45, 1.5], a: stand([0.04, 1.24, 0.2], [1, -0.6, -0.5]), b: stand([0.03, 1.26, 0.52], [1, -0.6, -0.2]) },
+  straightarm: {
+    kind: 'ik', label: ['Arms up', 'Sweep to thighs'], cam: [1.8, 0.35, 0.9],
+    a: stand([0.23, 1.72, 0.43], [0.4, -1, 0], 0.1), m: stand([0.23, 1.32, 0.53], [0.4, -1, -0.3], 0.1), b: stand([0.24, 0.92, 0.18], [0.4, 0, -1], 0.1),
+  },
+  facepull: { kind: 'ik', label: ['Reach', 'Pull to face'], cam: [1.5, 0.55, 1.3], a: stand([0.14, 1.5, 0.5], [1, -0.2, 0]), b: stand([0.24, 1.6, 0.08], [1, 0.1, -0.2]) },
+  overheadext: { kind: 'ik', label: ['Behind head', 'Straighten'], cam: [1.8, 0.3, 0.8], a: stand([0.08, 1.48, -0.17], [0.3, 0.7, 0.8]), b: stand([0.13, 1.94, 0.04], [0.3, 0.2, 1]) },
+  sidelyingrotation: {
+    kind: 'ik', label: ['Forearm down', 'Rotate up'], cam: [0.2, 0.7, 1.8],
+    a: {
+      hipPos: [0, 0.18, 0], hipRoll: FLAT,
+      handL: [-0.17, 0.2, 0.2], elbowPoleL: [1, 0.4, -0.3], handR: [-0.8, 0.06, 0.12], elbowPoleR: [0, 0, 1],
+      footL: [0.86, 0.22, 0], footR: [0.86, 0.09, 0], kneePoleL: [0, 0, 1], kneePoleR: [0, 0, 1],
+    },
+    b: {
+      hipPos: [0, 0.18, 0], hipRoll: FLAT,
+      handL: [-0.17, 0.6, 0.1], elbowPoleL: [1, -0.3, -0.3], handR: [-0.8, 0.06, 0.12], elbowPoleR: [0, 0, 1],
+      footL: [0.86, 0.22, 0], footR: [0.86, 0.09, 0], kneePoleL: [0, 0, 1], kneePoleR: [0, 0, 1],
+    },
+  },
+  legpress: {
+    kind: 'ik', label: ['Knees bent', 'Press away'], cam: [1.9, 0.35, 0.6], props: [[[0, 0.5, 0.62], [0, 1.0, 0.5]], [[0, 0.32, -0.3], [0, 0.95, -0.72]]],
+    a: mirrored([0, 0.45, -0.2], [0.24, 0.42, -0.12], [0.3, 0, -1], { pitch: -0.7, foot: [0.14, 0.68, 0.2], knee: [0.2, 1, 0.2] }),
+    b: mirrored([0, 0.45, -0.2], [0.24, 0.42, -0.12], [0.3, 0, -1], { pitch: -0.7, foot: [0.14, 0.8, 0.5], knee: [0.2, 1, 0.2] }),
+  },
+  splitsquat: { kind: 'ik', label: ['Tall', 'Drop back knee'], cam: [1.9, 0.3, 0.8], a: legs([0, 0.86, -0.05], [0.11, 0.08, 0.3], [-0.11, 0.12, -0.45]), b: legs([0, 0.52, -0.07], [0.11, 0.08, 0.3], [-0.11, 0.12, -0.45], 0.1) },
+  rearfootsplit: {
+    kind: 'ik', label: ['Tall', 'Drop back knee'], cam: [1.9, 0.3, 0.8], props: bench(0.42, -0.75, -0.48),
+    a: legs([0, 0.87, -0.05], [0.11, 0.08, 0.25], [-0.11, 0.52, -0.55]), b: legs([0, 0.55, -0.1], [0.11, 0.08, 0.25], [-0.11, 0.52, -0.55], 0.2),
+  },
+  stepup: {
+    kind: 'ik', label: ['Foot on the step', 'Stand up on it'], cam: [1.9, 0.3, 0.8], props: bench(0.34, 0.14, 0.55),
+    a: legs([0, 0.9, 0], [0.11, 0.43, 0.28], [-0.11, 0.08, -0.05], 0.2), b: legs([0, 1.29, 0.28], [0.11, 0.43, 0.28], [-0.11, 0.45, 0.24]),
+  },
+  cossack: {
+    kind: 'ik', label: ['Wide stance', 'Sit to one side'], cam: [0.4, 0.35, 2.0],
+    a: legs([0, 0.76, 0], [0.5, 0.08, 0], [-0.5, 0.08, 0], 0.15, [0.6, 0, 1]), b: legs([0.3, 0.45, -0.1], [0.5, 0.08, 0], [-0.5, 0.08, 0], 0.5, [0.6, 0, 1]),
+  },
+  skater: { kind: 'ik', label: ['Stand on one leg', 'Back knee to floor'], cam: [1.9, 0.3, 0.8], a: legs([0, 0.92, 0], [0.09, 0.08, 0.02], [-0.09, 0.2, -0.2]), b: legs([0, 0.52, -0.18], [0.09, 0.08, 0.02], [-0.09, 0.22, -0.6], 0.65) },
+  singlerdl: { kind: 'ik', label: ['Stand on one leg', 'Hinge, free leg back'], cam: [1.9, 0.3, 0.7], a: legs([0, 0.94, 0], [0.09, 0.08, 0], [-0.09, 0.14, -0.08]), b: legs([0, 0.89, -0.08], [0.09, 0.08, 0], [-0.09, 0.86, -0.9], 1.3) },
+  hipthrust: {
+    kind: 'ik', label: ['Hips low', 'Hips up'], cam: [1.9, 0.45, 0.7], props: bench(0.37, -0.75, -0.42),
+    a: mirrored([0, 0.16, -0.05], [0.2, 0.24, 0], [1, 0.4, 0], { pitch: -0.82, foot: [0.14, 0.08, 0.52], knee: [0.15, 1, 0.1] }),
+    b: mirrored([0, 0.48, 0.07], [0.2, 0.56, 0.08], [1, 0.4, 0], { pitch: -FLAT, foot: [0.14, 0.08, 0.52], knee: [0.15, 1, 0.1] }),
+  },
+  singlebridge: {
+    kind: 'ik', label: ['Hips down', 'Hips up on one leg'], cam: [1.8, 0.5, 0.9],
+    a: { ...supine(0.11, [0.34, 0.05, 0.02], [1, 0, 0]), footR: [-0.12, 0.45, 0.82] },
+    b: { ...supine(0.34, [0.34, 0.05, 0.02], [1, 0, 0], -2.05), hipPos: [0, 0.34, 0.05], footR: [-0.12, 0.72, 0.8] },
+  },
+  slidingcurl: {
+    kind: 'ik', label: ['Legs long', 'Heels toward hips'], cam: [1.9, 0.5, 0.6],
+    a: { ...supine(0.2, [0.34, 0.05, 0.02], [1, 0, 0], -1.76), footL: [0.12, 0.08, 0.9], footR: [-0.12, 0.08, 0.9] },
+    b: { ...supine(0.34, [0.34, 0.05, 0.02], [1, 0, 0], -2.05), footL: [0.12, 0.08, 0.45], footR: [-0.12, 0.08, 0.45] },
+  },
+  pronecurl: {
+    kind: 'ik', label: ['Legs long', 'Curl heels up'], cam: [1.9, 0.5, 0.6],
+    a: mirrored([0, 0.12, -0.1], [0.3, 0.05, 0.65], [1, 0.2, 0], { pitch: FLAT, foot: [0.1, 0.09, -0.96], knee: [0, -1, 0] }),
+    b: mirrored([0, 0.12, -0.1], [0.3, 0.05, 0.65], [1, 0.2, 0], { pitch: FLAT, foot: [0.1, 0.52, -0.46], knee: [0, -1, -0.2] }),
+  },
+  reversecrunch: {
+    kind: 'ik', label: ['Knees over hips', 'Curl hips off floor'], cam: [1.9, 0.5, 0.6],
+    a: mirrored([0, 0.11, 0.1], [0.34, 0.05, 0.02], [1, 0, 0], { pitch: -FLAT, foot: [0.12, 0.5, 0.5], knee: [0.1, 1, -0.2] }),
+    b: mirrored([0, 0.29, 0.02], [0.34, 0.05, 0.02], [1, 0, 0], { pitch: -1.95, foot: [0.12, 0.72, 0.14], knee: [0.1, 1, -0.6] }),
+  },
+  hollow: {
+    kind: 'ik', label: ['Hold', 'Low back down'], cam: [1.9, 0.5, 0.6],
+    a: mirrored([0, 0.12, 0], [0.18, 0.34, -0.93], [0.5, 1, 0], { pitch: -FLAT, spine: 0.22, foot: [0.1, 0.34, 0.84], knee: [0.05, 1, 0] }),
+    b: mirrored([0, 0.12, 0], [0.18, 0.38, -0.91], [0.5, 1, 0], { pitch: -FLAT, spine: 0.26, foot: [0.1, 0.38, 0.83], knee: [0.05, 1, 0] }),
   },
   squat: {
     kind: 'ik',
@@ -171,35 +344,6 @@ export const IK_FAMILIES: Record<string, IKFamily> = {
       elbowPoleR: [-0.75, -0.6, 0.1],
     },
   },
-  pullup: {
-    kind: 'ik',
-    label: ['Hang', 'Chin over bar'],
-    cam: [1.2, 0.25, 1.9],
-    barY: 2.02,
-    a: {
-      hipPos: [0, 0.62, 0],
-      handL: [0.28, 2.02, 0.02],
-      handR: [-0.28, 2.02, 0.02],
-      elbowPoleL: [0.5, -0.2, 0.4],
-      elbowPoleR: [-0.5, -0.2, 0.4],
-      footL: [0.1, 0.08, -0.24],
-      footR: [-0.1, 0.08, -0.24],
-      kneePoleL: [0.1, 0.1, 1],
-      kneePoleR: [-0.1, 0.1, 1],
-    },
-    b: {
-      hipPos: [0, 1.04, 0],
-      spinePitch: -0.1,
-      handL: [0.28, 2.02, 0.02],
-      handR: [-0.28, 2.02, 0.02],
-      elbowPoleL: [0.7, -0.6, 0.2],
-      elbowPoleR: [-0.7, -0.6, 0.2],
-      footL: [0.1, 0.36, -0.24],
-      footR: [-0.1, 0.36, -0.24],
-      kneePoleL: [0.1, 0.1, 1],
-      kneePoleR: [-0.1, 0.1, 1],
-    },
-  },
   triext: {
     kind: 'ik',
     label: ['Elbows bent', 'Straighten'],
@@ -219,35 +363,6 @@ export const IK_FAMILIES: Record<string, IKFamily> = {
       handR: [-0.18, 0.9, 0.14],
       elbowPoleL: [0.2, -0.3, -1],
       elbowPoleR: [-0.2, -0.3, -1],
-    },
-  },
-  invrow: {
-    kind: 'ik',
-    label: ['Arms straight', 'Pull chest up'],
-    cam: [1.8, 0.45, 0.9],
-    a: {
-      hipPos: [0, 0.38, -0.16],
-      hipPitch: -1.12,
-      handL: [0.24, 0.98, 0.2],
-      handR: [-0.24, 0.98, 0.2],
-      elbowPoleL: [0.5, -0.4, -0.5],
-      elbowPoleR: [-0.5, -0.4, -0.5],
-      footL: [0.1, 0.06, -0.76],
-      footR: [-0.1, 0.06, -0.76],
-      kneePoleL: [0.1, 0.8, 0.3],
-      kneePoleR: [-0.1, 0.8, 0.3],
-    },
-    b: {
-      hipPos: [0, 0.56, -0.08],
-      hipPitch: -0.92,
-      handL: [0.24, 0.98, 0.2],
-      handR: [-0.24, 0.98, 0.2],
-      elbowPoleL: [0.7, -0.7, -0.5],
-      elbowPoleR: [-0.7, -0.7, -0.5],
-      footL: [0.1, 0.06, -0.76],
-      footR: [-0.1, 0.06, -0.76],
-      kneePoleL: [0.1, 0.8, 0.3],
-      kneePoleR: [-0.1, 0.8, 0.3],
     },
   },
 };
@@ -276,7 +391,6 @@ export const CLIP_FAMILIES: Record<string, { clip: string; cam?: Vec3; label: [s
   birddog: { clip: 'bird-dog', cam: [1.8, 0.5, 1.0], label: ['On all fours', 'Reach opposite limbs'] },
   deadbug: { clip: 'dead-bug', cam: [1.8, 0.5, 1.0], label: ['Arms & knees up', 'Extend opposite'] },
   plank: { clip: 'plank-full', cam: [1.8, 0.45, 0.9], label: ['Hold', 'Brace core'] },
-  curlup: { clip: 'gentle-curl-up', cam: [1.8, 0.45, 1.0], label: ['Lie back', 'Curl up'] },
   bicycle: { clip: 'slow-bicycle-legs', cam: [1.8, 0.45, 1.0], label: ['Lie back', 'Cycle legs'] },
   donkey: { clip: 'donkey-kick', cam: [1.8, 0.45, 1.0], label: ['On all fours', 'Kick heel up'] },
   hamcurl: { clip: 'standing-hamstring-curl', cam: [1.7, 0.3, 1.2], label: ['Leg straight', 'Curl heel back'] },
@@ -291,27 +405,63 @@ export const CLIP_FAMILIES: Record<string, { clip: string; cam?: Vec3; label: [s
 
 const MAP: Record<string, string[]> = {
   // IK gym/band families
-  pushup: ['push_up', 'incline_push_up', 'feet_elevated_push_up', 'close_grip_push_up', 'diamond_push_up', 'archer_push_up', 'scap_push_up', 'pike_push_up', 'elevated_pike_push_up', 'side_plank_hip_raise'],
-  squat: ['bodyweight_squat', 'band_squat', 'db_goblet_squat', 'back_squat', 'leg_press'],
-  chest: ['band_chest_press', 'bench_press', 'db_bench_press', 'db_floor_press', 'db_incline_press', 'band_chest_fly', 'db_chest_fly', 'band_serratus_punch', 'band_pallof_press'],
+  pushup: ['push_up'],
+  narrowpushup: ['close_grip_push_up', 'diamond_push_up'],
+  archerpushup: ['archer_push_up'],
+  inclinepushup: ['incline_push_up'],
+  declinepushup: ['feet_elevated_push_up'],
+  scappushup: ['scap_push_up'],
+  pikepushup: ['pike_push_up'],
+  elevatedpike: ['elevated_pike_push_up'],
+  sideplank: ['side_plank_hip_raise'],
+  squat: ['bodyweight_squat', 'band_squat', 'db_goblet_squat', 'back_squat'],
+  legpress: ['leg_press'],
+  chest: ['band_chest_press'],
+  standfly: ['band_chest_fly'],
+  serratus: ['band_serratus_punch'],
+  pallof: ['band_pallof_press'],
+  floorpress: ['db_floor_press'],
+  benchpress: ['bench_press', 'db_bench_press'],
+  inclinepress: ['db_incline_press'],
+  lyingfly: ['db_chest_fly'],
+  pullover: ['db_pullover'],
   press: ['band_overhead_press', 'band_single_arm_overhead_press', 'db_shoulder_press'],
-  pulldown: ['band_pulldown', 'lat_pulldown', 'band_straight_arm_pulldown', 'band_face_pull', 'suspension_face_pull', 'db_pullover'],
-  pullup: ['pull_up', 'chin_up', 'assisted_pull_up', 'negative_pull_up', 'scap_pull_up', 'hanging_knee_raise'],
-  triext: ['band_pushdown', 'band_overhead_triceps', 'db_overhead_triceps'],
+  pulldown: ['band_pulldown', 'lat_pulldown'],
+  straightarm: ['band_straight_arm_pulldown'],
+  facepull: ['band_face_pull', 'suspension_face_pull'],
+  pullup: ['pull_up', 'chin_up', 'assisted_pull_up', 'negative_pull_up'],
+  scappullup: ['scap_pull_up'],
+  kneeraise: ['hanging_knee_raise'],
+  triext: ['band_pushdown'],
+  overheadext: ['band_overhead_triceps', 'db_overhead_triceps'],
   invrow: ['inverted_row', 'suspension_row'],
+  bentrow: ['band_bent_over_row', 'db_row', 'barbell_row', 'db_bent_over_row', 'db_chest_supported_row'],
+  sidelyingrotation: ['db_side_lying_external_rotation'],
+  splitsquat: ['split_squat', 'db_split_squat', 'band_split_squat'],
+  rearfootsplit: ['rear_foot_split_squat'],
+  stepup: ['step_up'],
+  cossack: ['cossack_squat'],
+  skater: ['skater_squat'],
+  singlerdl: ['single_leg_rdl_bw', 'db_single_leg_rdl'],
+  hipthrust: ['band_hip_thrust', 'db_hip_thrust', 'shoulder_elevated_hip_thrust'],
+  singlebridge: ['single_leg_glute_bridge'],
+  slidingcurl: ['sliding_leg_curl'],
+  pronecurl: ['db_leg_curl'],
+  reversecrunch: ['reverse_crunch'],
+  hollow: ['hollow_body_hold'],
   // Baked desk-break clip families
-  bridge: ['glute_bridge', 'banded_glute_bridge', 'frog_pump', 'single_leg_glute_bridge', 'band_hip_thrust', 'db_hip_thrust', 'shoulder_elevated_hip_thrust'],
-  hinge: ['band_rdl', 'db_rdl', 'deadlift', 'band_good_morning', 'db_good_morning', 'band_pull_through', 'single_leg_rdl_bw', 'db_single_leg_rdl'],
-  row: ['band_row', 'band_single_arm_row', 'band_bent_over_row', 'db_row', 'barbell_row', 'db_bent_over_row', 'db_chest_supported_row'],
+  bridge: ['glute_bridge', 'banded_glute_bridge', 'frog_pump'],
+  hinge: ['band_rdl', 'db_rdl', 'deadlift', 'band_good_morning', 'db_good_morning', 'band_pull_through'],
+  row: ['band_row', 'band_single_arm_row'],
   revfly: ['band_reverse_fly', 'db_reverse_fly', 'db_chest_supported_reverse_fly'],
-  lunge: ['reverse_lunge', 'split_squat', 'rear_foot_split_squat', 'db_split_squat', 'band_split_squat', 'step_up', 'cossack_squat', 'skater_squat'],
+  lunge: ['reverse_lunge'],
   calf: ['calf_raise', 'single_leg_calf_raise', 'band_calf_raise', 'db_calf_raise'],
   curl: ['band_curl', 'band_hammer_curl', 'db_curl', 'db_hammer_curl', 'db_incline_curl'],
   latraise: ['band_lateral_raise', 'db_lateral_raise'],
   yraise: ['band_y_raise'],
   wpull: ['band_w_pull'],
   pullapart: ['band_pull_apart'],
-  extrot: ['band_external_rotation', 'db_side_lying_external_rotation'],
+  extrot: ['band_external_rotation'],
   kickback: ['band_triceps_kickback'],
   proney: ['prone_y_raise', 'prone_t_raise', 'db_incline_y_raise'],
   pronew: ['prone_w_raise'],
@@ -323,10 +473,9 @@ const MAP: Record<string, string[]> = {
   birddog: ['bird_dog'],
   deadbug: ['dead_bug'],
   plank: ['rkc_plank'],
-  curlup: ['reverse_crunch', 'hollow_body_hold'],
   bicycle: ['bicycle_crunch'],
   donkey: ['band_glute_kickback'],
-  hamcurl: ['band_leg_curl', 'db_leg_curl', 'sliding_leg_curl'],
+  hamcurl: ['band_leg_curl'],
   // Mobility IDs
   catcow: ['cat_camel'],
   chintuck: ['chin_tuck'],
