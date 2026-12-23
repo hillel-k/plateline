@@ -153,6 +153,10 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
   const [workStart, setWorkStart] = useState(Date.now());
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  /** the figure shows before the first set, then folds away to make room for logging */
+  const [figure, setFigure] = useState<boolean | null>(null);
+  useEffect(() => setFigure(null), [run.def.id]);
+  const showFigure = figure ?? run.logged.length === 0;
   useEffect(() => { if (!confirmLeave) setConfirmDiscard(false); }, [confirmLeave]);
   const j = run.logged.length + 1;
   const free = run.forced !== null;
@@ -438,8 +442,17 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
           )}
 
           {!done && (
-            <div className="mt-3 [@media(max-height:600px)]:hidden">
-              <ExerciseVisual id={run.def.id} name={run.def.name} compact />
+            <div className="[@media(max-height:600px)]:hidden">
+              {showFigure && (
+                <div className="mt-3">
+                  <ExerciseVisual id={run.def.id} name={run.def.name} compact />
+                </div>
+              )}
+              {run.logged.length > 0 && (
+                <button type="button" aria-expanded={showFigure} onClick={() => setFigure(!showFigure)} className="-mb-2 mt-1 py-2 text-xs text-muted-foreground underline underline-offset-4">
+                  {showFigure ? 'Hide form' : 'Show form'}
+                </button>
+              )}
             </div>
           )}
         </div>

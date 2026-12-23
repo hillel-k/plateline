@@ -1,13 +1,12 @@
 import { SyncBadge } from '@/components/SyncBadge';
 import type { SyncApi } from '@/lib/sync';
-import { Check, ChevronLeft, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Shuffle, Sparkles, Sun, TrendingUp, Zap } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, ListChecks, PersonStanding, Settings as SettingsIcon, Shuffle, Sparkles, TrendingUp, Zap } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
 import { effortOf, WEEKS_AHEAD, type Plan, type PlanWorkout } from '@/lib/plan';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, type Profile } from '@/lib/profile';
-import { useTheme } from '@/lib/theme';
 import { useEffect, useState } from 'react';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import type { SwapApi } from '@/lib/swap';
@@ -66,13 +65,11 @@ function WorkoutDetail({ w, plan, swap, onStart, doneToday }: { w: PlanWorkout; 
   );
 }
 
-export function Program({ plan, profile, days, onStart, onProgress, onPosture, swap, sync, stretch }: { stretch?: StretchCard; plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onProgress: () => void; onPosture?: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
-  const [dark, toggle] = useTheme();
+export function Program({ plan, profile, days, onStart, onProgress, onPosture, onSettings, swap, sync, stretch }: { stretch?: StretchCard; plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onProgress: () => void; onPosture?: () => void; onSettings: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
   const { block, cycle, next, workouts } = plan;
   const c = block[cycle - 1]!;
   const { today, doneToday, sessions, scheduled } = plan;
   const upNext = scheduled[0];
-  const doneN = workouts.filter((w) => w.status === 'done').length;
   const preview = next ? next.exercises.slice(0, 3).map((e) => e.name).join(', ') + (next.exercises.length > 3 ? ` and ${next.exercises.length - 3} more` : '') : '';
   const canStartNext = !!next && next.today && !doneToday;
 
@@ -138,12 +135,12 @@ export function Program({ plan, profile, days, onStart, onProgress, onPosture, s
           <div>
             <div className="text-sm font-medium text-foreground">{longDate(today)}</div>
             <button onClick={onProgress} className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-label="Progress">
-              <span>{c.isDeload ? 'Lighter week' : `Program week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)} · {doneN}/{workouts.length} sessions</span>
+              <span>{c.isDeload ? 'Lighter week' : `Program week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)}</span>
               <ChevronRight className="size-3.5" />
             </button>
             {sync && <div className="mt-1"><SyncBadge sync={sync} /></div>}
           </div>
-          <button onClick={toggle} aria-label="Toggle theme" className="-mr-2 p-1.5 text-muted-foreground">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+          <button onClick={onSettings} aria-label="Settings" className="-mr-2 p-2 text-muted-foreground"><SettingsIcon className="size-5" /></button>
         </div>
 
         {next ? (
@@ -241,14 +238,14 @@ export function Program({ plan, profile, days, onStart, onProgress, onPosture, s
             })}
           </div>
 
-          <div className="mt-3">
-            {selectedDay.session ? (
+          <div className="mt-3 empty:hidden">
+            {selectedDay.isToday && next && !selectedDay.session && selectedDay.workout?.id === next.id ? null : selectedDay.session ? (
               <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3.5">
                 <div>
                   <div className="text-base tracking-tight text-muted-foreground">{selectedDay.session.name}</div>
                   <div className="mt-0.5 text-xs text-muted-foreground">
                     {selectedDay.isToday ? 'Today' : dateLabel(selectedDay.date)}
-                    {selectedDay.session.sets !== undefined && ` · ${selectedDay.session.sets} sets · ${selectedDay.session.minutes} min`}
+                    {selectedDay.session.sets !== undefined && ` · ${selectedDay.session.sets} set${selectedDay.session.sets === 1 ? '' : 's'} · ${selectedDay.session.minutes} min`}
                   </div>
                 </div>
                 <Check className="size-4 text-emerald-500" />
@@ -281,7 +278,7 @@ export function Program({ plan, profile, days, onStart, onProgress, onPosture, s
         {plan.program.note && <p className="mt-4 text-sm text-muted-foreground">{plan.program.note}</p>}
         {plan.program.gaps.length > 0 && <p className="mt-2 text-sm text-muted-foreground">No {plan.program.gaps.join(' or ')} exercise yet with your equipment.</p>}
 
-        <section className="animate-rise mt-6 grid grid-cols-2 gap-3" style={{ ["--i" as string]: 3 }} aria-label="Progress summary">
+        {sessions.length > 0 && <section className="animate-rise mt-6 grid grid-cols-2 gap-3" style={{ ["--i" as string]: 3 }} aria-label="Progress summary">
           <button onClick={onProgress} className="flex flex-col justify-between rounded-xl border bg-card p-4 text-left active:bg-muted/50">
             <div className="flex w-full items-center justify-between text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               <span>Volume</span>
@@ -305,7 +302,7 @@ export function Program({ plan, profile, days, onStart, onProgress, onPosture, s
               {topLift ? topLift.name : 'Needs 2 sessions'}
             </div>
           </button>
-        </section>
+        </section>}
 
         {onPosture && (
           <section className="animate-rise mt-3" style={{ ["--i" as string]: 4 }} aria-label="Posture summary">

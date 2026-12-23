@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { askPermission, notify, remindersSupported } from '@/lib/reminders';
-import { Moon, RefreshCw, Sun } from 'lucide-react';
+import { ArrowLeft, Moon, RefreshCw, Sun } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Stepper } from '@/components/Onboarding';
 import { Switch } from '@/components/Bits';
@@ -59,7 +59,7 @@ function releaseTag(build: string) {
   };
 }
 
-export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEditGym: () => void; sync: SyncApi }) {
+export function Settings({ profile, onBack, onEditGym, sync }: { profile: Profile; onBack: () => void; onEditGym: () => void; sync: SyncApi }) {
   const [dark, toggle] = useTheme();
   const [confirm, setConfirm] = useState(false);
   const [newDays, setNewDays] = useState<number | null>(null);
@@ -107,7 +107,8 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
   return (
     <div className="flex h-full flex-col">
       <main className="flex-1 overflow-y-auto px-5 pb-6 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <h1 className="mt-8 text-[2rem] font-bold leading-tight tracking-tight">Settings</h1>
+        <button onClick={onBack} className="-ml-2 flex items-center gap-1 p-2 text-sm text-muted-foreground"><ArrowLeft className="size-4" />Back</button>
+        <h1 className="mt-2 text-[2rem] font-bold leading-tight tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">Units are kilograms. {sync.user ? 'Saved to your account on your own server.' : 'Data stays on this device.'}</p>
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-5">

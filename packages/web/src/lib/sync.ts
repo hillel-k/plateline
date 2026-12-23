@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getProfile, onProfileChange, replaceProfile, type Profile } from './profile';
+import { getProfile, migrateProfile, onProfileChange, replaceProfile, type Profile } from './profile';
+import { mergeProfiles, syncStep, type SyncMark } from './merge';
 
 const AUTH = 'plateline.auth';
 const AT = 'plateline.at';
+/** the server version this device last agreed with, and whose it was */
+const MARK = 'plateline.synced';
+const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } };
+const readMark = (): SyncMark | null => { try { return JSON.parse(localStorage.getItem(MARK) ?? 'null'); } catch { return null; } };
 interface Auth { token?: string; user?: string; skipped?: boolean }
 const readAuth = (): Auth => { try { return JSON.parse(localStorage.getItem(AUTH) ?? '{}'); } catch { return {}; } };
 const writeAuth = (a: Auth) => { try { localStorage.setItem(AUTH, JSON.stringify(a)); } catch { /* ignore */ } };
@@ -44,49 +49,62 @@ export function useSync(): SyncApi {
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const applying = useRef(false);
-  const dirty = useRef(false);
 
-  const push = useCallback(async (token: string) => {
+  // one exchange at a time, so a change made while one is running is sent by the next
+  const queue = useRef<Promise<void>>(Promise.resolve());
+
+  const exchange = useCallback(async (token: string, user: string) => {
     try {
-      setStatus('saving');
-      await call('/api/data', token, { method: 'PUT', body: JSON.stringify({ at: localAt() || stamp(), profile: getProfile() }) });
-      dirty.current = false; setStatus('saved');
+      const remote = (await call('/api/data', token)) as { at: number; profile: Partial<Profile> } | null;
+      const mine = getProfile();
+      const step = syncStep({ user, mark: readMark(), localAt: localAt(), remoteAt: remote?.at ?? null, onboarded: mine.onboarded });
+      const take = (p: Partial<Profile>, at: number) => {
+        applying.current = true;
+        replaceProfile(p);
+        write(AT, String(at));
+        applying.current = false;
+      };
+      if (step === 'pull') {
+        take(remote!.profile, remote!.at);
+        write(MARK, JSON.stringify({ user, at: remote!.at }));
+      } else if (step === 'push' || step === 'merge') {
+        if (step === 'merge') {
+          const theirs = migrateProfile(remote!.profile);
+          const newer = localAt() >= remote!.at;
+          take(mergeProfiles(newer ? mine : theirs, newer ? theirs : mine), Date.now());
+        }
+        setStatus('saving');
+        const at = localAt() || stamp();
+        await call('/api/data', token, { method: 'PUT', body: JSON.stringify({ at, profile: getProfile() }) });
+        write(MARK, JSON.stringify({ user, at }));
+      }
+      setStatus('saved');
     } catch (e) {
-      const err = e as { status?: number };
-      if (err.status === 401) { writeAuth({ skipped: true }); setAuth({ skipped: true }); setError('Signed out. Sign in again to keep saving.'); }
+      if ((e as { status?: number }).status === 401) { writeAuth({ skipped: true }); setAuth({ skipped: true }); setError('Signed out. Sign in again to keep saving.'); }
       else setStatus('waiting for connection');
     }
   }, []);
+  const sync = useCallback((token: string, user: string) => { queue.current = queue.current.then(() => exchange(token, user)); }, [exchange]);
 
-  // after sign-in or app start: take the newer of server and phone
-  const reconcile = useCallback(async (token: string) => {
-    try {
-      const remote = (await call('/api/data', token)) as { at: number; profile: Partial<Profile> } | null;
-      if (remote && remote.at > localAt()) {
-        applying.current = true;
-        replaceProfile(remote.profile);
-        try { localStorage.setItem(AT, String(remote.at)); } catch { /* ignore */ }
-        applying.current = false; setStatus('saved');
-      } else if (getProfile().onboarded) { if (!localAt()) stamp(); await push(token); }
-    } catch (e) { if ((e as { status?: number }).status === 401) { writeAuth({ skipped: true }); setAuth({ skipped: true }); } else setStatus('waiting for connection'); }
-  }, [push]);
+  // note when this phone last changed, signed in or not: it decides what a later sync keeps
+  useEffect(() => onProfileChange(() => { if (!applying.current) stamp(); }), []);
 
-  useEffect(() => { if (auth.token) void reconcile(auth.token); }, [auth.token, reconcile]);
-
-  // save a moment after each change; retry when the phone is back online
+  // exchange on app start and sign-in, a moment after each change, and when back online or back in the app
   useEffect(() => {
-    const token = auth.token;
-    if (!token) return;
+    const { token, user } = auth;
+    if (!token || !user) return;
+    const now = () => sync(token, user);
+    now();
     const off = onProfileChange(() => {
       if (applying.current) return;
-      stamp(); dirty.current = true;
       clearTimeout(timer.current);
-      timer.current = setTimeout(() => void push(token), 1500);
+      timer.current = setTimeout(now, 1500);
     });
-    const online = () => { if (dirty.current) void push(token); };
-    window.addEventListener('online', online);
-    return () => { off(); window.removeEventListener('online', online); clearTimeout(timer.current); };
-  }, [auth.token, push]);
+    const visible = () => { if (document.visibilityState === 'visible') now(); };
+    window.addEventListener('online', now);
+    document.addEventListener('visibilitychange', visible);
+    return () => { off(); window.removeEventListener('online', now); document.removeEventListener('visibilitychange', visible); clearTimeout(timer.current); };
+  }, [auth, sync]);
 
   const signIn = useCallback(async (username: string, password: string, create: boolean) => {
     setBusy(true); setError(null);

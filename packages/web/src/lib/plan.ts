@@ -58,7 +58,7 @@ export function buildPlan(saved: Profile, today = isoDate()): Plan {
   let p = saved;
   const gym = gymFromSelection('home', 'Home', p.sel);
   const exp = p.exp ?? 'under_1y';
-  const generated = generateProgram({ gym, days: p.days, experience: exp, posture: p.posture, maxMinutes: 40, restSeconds: p.settings.restSeconds });
+  const generated = generateProgram({ gym, days: p.days, experience: exp, maxReps: p.maxReps, known: Object.keys(p.states), posture: p.posture, maxMinutes: 40, restSeconds: p.settings.restSeconds });
   const feasible = (id: string) => { const e = SEED_BY_ID[id]; return !!e && resolveExercise(e, gym).feasible; };
   const program: GeneratedProgram = {
     ...generated,

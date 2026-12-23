@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "npm run dev -w @plateline/web",
     "build": "npm run build -w @plateline/web",
-    "test": "npm test -w @plateline/engine",
+    "test": "npm test -w @plateline/engine && npm test -w @plateline/web",
     "typecheck": "npm run typecheck -w @plateline/engine && npm run typecheck -w @plateline/web"
   }
 }

@@ -275,10 +275,13 @@ export function Mobility({
         <p className="mt-3 text-sm leading-relaxed [@media(max-height:600px)]:hidden">{step.item.cue}</p>
 
         <div className="mt-3 flex items-center justify-between gap-3 border-t py-3 text-sm text-muted-foreground">
-          <span className="min-w-0 truncate">
+          <span className="min-w-0 line-clamp-2">
             {next ? <>Next: <span className="font-medium text-foreground">{next.item.name}</span>{sideText(next) ? ` · ${sideText(next)}` : ''}</> : 'Last move'}
           </span>
-          <button onClick={() => { soundCues.unlock(); tts.unlock(); goto(i + 1); }} className="-my-3 shrink-0 py-3 pl-4 underline underline-offset-4">Skip move</button>
+          <span className="flex shrink-0 gap-4">
+            <button onClick={() => { soundCues.unlock(); tts.unlock(); goto(i + 1); }} className="-my-3 py-3 underline underline-offset-4">Skip move</button>
+            {onSkip && <button onClick={() => { tts.stop(); onSkip(); }} className="-my-3 py-3 underline underline-offset-4">Skip warm-up</button>}
+          </span>
         </div>
         <p className="pb-2 text-xs text-muted-foreground">Move slowly and stop if anything hurts.</p>
       </main>
