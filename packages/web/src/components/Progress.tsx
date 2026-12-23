@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { liftChanges, overallStrengthChange, SEED_BY_ID, streakWeeks, weeklyTraining, type WeekStat } from '@plateline/engine';
+import { liftChanges, overallStrengthChange, SEED_BY_ID, streakWeeks, weeklyTraining, weekStartOf, type WeekStat } from '@plateline/engine';
 import { cn } from '@/lib/utils';
 import { SAMPLE_LIFTS, SAMPLE_RECENT, type Lift } from '@/lib/program';
 import { Spark } from '@/components/Spark';
@@ -172,7 +172,7 @@ function TrainingTab({ plan, profile, weekly, streak, recent }: { plan: Plan; pr
       <div>
         <h2 className="text-sm font-medium">Recent workouts</h2>
         <div className="mt-1 divide-y border-y">
-          {recent.length ? recent.map((r, i) => (
+          {recent.length ? recent.slice(0, 10).map((r, i) => (
             <div key={i} className="flex items-baseline justify-between py-3">
               <span><span className="font-medium">{r.name}</span>{r.date && <span className="ml-2 text-xs text-muted-foreground">{parseIso(r.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</span>}</span>
               <span className="text-sm text-muted-foreground">{r.sets} sets · {r.minutes} min</span>
@@ -221,7 +221,8 @@ export function Progress({ plan, profile, onPosture }: { plan: Plan; profile: Pr
   );
   const streak = streakWeeks(weekly, profile.days);
   const overall = useMemo(() => overallStrengthChange(liftChanges(Object.fromEntries(lifts.filter((l) => l.values).map((l) => [l.id, l.values!])), 12)), [lifts]);
-  const doneN = plan.workouts.filter((w) => w.status === 'done').length;
+  // training days in this calendar week, the same count the homepage calendar shows
+  const doneN = new Set(plan.sessions.filter((x) => x.date >= weekStartOf(plan.today)).map((x) => x.date)).size;
   const posture = postureHeadline(profile.postureChecks);
 
   return (

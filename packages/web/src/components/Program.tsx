@@ -1,18 +1,18 @@
 import { SyncBadge } from '@/components/SyncBadge';
 import type { SyncApi } from '@/lib/sync';
-import { Check, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Shuffle, Sparkles, Sun, TrendingUp, Zap } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, ListChecks, Moon, PersonStanding, Shuffle, Sparkles, Sun, TrendingUp, Zap } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
 import { cn } from '@/lib/utils';
-import { effortOf, type Plan, type PlanWorkout } from '@/lib/plan';
+import { effortOf, WEEKS_AHEAD, type Plan, type PlanWorkout } from '@/lib/plan';
 import { daysSincePostureCheck, POSTURE_INTERVAL_DAYS, type Profile } from '@/lib/profile';
 import { useTheme } from '@/lib/theme';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import type { SwapApi } from '@/lib/swap';
-import { addDays, dateLabel, isoDate, longDate, parseIso } from '@/lib/dates';
-import { SEED_BY_ID } from '@plateline/engine';
+import { addDays, dateLabel, longDate, parseIso } from '@/lib/dates';
+import { SEED_BY_ID, weekStartOf } from '@plateline/engine';
 
 type PostureProp = { due: boolean; days: number | null; onStart: () => void };
 export type StretchCard = { minutes: number; moves: string[]; doneToday: boolean; streak: number; onStart: () => void; onShuffle: () => void };
@@ -66,12 +66,12 @@ function WorkoutDetail({ w, plan, swap, onStart, doneToday }: { w: PlanWorkout; 
   );
 }
 
-export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, onPosture, swap, sync, stretch }: { stretch?: StretchCard; plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onNextWeek: () => void; onProgress: () => void; onPosture?: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
+export function Program({ plan, profile, days, onStart, onProgress, onPosture, swap, sync, stretch }: { stretch?: StretchCard; plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onProgress: () => void; onPosture?: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
   const [dark, toggle] = useTheme();
   const { block, cycle, next, workouts } = plan;
   const c = block[cycle - 1]!;
-  const today = isoDate();
-  const doneToday = workouts.some((w) => w.status === 'done' && w.date === today);
+  const { today, doneToday, sessions, scheduled } = plan;
+  const upNext = scheduled[0];
   const doneN = workouts.filter((w) => w.status === 'done').length;
   const preview = next ? next.exercises.slice(0, 3).map((e) => e.name).join(', ') + (next.exercises.length > 3 ? ` and ${next.exercises.length - 3} more` : '') : '';
   const canStartNext = !!next && next.today && !doneToday;
@@ -101,30 +101,35 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
           ? `Plank ${latestPosture.plankSec}s`
           : null;
 
-  // Build a 7-day week view (Mon–Sun when all workouts fit in the current calendar week, otherwise 7 days from the earliest date)
-  const todayObj = parseIso(today);
-  const monday = addDays(today, -((todayObj.getDay() + 6) % 7));
-  const sunday = addDays(monday, 6);
-  const fitsCalWeek = workouts.every((w) => w.date >= monday && w.date <= sunday);
-  const weekOrigin = fitsCalWeek ? monday : (workouts[0]?.date && workouts[0].date < today ? workouts[0].date : today);
+  // the calendar: real Monday-to-Sunday weeks, with what was done behind today and what is planned from today on
+  const thisMonday = weekStartOf(today);
+  const oldest = sessions.at(-1)?.date ?? today;
+  const minOffset = Math.round((parseIso(weekStartOf(oldest)).getTime() - parseIso(thisMonday).getTime()) / (7 * 86400000));
+  const [offset, setOffset] = useState(0);
+  const [selectedDate, setSelectedDate] = useState(today);
+  // a new day brings the calendar back to today
+  useEffect(() => { setOffset(0); setSelectedDate(today); }, [today]);
+  const monday = addDays(thisMonday, offset * 7);
   const weekDays = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(weekOrigin, i);
+    const date = addDays(monday, i);
     const d = parseIso(date);
     return {
       date,
       label: SHORT_DAY[d.getDay()]!,
       num: d.getDate(),
       isToday: date === today,
-      workout: workouts.find((w) => w.date === date) ?? null,
+      session: sessions.find((x) => x.date === date) ?? null,
+      workout: scheduled.find((w) => w.date === date) ?? null,
     };
   });
-
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    if (weekDays.some((d) => d.isToday && d.workout)) return today;
-    return next?.date ?? today;
-  });
-  const activeDate = weekDays.some((d) => d.date === selectedDate) ? selectedDate : (next?.date ?? today);
-  const selectedDay = weekDays.find((d) => d.date === activeDate) ?? weekDays[0]!;
+  const selectedDay = weekDays.find((d) => d.date === selectedDate) ?? weekDays.find((d) => d.isToday) ?? weekDays[0]!;
+  const weekDone = new Set(sessions.filter((x) => x.date >= monday && x.date <= weekDays[6]!.date).map((x) => x.date)).size;
+  const weekTitle = offset === 0 ? 'This week' : offset === -1 ? 'Last week' : offset === 1 ? 'Next week' : `${dateLabel(monday).slice(4)} – ${dateLabel(weekDays[6]!.date).slice(4)}`;
+  const goWeek = (n: number) => {
+    const to = offset + n;
+    setOffset(to);
+    setSelectedDate(to === 0 ? today : addDays(thisMonday, to * 7));
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -133,7 +138,7 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
           <div>
             <div className="text-sm font-medium text-foreground">{longDate(today)}</div>
             <button onClick={onProgress} className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-label="Progress">
-              <span>{c.isDeload ? 'Lighter week' : `Week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)} · {doneN}/{workouts.length} done</span>
+              <span>{c.isDeload ? 'Lighter week' : `Program week ${cycle} of ${block.length}`} · effort {effortOf(c.rirBySet[0]!)} · {doneN}/{workouts.length} sessions</span>
               <ChevronRight className="size-3.5" />
             </button>
             {sync && <div className="mt-1"><SyncBadge sync={sync} /></div>}
@@ -155,6 +160,7 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
                     <span className="flex items-center gap-1.5"><ListChecks className="size-4" />{next.exercises.length} exercises</span>
                     <span className="flex items-center gap-1.5"><Clock className="size-4" />about {next.minutes} min</span>
                   </p>
+                  {next.dueDate && <p className="mt-2 text-sm font-medium">Missed {dateLabel(next.dueDate)}. Moved to today, nothing skipped.</p>}
                   <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{preview}</p>
                 </button>
               </DrawerTrigger>
@@ -186,24 +192,30 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
           <section className="mt-5 rounded-xl border bg-card p-5">
             <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Week {cycle} of {block.length}</div>
             <h1 className="mt-2 text-[1.9rem] font-bold leading-tight tracking-tight">Week complete</h1>
-            <Button size="lg" className="mt-5 h-12 w-full text-base tracking-tight" onClick={onNextWeek}>Start next week</Button>
+            {upNext && <p className="mt-2.5 text-sm text-muted-foreground">Next: {upNext.name} on {upNext.day}</p>}
           </section>
         )}
 
-        <section className="animate-rise mt-6" style={{ ["--i" as string]: 2 }} aria-label="This week">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">This week</h2>
-            <span className="text-xs tabular-nums text-muted-foreground">{doneN}/{days} workouts</span>
+        <section className="animate-rise mt-6" style={{ ["--i" as string]: 2 }} aria-label="Calendar">
+          <div className="flex items-center justify-between">
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{weekTitle}</h2>
+              <span className="text-xs tabular-nums text-muted-foreground">{offset > 0 ? 'planned' : `${weekDone}/${days} done`}</span>
+            </div>
+            <div className="flex items-center">
+              {offset !== 0 && <button onClick={() => goWeek(-offset)} className="px-2 py-1 text-xs font-medium underline underline-offset-4">Today</button>}
+              <button onClick={() => goWeek(-1)} disabled={offset <= minOffset} aria-label="Previous week" className="p-1.5 text-muted-foreground disabled:opacity-30"><ChevronLeft className="size-4" /></button>
+              <button onClick={() => goWeek(1)} disabled={offset >= WEEKS_AHEAD} aria-label="Next week" className="-mr-1.5 p-1.5 text-muted-foreground disabled:opacity-30"><ChevronRight className="size-4" /></button>
+            </div>
           </div>
-          <div className="mt-3 grid grid-cols-7 gap-2">
+          <div className="mt-2 grid grid-cols-7 gap-2">
             {weekDays.map((d) => {
-              const isSelected = d.date === activeDate;
-              const status = d.workout?.status;
+              const isSelected = d.date === selectedDay.date;
               return (
                 <button
                   key={d.date}
                   onClick={() => setSelectedDate(d.date)}
-                  aria-label={`${d.label} ${d.num}${d.workout ? ` · ${d.workout.name}` : ' · Rest'}`}
+                  aria-label={`${d.label} ${d.num} · ${d.session ? `${d.session.name}, done` : d.workout ? `${d.workout.name}, planned` : d.date < today ? 'No workout' : 'Rest'}`}
                   aria-pressed={isSelected}
                   className={cn(
                     'flex flex-col items-center rounded-xl border py-2.5 text-center transition-colors',
@@ -214,11 +226,11 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
                   <span className={cn('text-[10px] uppercase tracking-wider', d.isToday ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{d.label}</span>
                   <span className={cn('mt-1 text-sm tabular-nums', d.isToday ? 'font-bold text-foreground' : 'font-medium')}>{d.num}</span>
                   <span className="mt-1.5 flex h-3 items-center justify-center">
-                    {status === 'done' ? (
+                    {d.session ? (
                       <Check className="size-3 text-emerald-500" strokeWidth={2.75} />
-                    ) : status === 'next' ? (
+                    ) : d.workout?.status === 'next' ? (
                       <span className="size-2 rounded-full bg-foreground" />
-                    ) : status === 'upcoming' ? (
+                    ) : d.workout ? (
                       <span className="size-2 rounded-full border border-muted-foreground/70" />
                     ) : (
                       <span className="h-0.5 w-2 rounded-full bg-border" />
@@ -230,26 +242,37 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
           </div>
 
           <div className="mt-3">
-            {selectedDay.workout ? (
+            {selectedDay.session ? (
+              <div className="flex items-center justify-between rounded-xl border bg-card px-4 py-3.5">
+                <div>
+                  <div className="text-base tracking-tight text-muted-foreground">{selectedDay.session.name}</div>
+                  <div className="mt-0.5 text-xs text-muted-foreground">
+                    {selectedDay.isToday ? 'Today' : dateLabel(selectedDay.date)}
+                    {selectedDay.session.sets !== undefined && ` · ${selectedDay.session.sets} sets · ${selectedDay.session.minutes} min`}
+                  </div>
+                </div>
+                <Check className="size-4 text-emerald-500" />
+              </div>
+            ) : selectedDay.workout ? (
               <Drawer>
                 <DrawerTrigger asChild>
                   <button className="flex w-full items-center justify-between rounded-xl border bg-card px-4 py-3.5 text-left active:bg-muted/50">
                     <div>
-                      <div className={cn('text-base tracking-tight', selectedDay.workout.status === 'next' ? 'font-semibold' : selectedDay.workout.status === 'done' ? 'text-muted-foreground' : 'font-medium')}>
+                      <div className={cn('text-base tracking-tight', selectedDay.workout.status === 'next' ? 'font-semibold' : 'font-medium')}>
                         {selectedDay.workout.name}
                       </div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
                         {selectedDay.isToday ? 'Today' : selectedDay.workout.day} · {selectedDay.workout.exercises.length} exercises · {selectedDay.workout.minutes} min
                       </div>
                     </div>
-                    {selectedDay.workout.status === 'done' ? <Check className="size-4 text-emerald-500" /> : <ChevronRight className="size-4 text-muted-foreground" />}
+                    <ChevronRight className="size-4 text-muted-foreground" />
                   </button>
                 </DrawerTrigger>
                 <WorkoutDetail w={selectedDay.workout} plan={plan} swap={swap} onStart={onStart} doneToday={doneToday} />
               </Drawer>
             ) : (
               <div className="rounded-xl border border-dashed px-4 py-3.5 text-xs text-muted-foreground">
-                {selectedDay.isToday ? 'Today' : dateLabel(selectedDay.date)} · Rest day
+                {selectedDay.isToday ? 'Today' : dateLabel(selectedDay.date)} · {selectedDay.date < today ? 'No workout logged' : 'Rest day'}
               </div>
             )}
           </div>
@@ -276,11 +299,10 @@ export function Program({ plan, profile, days, onStart, onNextWeek, onProgress, 
               <TrendingUp className="size-3.5" />
             </div>
             <div className="mt-2.5 text-2xl font-bold tracking-tight tabular-nums">
-              {topLift ? `${topLift.pct >= 0 ? '+' : ''}${topLift.pct}%` : `${strengthEntries.length}`}
-              {!topLift && <span className="ml-1 text-xs font-normal tracking-normal text-muted-foreground">lifts</span>}
+              {topLift ? `${topLift.pct >= 0 ? '+' : ''}${topLift.pct}%` : 'Not yet'}
             </div>
             <div className="mt-2 truncate text-xs text-muted-foreground">
-              {topLift ? topLift.name : 'Log 2+ sessions for trend'}
+              {topLift ? topLift.name : 'Needs 2 sessions'}
             </div>
           </button>
         </section>

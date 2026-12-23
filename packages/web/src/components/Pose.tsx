@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { SEED_BY_ID } from '@plateline/engine';
-import { createHuman, handPoseFor, loadHuman } from '@/components/humanRig';
+import { createHuman, loadHuman } from '@/components/humanRig';
+import { handSpec } from '@/components/handData';
 import { buildBody, flattenFeet, type MuscleLoad } from '@/components/bodyRig';
 import { cn } from '@/lib/utils';
 import { POSE_OF, hasPose, type Vec3, type IKPose, type IKFamily, type ClipEntry, type PoseSpec, IK_FAMILIES, CLIP_FAMILIES, BAND_OF, BAND_NOTE } from '@/components/poseData';
@@ -180,19 +181,23 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
     );
     scene.add(floor);
 
-    if (spec.kind === 'ik' && spec.barY !== undefined) {
-      const bar = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-0.55, spec.barY, 0.02), new THREE.Vector3(0.55, spec.barY, 0.02)]),
-        new THREE.LineBasicMaterial({ color: 0xd4d4d8 }),
-      );
-      scene.add(bar);
+    if (spec.kind === 'ik' && spec.props) {
+      const propMat = new THREE.LineBasicMaterial({ color: 0xa1a1aa });
+      for (const [from, to] of spec.props) {
+        scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...from), new THREE.Vector3(...to)]), propMat));
+      }
     }
 
     let bodyTick: (phase: number) => void = () => {};
     let humanBone: ((name: string, out: THREE.Vector3) => THREE.Vector3 | null) | null = null;
     let model: THREE.Object3D | null = null;
     let mixer: THREE.AnimationMixer | null = null;
+    // The mixer only writes a bone when its value changes between frames, so anything that resets the bones must restart
+    // it. Otherwise poses that stay constant (lying face down, on all fours) are lost and the figure stands up.
+    let restartClip = () => {};
     let clipDur = 2.8;
+    let yaw = 0; // standing clips are authored turned to one side: the camera and band anchors turn with them
+    const upAxis = new THREE.Vector3(0, 1, 0);
     const rest = new Map<string, { q: THREE.Quaternion; p: THREE.Vector3 }>();
     const bones = new Map<string, THREE.Bone>();
 
@@ -223,7 +228,10 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         const h = createHuman(tpl, bones, isDark, exMuscles, () => {
           bones.forEach((bn, nm) => { const r = rest.get(nm); if (r) { bn.quaternion.copy(r.q); bn.position.copy(r.p); } });
           model?.updateMatrixWorld(true);
-        }, handPoseFor(id));
+        }, handSpec(id), spec.kind === 'ik' && spec.onBar && spec.props
+          ? new THREE.Vector3(...spec.props[0]![0]).add(new THREE.Vector3(...spec.props[0]![1])).multiplyScalar(0.5)
+          : undefined);
+        restartClip();
         scene.add(h.root);
         bodyTick = (p) => h.update(p);
         humanBone = h.boneWorld;
@@ -237,8 +245,20 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         if (clip) {
           mixer = new THREE.AnimationMixer(model);
           mixer.clipAction(clip).play();
+          restartClip = () => {
+            mixer!.stopAllAction();
+            mixer!.uncacheRoot(model!);
+            mixer!.clipAction(clip).play();
+          };
           clipDur = Math.max(0.5, clip.duration);
         }
+      }
+
+      const hipsBone = bones.get('hips');
+      if (mixer && hipsBone) {
+        mixer.setTime(0);
+        const q = hipsBone.quaternion;
+        if (Math.hypot(q.x, q.z) < 0.05) yaw = 2 * Math.atan2(q.y, q.w);
       }
 
       setReady(true);
@@ -278,7 +298,9 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         else {
           const y = band === 'high' ? 2.1 : (hL.y + hR.y) / 2;
           const z = band === 'behind' ? -0.9 : band === 'front' ? 0.9 : 0.3;
-          aL.set(hL.x * 0.5, y, z); aR.set(hR.x * 0.5, y, z);
+          // anchor relative to the way the figure faces
+          const anchor = (h: THREE.Vector3, out: THREE.Vector3) => out.set((h.x * Math.cos(yaw) - h.z * Math.sin(yaw)) * 0.5, y, z).applyAxisAngle(upAxis, yaw);
+          anchor(hL, aL); anchor(hR, aR);
         }
         span(t0!, hL, aL); span(t1!, hR, aR);
       };
@@ -291,14 +313,17 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           bn.position.copy(r.p);
         });
 
-        const a = spec.a;
-        const b = spec.b;
+        // with a halfway pose the motion runs a → m → b, so hands can follow an arc
+        const second = spec.m !== undefined && k >= 0.5;
+        const a = second ? spec.m! : spec.a;
+        const b = spec.m !== undefined && !second ? spec.m : spec.b;
+        if (spec.m) k = second ? (k - 0.5) * 2 : k * 2;
         const hips = bones.get('hips');
         const spine = bones.get('spine');
         if (hips) {
           const hp = lerpV3(a.hipPos, b.hipPos, k);
           hips.position.set(hp[0], hp[1], hp[2]);
-          hips.rotation.set(lerp(a.hipPitch ?? 0, b.hipPitch ?? 0, k), 0, 0);
+          hips.rotation.set(lerp(a.hipPitch ?? 0, b.hipPitch ?? 0, k), 0, lerp(a.hipRoll ?? 0, b.hipRoll ?? 0, k));
         }
         if (spine) {
           spine.rotation.set(lerp(a.spinePitch ?? 0, b.spinePitch ?? 0, k), 0, 0);
@@ -351,20 +376,23 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
             const bn = bones.get(nm);
             if (bn) { bn.getWorldPosition(v); box.expandByPoint(v); }
           });
+          // the head sits past the neck joint, along whichever way the neck points (up standing, sideways lying)
+          const neck = bones.get('neck');
+          if (neck) box.expandByPoint(v.set(0, 0.3, 0).applyMatrix4(neck.matrixWorld));
         }
-        box.expandByScalar(0.16);
-        box.max.y += 0.5; // the head sits above the neck joint
+        box.expandByScalar(0.14);
         return box;
       };
 
       const box = computePoseBox();
       applyFrame(0);
       const center = box.getCenter(new THREE.Vector3());
-      center.y += 0.05; // the camera looks down on the figure, so aim a little high to keep the head in frame
+      center.y += 0.09; // aim a little high: the camera looks down, and the view buttons cover the top of the stage
       const size = box.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z, 0.8);
-      const dist = maxDim * (compact ? 2.2 : 2.05);
-      const curDir = new THREE.Vector3(...cp).normalize();
+      // the stage is wider than tall, so a lying figure can come closer than a standing one
+      const maxDim = Math.max(size.y * 1.3, Math.hypot(size.x, size.z) / Math.min(cam.aspect, 1.7), 0.8);
+      const dist = maxDim * (compact ? 2.1 : 2);
+      const curDir = new THREE.Vector3(...cp).normalize().applyAxisAngle(upAxis, yaw);
       const syncCam = () => {
         cam.position.copy(center).addScaledVector(curDir, dist);
         cam.lookAt(center);
@@ -372,7 +400,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
       syncCam();
       camControlRef.current = {
         setDir: (d) => {
-          curDir.set(d[0], d[1], d[2]).normalize();
+          curDir.set(d[0], d[1], d[2]).normalize().applyAxisAngle(upAxis, yaw);
           syncCam();
           if (reduced) renderer.render(scene, cam);
         },
@@ -386,6 +414,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         },
       };
       floor.position.set(center.x, box.min.y, center.z);
+      floor.rotation.y = yaw;
 
       if (reduced) {
         renderer.render(scene, cam);
@@ -417,7 +446,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
     <div className="flex w-full flex-col items-center gap-1.5">
       <div className={cn(
         'relative w-full overflow-hidden',
-        compact ? 'h-36 rounded-xl border bg-muted/20' : 'h-48 max-w-[280px]',
+        compact ? 'h-36 [@media(max-height:800px)]:h-28 rounded-xl border bg-muted/20' : 'h-48 max-w-[280px]',
       )}>
         <canvas
           ref={canvasRef}
@@ -483,7 +512,7 @@ export function ExerciseAnimationStage({ id, name }: { id: string; name: string 
 
   return (
     <div className="flex w-full flex-col items-center gap-1.5">
-      <div className="relative flex h-36 w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed bg-muted/20 px-4 text-center">
+      <div className="relative flex h-36 [@media(max-height:800px)]:h-28 w-full flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed bg-muted/20 px-4 text-center">
         <div className="absolute right-2 top-2 flex gap-1 rounded-lg border bg-background/80 p-0.5">
           {VIEWPOINTS.map((v) => (
             <button

@@ -62,6 +62,7 @@ function releaseTag(build: string) {
 export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEditGym: () => void; sync: SyncApi }) {
   const [dark, toggle] = useTheme();
   const [confirm, setConfirm] = useState(false);
+  const [newDays, setNewDays] = useState<number | null>(null);
   const [pk, setPk] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<Tab>('training');
@@ -120,10 +121,23 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
           <Row label="Workouts per week">
             <div className="flex gap-1.5" role="radiogroup" aria-label="Workouts per week">
               {[2, 3, 4, 5, 6].map((d) => (
-                <button key={d} role="radio" aria-checked={profile.days === d} onClick={() => updateProfile({ days: d, completed: [] })} className={cn('size-10 rounded-lg border font-semibold tabular-nums', profile.days === d && 'border-foreground bg-foreground text-background')}>{d}</button>
+                <button key={d} role="radio" aria-checked={profile.days === d} onClick={() => {
+                  if (d === profile.days) setNewDays(null);
+                  else if (profile.completed.length > 0) setNewDays(d);
+                  else updateProfile({ days: d });
+                }} className={cn('size-10 rounded-lg border font-semibold tabular-nums', profile.days === d && 'border-foreground bg-foreground text-background')}>{d}</button>
               ))}
             </div>
           </Row>
+          {newDays !== null && (
+            <div className="flex items-center justify-between gap-3 py-3 text-sm">
+              <span>Switch to {newDays} a week? This program week starts over. Logged workouts are kept.</span>
+              <span className="flex shrink-0 gap-3">
+                <button onClick={() => setNewDays(null)} className="text-muted-foreground underline underline-offset-4">Cancel</button>
+                <button onClick={() => { updateProfile({ days: newDays, completed: [], doneOn: {} }); setNewDays(null); }} className="font-semibold underline underline-offset-4">Switch</button>
+              </span>
+            </div>
+          )}
           <Row label="Body weight"><Stepper value={profile.bodyweight} min={30} unit="kg" label="Body weight" onChange={(n) => updateProfile({ bodyweight: n })} /></Row>
           <Row label="Training history">
             <Select value={profile.exp ?? undefined} onValueChange={(v) => updateProfile({ exp: v as Experience })}>
@@ -233,6 +247,9 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
           </Row>
         </div>
         <p className="mt-6 text-sm text-muted-foreground">Plateline prototype. Strength estimates are the app's own model, not a published formula.</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          3D figure: <a className="underline" href="./models/ATTRIBUTION.md" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Muscles from Écorché, BodyParts3D (© DBCLS) and Z-Anatomy (Gauthier Kervyn), on a MakeHuman body.
+        </p>
       </T>
       </main>
     </div>

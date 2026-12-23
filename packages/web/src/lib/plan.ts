@@ -1,10 +1,11 @@
 import {
-  alternatives, baselineFromMaxReps, estimateMinutes, nextProgression, restFor, expandBlock, generateProgram, gymFromSelection, resolveExercise, SEED_BY_ID, startingState, weeklyVolume,
+  alternatives, baselineFromMaxReps, estimateMinutes, nextProgression, restFor, expandBlock, generateProgram, gymFromSelection, resolveExercise, schedule, weekStartOf, SEED_BY_ID, startingState, weeklyVolume,
   type CycleTarget, type Exercise, type GeneratedProgram, type VolumeSet,
 } from '@plateline/engine';
 import type { DemoExercise } from './demo';
 import type { Profile } from './profile';
-import { addDays, dateLabel, diffDays, isoDate, OFFSETS } from './dates';
+import { addDays, dateLabel, isoDate } from './dates';
+import { currentRound, trainingDays } from './round';
 
 export const effortOf = (rir: number) => 10 - rir;
 
@@ -17,8 +18,18 @@ const pretty = (m: string) => { const g = GROUP[m] ?? m.replace(/_/g, ' '); retu
 export interface PlanExercise { id: string; name: string; sets: number; repMin: number; repMax: number; kind: DemoExercise['kind']; muscles: { muscle: string; role: 'primary' | 'secondary' }[]; }
 /** The compressed version of a workout for days with little time. */
 export const SHORT_MINUTES = 15;
-export interface PlanWorkout { id: string; /** yyyy-mm-dd */ date: string; day: string; today: boolean; name: string; status: 'done' | 'next' | 'upcoming'; minutes: number; exercises: PlanExercise[]; short: { minutes: number; exercises: PlanExercise[] } }
+export interface PlanWorkout { id: string; /** yyyy-mm-dd */ date: string; day: string; today: boolean; name: string; status: 'done' | 'next' | 'upcoming'; /** the day it was due, when a missed day has moved it */ dueDate?: string; minutes: number; exercises: PlanExercise[]; short: { minutes: number; exercises: PlanExercise[] } }
+/** A finished workout, for the calendar. */
+export interface Session { date: string; name: string; sets?: number; minutes?: number }
+/** How many weeks the calendar shows after the current one. */
+export const WEEKS_AHEAD = 3;
 export interface Plan {
+  today: string;
+  doneToday: boolean;
+  /** finished workouts, newest first */
+  sessions: Session[];
+  /** every workout still to do, including later rounds, oldest first */
+  scheduled: PlanWorkout[];
   posture: boolean;
   program: GeneratedProgram;
   workouts: PlanWorkout[];
@@ -43,7 +54,8 @@ const kindOf = (ex: Exercise): DemoExercise['kind'] => (ex.loadSource === 'bodyw
 
 const BASELINE_FOR: Record<string, string> = { push_up: 'pushup', bodyweight_squat: 'squat', pull_up: 'pullup' };
 
-export function buildPlan(p: Profile): Plan {
+export function buildPlan(saved: Profile, today = isoDate()): Plan {
+  let p = saved;
   const gym = gymFromSelection('home', 'Home', p.sel);
   const exp = p.exp ?? 'under_1y';
   const generated = generateProgram({ gym, days: p.days, experience: exp, posture: p.posture, maxMinutes: 40, restSeconds: p.settings.restSeconds });
@@ -65,18 +77,16 @@ export function buildPlan(p: Profile): Plan {
       };
     }),
   };
+  const ids = program.workouts.map((w) => w.id);
+  p = currentRound(p, ids, today);
   const baseRir = exp === 'new' ? 3 : 2;
   const block = expandBlock({ loadingCycles: 3, deload: 'last', sets: 3, repMin: 8, repMax: 15, rir: baseRir, rirMode: 'wave' });
   const cycle = (p.week % block.length) + 1;
 
+  const days = trainingDays(p);
+  const lastSession = days.at(-1) ?? null;
+  const slots = schedule({ ids, completed: p.completed, lastSession, today, until: addDays(weekStartOf(today), 7 * (WEEKS_AHEAD + 1) - 1) });
   const firstUndone = program.workouts.find((w) => !p.completed.includes(w.id));
-  const today = isoDate();
-  const offsets = OFFSETS[Math.max(2, Math.min(6, program.workouts.length))] ?? program.workouts.map((_, i) => i);
-  const base = p.weekStart ?? today;
-  const planned = program.workouts.map((_, i) => addDays(base, offsets[i] ?? i));
-  const fi = program.workouts.findIndex((w) => !p.completed.includes(w.id));
-  // a late week slides forward so the next workout is never in the past
-  const shift = fi >= 0 ? Math.max(0, diffDays(today, planned[fi]!)) : 0;
   const restOf = (id: string) => restFor(SEED_BY_ID[id]!, p.settings.restSeconds);
   const planEx = (e: { exerciseId: string; name: string; sets: number; repMin: number; repMax: number }): PlanExercise => ({
     id: e.exerciseId, name: e.name, sets: e.sets, repMin: e.repMin, repMax: e.repMax, kind: kindOf(SEED_BY_ID[e.exerciseId]!),
@@ -92,22 +102,32 @@ export function buildPlan(p: Profile): Plan {
     }
     return chosen.sort((a, b) => a.i - b.i).map((r) => r.x);
   };
-  const workouts: PlanWorkout[] = program.workouts.map((w, i) => {
+  const planWorkout = (w: (typeof program.workouts)[number], date: string, status: PlanWorkout['status'], dueDate?: string): PlanWorkout => {
     const sx = shortOf(w);
-    const done = p.completed.includes(w.id);
-    const date = done ? (p.doneOn[w.id] ?? planned[i]!) : addDays(planned[i]!, shift);
     return {
       id: w.id,
       date,
       day: dateLabel(date),
       today: date === today,
       name: w.name,
-      status: done ? 'done' : w.id === firstUndone?.id ? 'next' : 'upcoming',
-      minutes: estimateMinutes(w.exercises.map((e) => e.sets), w.exercises.map((e) => restFor(SEED_BY_ID[e.exerciseId]!, p.settings.restSeconds))),
+      status,
+      ...(dueDate ? { dueDate } : {}),
+      minutes: estimateMinutes(w.exercises.map((e) => e.sets), w.exercises.map((e) => restOf(e.exerciseId))),
       exercises: w.exercises.map(planEx),
       short: { minutes: estimateMinutes(sx.map((e) => e.sets), sx.map((e) => restOf(e.exerciseId))), exercises: sx.map(planEx) },
     };
-  });
+  };
+  const byId = new Map(program.workouts.map((w) => [w.id, w]));
+  const scheduled = slots.map((s) => planWorkout(byId.get(s.id)!, s.date, s.round === 0 && s.id === firstUndone?.id ? 'next' : 'upcoming', s.dueDate));
+  const workouts = program.workouts.map((w) =>
+    p.completed.includes(w.id)
+      ? planWorkout(w, p.doneOn[w.id] ?? lastSession ?? today, 'done')
+      : scheduled[slots.findIndex((s) => s.round === 0 && s.id === w.id)]!,
+  );
+  const logged: Session[] = p.recent.flatMap((r) => (r.date ? [{ date: r.date, name: r.name, sets: r.sets, minutes: r.minutes }] : []));
+  // older days have dropped off the recent list but still show in the calendar
+  const sessions = [...logged, ...days.filter((d) => !logged.some((s) => s.date === d)).map((date) => ({ date, name: 'Workout' }))]
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   const musclesOf = (id: string) => {
     const by = new Map<string, 'primary' | 'secondary'>();
@@ -190,5 +210,5 @@ export function buildPlan(p: Profile): Plan {
     return n ? { id: n.id, name: n.name } : null;
   };
 
-  return { posture: p.posture, program, workouts, block, cycle, next: workouts.find((w) => w.status === 'next') ?? null, volume, exercisesFor, alternativesFor, detailOf, swapDef, originalOf, nextOf };
+  return { today, doneToday: days.includes(today), sessions, scheduled, posture: p.posture, program, workouts, block, cycle, next: workouts.find((w) => w.status === 'next') ?? null, volume, exercisesFor, alternativesFor, detailOf, swapDef, originalOf, nextOf };
 }

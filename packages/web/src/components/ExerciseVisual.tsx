@@ -49,7 +49,7 @@ export function ExerciseVisual({ id, name, compact = false }: { id: string; name
       )}
       {photo ? (
         <div>
-          <div className={cn('relative mx-auto isolate overflow-hidden rounded-xl bg-white', media.s === 'f' ? 'aspect-[3/2] w-full' : 'aspect-square w-52 max-w-full dark:bg-card')}>
+          <div className={cn('relative mx-auto isolate overflow-hidden rounded-xl bg-white', media.s === 'f' ? cn('aspect-[3/2] w-full', compact && '[@media(max-height:800px)]:aspect-auto [@media(max-height:800px)]:h-28') : cn('aspect-square w-52 max-w-full dark:bg-card', compact && '[@media(max-height:800px)]:w-28'))}>
             {media.s === 'f' ? (
               [0, 1].map((n) => (
                 <img
