@@ -247,6 +247,9 @@ export function Settings({ profile, onEditGym, sync }: { profile: Profile; onEdi
           </Row>
         </div>
         <p className="mt-6 text-sm text-muted-foreground">Plateline prototype. Strength estimates are the app's own model, not a published formula.</p>
+        <p className="mt-2 text-xs text-muted-foreground">
+          3D figure: <a className="underline" href="./models/ATTRIBUTION.md" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Muscles from Écorché, BodyParts3D (© DBCLS) and Z-Anatomy (Gauthier Kervyn), on a MakeHuman body.
+        </p>
       </T>
       </main>
     </div>

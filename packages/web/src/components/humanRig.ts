@@ -5,79 +5,37 @@ import type { MuscleLoad } from '@/components/bodyRig';
 import type { HandSpec, Palm } from '@/components/handData';
 
 /**
- * Real human body (public/models/human.glb, built from CC0 MakeHuman assets by scripts/build_human.py) driven by the app's simple 15-bone rig:
+ * Real human body (public/models/human.glb, see public/models/ATTRIBUTION.md) driven by the app's simple 15-bone rig:
  * every frame each human bone copies the world-space rotation change of its matching source bone.
- * Muscle regions are mapped onto the mesh by position, so the trained ones can be tinted and swell with the rep.
- * The surface is lit by a fixed light from the front, with creases darkened, so the muscles read.
+ * The skin knows which real muscle lies under each point (painted by scripts/build_human.py from an ecorche model), so
+ * the trained ones can be tinted and swell with the rep. It is lit by a fixed light, with the grooves between muscles
+ * darkened so they read.
  */
 
 const sm = (a: number, b: number, x: number) => {
   const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-const band = (y: number, lo: number, hi: number, soft: number) => sm(lo - soft, lo, y) * (1 - sm(hi, hi + soft, y));
 
-/** Piecewise-linear map through [from, to] pairs. */
-function remap(v: number, pairs: [number, number][]) {
-  const i = Math.max(1, pairs.findIndex(([from]) => v <= from));
-  const [a, b] = v > pairs[pairs.length - 1]![0] ? pairs.slice(-2) : [pairs[i - 1]!, pairs[i]!];
-  return a![1] + ((v - a![0]) / (b![0] - a![0])) * (b![1] - a![1]);
-}
-
-/**
- * The muscle map below is drawn on a reference figure. This moves a vertex of the model to the matching place on it:
- * arms by how far along the upper arm it is, everything else by joint heights (ankle, knee, hip, shoulder, head).
- */
-function toMap(p: THREE.Vector3, bone: string, joint: (name: string) => THREE.Vector3): [number, number, number] {
-  const side = bone.endsWith('R') ? 'R' : 'L';
-  const y = remap(p.y, [[-0.917, -0.91], [-0.418, -0.413], [0.052, -0.018], [0.556, 0.585], [0.78, 0.8]]);
-  if (!/^(upper_arm|forearm)/.test(bone)) return [p.x + 0.01, y, p.z * 0.8];
-  const top = joint(`upper_arm${side}`), elbow = joint(`forearm${side}`);
-  const axis = elbow.clone().sub(top);
-  const t = p.clone().sub(top).dot(axis) / axis.lengthSq();
-  return [p.x - (top.x + axis.x * t) - 0.02, 0.585 - 0.276 * t, (side === 'L' ? -1 : 1) * (0.195 + 0.177 * t)];
-}
-
-/** Muscle weights (0..1) for one point of the map. Frame: +x forward, +y up, left side at -z. */
-function regionWeights(x: number, y: number, z: number, bone: string): Record<string, number> {
-  const u = Math.abs(z);
-  const front = sm(0.03, 0.09, x);
-  const back = 1 - sm(-0.04, 0.02, x);
-  const w: Record<string, number> = {};
-  const torso = /^(spine|spine00[1-3]|pelvis[LR]|shoulder[LR])$/.test(bone);
-  if (torso) {
-    w.chest = band(y, 0.36, 0.58, 0.04) * front * (1 - sm(0.15, 0.2, u));
-    w.abs = band(y, 0.0, 0.34, 0.04) * front * (1 - sm(0.07, 0.11, u));
-    w.obliques = band(y, 0.02, 0.34, 0.04) * sm(0.06, 0.1, u) * (1 - sm(0.16, 0.2, u)) * (1 - back);
-    w.serratus = band(y, 0.3, 0.5, 0.04) * sm(0.14, 0.17, u) * (1 - sm(0.2, 0.24, u));
-    w.lats = band(y, 0.12, 0.5, 0.05) * back * sm(0.04, 0.09, u) * (1 - sm(0.2, 0.24, u));
-    w.upper_back = band(y, 0.4, 0.64, 0.04) * back * (1 - sm(0.09, 0.14, u));
-    w.lower_traps = band(y, 0.28, 0.45, 0.04) * back * (1 - sm(0.05, 0.09, u));
-    w.lower_back = band(y, -0.02, 0.3, 0.04) * back * (1 - sm(0.07, 0.11, u));
-    w.rotator_cuff = band(y, 0.5, 0.64, 0.03) * back * sm(0.11, 0.15, u) * (1 - sm(0.2, 0.26, u));
-  }
-  if (torso || /^thigh/.test(bone)) w.glutes = band(y, -0.2, -0.01, 0.04) * back * (1 - sm(0.14, 0.2, u));
-  if (/^(upper_arm|forearm|shoulder)[LR]$/.test(bone)) {
-    const t = Math.max(0, Math.min(1, (u - 0.17) / 0.2));
-    const delt = 1 - sm(0.3, 0.55, t);
-    w.front_delts = delt * sm(0.02, 0.07, x);
-    w.rear_delts = delt * (1 - sm(-0.07, -0.02, x));
-    w.side_delts = delt * sm(0.57, 0.62, y) * (1 - w.front_delts) * (1 - w.rear_delts);
-    const mid = sm(0.2, 0.4, t) * (1 - sm(0.9, 1, t));
-    w.biceps = mid * sm(0.0, 0.05, x);
-    w.triceps = mid * (1 - sm(-0.05, 0.0, x));
-  }
-  if (/^thigh/.test(bone)) {
-    w.quads = sm(-0.01, 0.04, x) * (1 - sm(-0.1, -0.06, y) * 0);
-    w.hamstrings = 1 - sm(-0.04, 0.01, x);
-    w.adductors = (1 - sm(0.05, 0.1, u)) * 0.9;
-  }
-  if (/^shin/.test(bone)) w.calves = (1 - sm(-0.03, 0.02, x)) * band(y, -0.82, -0.45, 0.05);
-  return w;
-}
-
+/** Highlight groups, in the order of muscles.GROUPS in scripts/muscles.py (the file stores 1-based indices). */
 const MUSCLES = ['chest', 'abs', 'obliques', 'serratus', 'lats', 'upper_back', 'lower_traps', 'lower_back', 'rotator_cuff',
   'front_delts', 'side_delts', 'rear_delts', 'biceps', 'triceps', 'glutes', 'quads', 'hamstrings', 'adductors', 'calves'];
+
+/** Average each muscle's mask with its neighbours, so the edge of a tinted muscle is not stepped. */
+function soften(geo: THREE.BufferGeometry, masks: Iterable<Float32Array>) {
+  const index = geo.index!;
+  for (const mask of masks) {
+    const sum = Float32Array.from(mask), count = new Float32Array(mask.length).fill(1);
+    for (let t = 0; t < index.count; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const a = index.getX(t + k), b = index.getX(t + ((k + 1) % 3));
+        sum[a]! += mask[b]!; count[a]!++;
+        sum[b]! += mask[a]!; count[b]!++;
+      }
+    }
+    for (let i = 0; i < mask.length; i++) mask[i] = sum[i]! / count[i]!;
+  }
+}
 
 /** How dark each vertex is for sitting in a crease (between muscles) rather than on a bulge: 1 = not at all. */
 function creases(geo: THREE.BufferGeometry) {
@@ -104,7 +62,7 @@ function creases(geo: THREE.BufferGeometry) {
       return near[i]!.size ? (v + sum / near[i]!.size) / 2 : v;
     });
   }
-  return bend.map((v) => Math.max(0.68, Math.min(1.16, 1 - (v + 0.06) * 1.8)));
+  return bend.map((v) => Math.max(0.85, Math.min(1.08, 1 - (v + 0.04) * 0.9)));
 }
 
 interface Template {
@@ -123,23 +81,18 @@ export function loadHuman(): Promise<Template> {
     const m = mesh as THREE.SkinnedMesh | null;
     if (!m) throw new Error('human.glb has no skinned mesh');
     const pos = m.geometry.attributes.position as THREE.BufferAttribute;
-    const si = m.geometry.attributes.skinIndex as THREE.BufferAttribute;
-    const sw = m.geometry.attributes.skinWeight as THREE.BufferAttribute;
+    const paint = m.geometry.attributes._muscle as THREE.BufferAttribute;
     const n = pos.count;
-    const weights = new Map<string, Float32Array>();
-    for (const k of MUSCLES) weights.set(k, new Float32Array(n));
-    const bones = new Map(m.skeleton.bones.map((b) => [b.name, b.getWorldPosition(new THREE.Vector3())]));
-    const v = new THREE.Vector3();
+    const weights = new Map(MUSCLES.map((k) => [k, new Float32Array(n)]));
+    const grooves = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
-      let best = 0, bw = -1;
-      for (let j = 0; j < 4; j++) { const w = sw.getComponent(i, j); if (w > bw) { bw = w; best = si.getComponent(i, j); } }
-      // the forearm_twist joint carries part of the forearm's skin
-      const bone = (m.skeleton.bones[best]?.name ?? '').replace('forearm_twist', 'forearm');
-      const rw = regionWeights(...toMap(v, bone, (name) => bones.get(name)!), bone);
-      for (const [k, w] of Object.entries(rw)) weights.get(k)![i] = w;
+      const group = MUSCLES[paint.getX(i) - 1];
+      if (group) weights.get(group)![i] = 1;
+      grooves[i] = paint.getY(i) / 255;
     }
-    return { scene: g.scene, weights, shade: creases(m.geometry) };
+    soften(m.geometry, weights.values());
+    const shade = creases(m.geometry).map((v, i) => v * grooves[i]!);
+    return { scene: g.scene, weights, shade };
   });
   return templatePromise;
 }

@@ -1,32 +1,33 @@
 #!/usr/bin/env python3
-"""Builds public/models/human.glb, the body of the 3D guide, from MakeHuman's CC0 assets.
+"""Builds public/models/human.glb, the body of the 3D guide.
 
   git clone --depth 1 https://github.com/makehumancommunity/mpfb2
-  python3 -I packages/web/scripts/build_human.py mpfb2/src/mpfb/data
+  git clone --depth 1 https://github.com/Charleeh/ecorche
+  pip install numpy scipy
+  python3 packages/web/scripts/build_human.py mpfb2/src/mpfb/data ecorche/model/ecorche.glb
 
-The assets (base mesh, shape targets, rig and skin weights) are CC0; see LICENSE.ASSETS.md in that repository.
-The body is MakeHuman's base mesh shaped as a young, muscular man, with its game-engine rig renamed to the bone
-names components/humanRig.ts uses, plus a forearm_twist joint per arm so a turned hand twists the whole forearm.
-Out: +x forward, +y up, the body's left at -z, arms in an A-pose.
+The skin, rig and skin weights are MakeHuman's (CC0). The muscles under it come from the Ecorche model (CC BY-SA 4.0),
+so the result is CC BY-SA 4.0 too: see public/models/ATTRIBUTION.md.
+Out: +x forward, +y up, the body's left at -z, arms in an A-pose. Per vertex, _MUSCLE holds the highlight group
+(1-based index into muscles.GROUPS) and the shading of the groove between muscles.
 """
 import gzip, json, math, pathlib, struct, sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import numpy as np
+import muscles
 
 DATA = pathlib.Path(sys.argv[1])
 OUT = pathlib.Path(__file__).resolve().parent.parent / 'public/models/human.glb'
 HEIGHT, FLOOR = 1.945, -0.997
 
-# MakeHuman's own muscular young man, with a little more on the chest, shoulders, arms and legs. Waist and proportion
-# targets are deliberately left out: they looked morphed.
+# A plain athletic male base (natural waist, straight legs). The muscle on top follows the anatomy, in muscles.py.
 SHAPE = {  # target file (under targets/) -> strength
-    'macrodetails/universal-male-young-maxmuscle-averageweight': 1.3,
-    'macrodetails/universal-male-young-averagemuscle-averageweight': -0.3,
+    'macrodetails/universal-male-young-averagemuscle-averageweight': 0.3,
+    'macrodetails/universal-male-young-maxmuscle-averageweight': 0.7,
     'macrodetails/caucasian-male-young': 1 / 3,
     'macrodetails/african-male-young': 1 / 3,
     'macrodetails/asian-male-young': 1 / 3,
-    'torso/torso-muscle-pectoral-incr': 0.8,
-    'stomach/stomach-tone-incr': 0.5,
-    **{f'arms/{s}-{part}-incr': 0.8 for s in 'lr' for part in ('upperarm-muscle', 'upperarm-shoulder-muscle', 'lowerarm-muscle')},
-    **{f'legs/{s}-{part}-muscle-incr': 0.6 for s in 'lr' for part in ('upperleg', 'lowerleg')},
 }
 
 verts, groups, group = [], {}, None
@@ -67,18 +68,6 @@ def place(v):
 index_of = {old: new for new, old in enumerate(used)}
 positions = [place(verts[i]) for i in used]
 triangles = [[index_of[f[0]], index_of[f[k]], index_of[f[k + 1]]] for f in groups['body'] for k in range(1, len(f) - 1)]
-
-normals = [[0.0, 0.0, 0.0] for _ in positions]
-for a, b, c in triangles:
-    u = [positions[b][k] - positions[a][k] for k in range(3)]
-    v = [positions[c][k] - positions[a][k] for k in range(3)]
-    n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
-    for i in (a, b, c):
-        for k in range(3):
-            normals[i][k] += n[k]
-for n in normals:
-    length = math.sqrt(sum(c * c for c in n)) or 1
-    n[:] = [c / length for c in n]
 
 rig = json.loads((DATA / 'rigs/standard/rig.game_engine.json').read_text())
 rig = rig.get('bones', rig)
@@ -136,6 +125,92 @@ for side in 'LR':
             fade = smooth(0.0, 1.0, (t - 0.1) / 0.85)
             w[fore], w[twist] = share * (1 - fade), share * fade
 
+def vertex_normals():
+    out = [[0.0, 0.0, 0.0] for _ in positions]
+    for a, b, c in triangles:
+        u = [positions[b][k] - positions[a][k] for k in range(3)]
+        v = [positions[c][k] - positions[a][k] for k in range(3)]
+        n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        for i in (a, b, c):
+            for k in range(3):
+                out[i][k] += n[k]
+    for n in out:
+        length = math.sqrt(sum(c * c for c in n)) or 1
+        n[:] = [c / length for c in n]
+    return out
+
+
+PARTS = {'spine': 'torso', 'shoulder': 'torso', 'upper_arm': 'arm', 'forearm': 'forearm', 'forearm_twist': 'forearm',
+         'thigh': 'thigh', 'shin': 'shin'}
+
+
+def part_of_weights(w):
+    """Which unwrapped part of the body a vertex belongs to, and its side."""
+    bone = max(w, key=w.get)
+    name, side = (bone[:-2], bone[-1]) if bone[-2:] in ('.L', '.R') else (bone.split('.')[0], '')
+    return '' if bone == 'spine.005' else PARTS.get(name, ''), side  # no muscles on the head
+
+
+def subdivide():
+    """Split every edge of the torso and limbs once (not head, hands or feet, which have no muscles to show)."""
+    wanted = [part_of_weights(w)[0] != '' for w in skinned]
+    normals_now = vertex_normals()
+    middle_of = {}
+    for tri in triangles:
+        for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+            key = (min(a, b), max(a, b))
+            if key not in middle_of and wanted[a] and wanted[b]:
+                middle_of[key] = len(positions)
+                pa, pb, na, nb = positions[a], positions[b], normals_now[a], normals_now[b]
+                # curve the new point out along the normals, so subdividing also smooths the silhouette
+                d = [pb[k] - pa[k] for k in range(3)]
+                lift = (sum(d[k] * nb[k] for k in range(3)) - sum(d[k] * na[k] for k in range(3))) / 8
+                n = [na[k] + nb[k] for k in range(3)]
+                length = math.sqrt(sum(c * c for c in n)) or 1
+                positions.append([(pa[k] + pb[k]) / 2 + lift * n[k] / length for k in range(3)])
+                skinned.append({bone: (skinned[a].get(bone, 0) + skinned[b].get(bone, 0)) / 2 for bone in {*skinned[a], *skinned[b]}})
+    out = []
+    for tri in triangles:
+        mids = [middle_of.get((min(tri[i], tri[(i + 1) % 3]), max(tri[i], tri[(i + 1) % 3]))) for i in range(3)]
+        count = sum(m is not None for m in mids)
+        if count == 0:
+            out.append(tri)
+            continue
+        # turn the triangle so that the split edges come first
+        for turn in range(3):
+            t = [tri[(turn + i) % 3] for i in range(3)]
+            m = [mids[(turn + i) % 3] for i in range(3)]
+            if m[0] is not None and (count != 2 or m[1] is not None):
+                break
+        a, b, c = t
+        if count == 1:
+            out += [[a, m[0], c], [m[0], b, c]]
+        elif count == 2:
+            out += [[m[0], b, m[1]], [a, m[0], m[1]], [a, m[1], c]]
+        else:
+            out += [[a, m[0], m[2]], [m[0], b, m[1]], [m[2], m[1], c], [m[0], m[1], m[2]]]
+    triangles[:] = out
+
+
+subdivide()
+
+# lay the anatomy on the skin: which muscle is under each point, its belly pushed out, grooves between neighbours
+normals = vertex_normals()
+group, bulge, groove = muscles.anatomy(muscles.load(pathlib.Path(sys.argv[2])), np.array(positions),
+                                       [part_of_weights(w) for w in skinned], {n: np.array(head[n]) for n in head},
+                                       np.array(triangles))
+near = [set() for _ in positions]
+for tri in triangles:
+    for a in tri:
+        near[a].update(b for b in tri if b != a)
+relief = [float(bulge[i] - 0.0025 * groove[i]) for i in range(len(positions))]
+for _ in range(3):
+    relief = [(r + sum(relief[j] for j in near[i]) / len(near[i])) / 2 if near[i] else r for i, r in enumerate(relief)]
+positions[:] = [[p[k] + normals[i][k] * relief[i] for k in range(3)] for i, p in enumerate(positions)]
+normals = vertex_normals()
+paint = [[int(group[i]), round(255 * (1 - 0.26 * min(1.0, float(groove[i])))), 0, 0] for i in range(len(positions))]
+
+
 joints, weights = [], []
 for w in skinned:
     top = sorted(((n, x) for n, x in w.items() if x > 0.002), key=lambda p: -p[1])[:4] or [('metarig', 1.0)]
@@ -164,6 +239,7 @@ attributes = {
     'NORMAL': add(normals, '3f', 5126, 'VEC3'),
     'JOINTS_0': add(joints, '4B', 5121, 'VEC4'),
     'WEIGHTS_0': add(weights, '4f', 5126, 'VEC4'),
+    '_MUSCLE': add(paint, '4B', 5121, 'VEC4'),
 }
 indices = add([[i] for t in triangles for i in t], 'H', 5123, 'SCALAR')
 # joints carry no rotation at rest, so each inverse bind matrix is just a translation
@@ -179,7 +255,7 @@ for n in names:
     nodes.append(node)
 nodes.append({'name': 'body', 'mesh': 0, 'skin': 0})
 gltf = {
-    'asset': {'version': '2.0', 'generator': 'build_human.py', 'copyright': 'CC0, from MakeHuman assets'},
+    'asset': {'version': '2.0', 'generator': 'build_human.py', 'copyright': 'CC BY-SA 4.0. MakeHuman (CC0) skin; muscles from Ecorche, BodyParts3D, Z-Anatomy'},
     'scene': 0,
     'scenes': [{'nodes': [names.index('metarig'), len(nodes) - 1]}],
     'nodes': nodes,
