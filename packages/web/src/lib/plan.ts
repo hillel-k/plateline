@@ -2,6 +2,7 @@ import {
   alternatives, baselineFromMaxReps, estimateMinutes, nextProgression, restFor, expandBlock, generateProgram, gymFromSelection, resolveExercise, schedule, weekStartOf, SEED_BY_ID, startingState, weeklyVolume,
   type CycleTarget, type Exercise, type GeneratedProgram, type VolumeSet,
 } from '@plateline/engine';
+import { loggedSets } from './logged';
 import type { DemoExercise } from './demo';
 import type { Profile } from './profile';
 import { addDays, dateLabel, isoDate } from './dates';
@@ -138,7 +139,8 @@ export function buildPlan(saved: Profile, today = isoDate()): Plan {
     return [...by.entries()].map(([muscle, role]) => ({ muscle, role }));
   };
   const sets = (w: (typeof program.workouts)[number]): VolumeSet[] => w.exercises.flatMap((e) => Array.from({ length: e.sets }, () => ({ exerciseId: e.exerciseId, type: 'standard' as const })));
-  const doneV = weeklyVolume(program.workouts.filter((w) => p.completed.includes(w.id)).flatMap(sets), musclesOf);
+  // done is what was logged: finishing early or skipping an exercise leaves those sets out
+  const doneV = weeklyVolume(loggedSets(p).filter((s) => SEED_BY_ID[s.exerciseId]), musclesOf);
   const leftV = weeklyVolume(program.workouts.filter((w) => !p.completed.includes(w.id)).flatMap(sets), musclesOf);
   const volume = [...new Set([...Object.keys(doneV), ...Object.keys(leftV)])]
     .map((muscle) => ({ muscle, done: doneV[muscle] ?? 0, planned: leftV[muscle] ?? 0 }))

@@ -74,7 +74,8 @@ export function Program({ plan, profile, days, onStart, onProgress, onPosture, o
   const canStartNext = !!next && next.today && !doneToday;
 
   const doneSets = Math.round(plan.volume.reduce((s, v) => s + v.done, 0));
-  const plannedSets = Math.round(plan.volume.reduce((s, v) => s + v.planned, 0));
+  // the week's total: what is logged plus what is still to come
+  const plannedSets = Math.round(plan.volume.reduce((s, v) => s + v.done + v.planned, 0));
   const strengthEntries = Object.entries(profile?.strength ?? {});
   const trendingLifts = strengthEntries
     .filter(([, vals]) => vals.length >= 2 && vals[0]! > 0)
