@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, buildRibFlare, buildWarmup, RIB_FLARE_ITEMS, mobilityPhaseAt, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
+import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, buildRibFlare, buildRoll, buildWarmup, RIB_FLARE_ITEMS, mobilityPhaseAt, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
 
 describe('posture emphasis', () => {
   const gym = PRESETS.bands_starter!;
@@ -127,17 +127,25 @@ describe('rib flare routine', () => {
 describe('rotating warm-up', () => {
   const ids = (turn: number) => [...new Set(buildWarmup(turn).map((s) => s.item.id))];
   it('stays within 5 minutes and always covers hips, upper body and neck', () => {
-    for (let turn = 0; turn < 3; turn++) {
+    for (let turn = 0; turn < 12; turn++) {
       const steps = buildWarmup(turn);
       expect(steps.reduce((n, s) => n + s.seconds, 0)).toBeLessThanOrEqual(5 * 60);
       expect(ids(turn)).toHaveLength(5);
       for (const t of ['apt', 'rounded', 'neck'] as const) expect(steps.some((s) => s.item.targets.includes(t))).toBe(true);
     }
   });
-  it('rotates through every move in three training days, then repeats', () => {
-    expect(new Set([0, 1, 2].flatMap(ids))).toEqual(new Set(['chin_tuck', 'doorway_pec', 'thoracic_extension', 'wall_angel', 'hip_flexor', 'dead_bug', 'glute_bridge']));
+  it('rotates through every move, then repeats', () => {
+    expect(new Set([0, 1, 2].flatMap(ids))).toEqual(new Set(['chin_tuck', 'doorway_pec', 'thoracic_extension', 'wall_angel', 'roll_chest', 'hip_flexor', 'dead_bug', 'glute_bridge']));
     expect(ids(1)).not.toEqual(ids(0));
-    expect(ids(3)).toEqual(ids(0));
+    expect(ids(12)).toEqual(ids(0));
+  });
+});
+
+describe('rolling routine', () => {
+  it('does both legs and sides in about 5 minutes', () => {
+    const steps = buildRoll();
+    expect(steps).toHaveLength(9);
+    expect(steps.reduce((n, s) => n + s.seconds, 0)).toBe(320);
   });
 });
 

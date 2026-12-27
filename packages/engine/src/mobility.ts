@@ -42,7 +42,7 @@ export const MOBILITY_ITEMS: MobilityItem[] = [
   {
     id: 'thoracic_extension',
     name: 'Upper back extension over a roll',
-    cue: 'Lie with a rolled towel or foam roller across your mid back, hands behind your head, and let your upper back arch gently over it. Breathe slowly.',
+    cue: 'Lie with a rolled towel across your mid back, hands behind your head, and let your upper back arch gently over it. Breathe slowly.',
     seconds: 50,
     sides: 1,
     area: 'thoracic',
@@ -216,7 +216,7 @@ const ribBreathing = (id: string, name: string, cue: string): MobilityItem =>
 const demo = (at: number) => `https://www.youtube.com/watch?v=EXr2mM-diEI&t=${at}s`;
 
 const RIB_FLARE_MOVES: MobilityItem[] = [
-  ribSetup('rib_setup_child', "Set up: child's pose", 'Fold a pillow in half and put it under your lowest ribs and belly. Rock your hips back toward your heels, with a foam roller between them if that is more comfortable.'),
+  ribSetup('rib_setup_child', "Set up: child's pose", 'Fold a pillow in half and put it under your lowest ribs and belly. Rock your hips back toward your heels, with a cushion between them if that is more comfortable.'),
   ribBreathing('rib_child_pose', "Child's pose breathing", 'Head neutral, elbows near your knees (or wider with hands joined). Exhale softly to lower your ribs and feel your side abs. Keep a little of that tension and inhale quietly into your back, neck relaxed.'),
   ribSetup('rib_setup_seated', 'Set up: seated reach', 'Sit with feet flat (on a step if needed), knees and hips about 90 degrees. Wedge a folded pillow between your lowest ribs and thighs.'),
   ribBreathing('rib_seated_reach', 'Seated forward reach', 'Reach forward, elbows bent, palms facing you, head between your hands. Stay slightly folded with even weight on both sit bones. Do not sit up or arch as you inhale.'),
@@ -243,21 +243,35 @@ export const WARMUP_DRILLS: MobilityItem[] = [
   },
 ];
 
-/** Two of three hip and core moves, and two of three upper-body moves. Each comes up in two warm-ups out of three. */
+/** Two of three hip and core moves, and two of four upper-body moves. */
 const HIP_PAIRS = [['hip_flexor', 'dead_bug'], ['glute_bridge', 'hip_flexor'], ['dead_bug', 'glute_bridge']];
-const UPPER_PAIRS = [['doorway_pec', 'thoracic_extension'], ['wall_angel', 'doorway_pec'], ['thoracic_extension', 'wall_angel']];
+const UPPER_PAIRS = [['doorway_pec', 'thoracic_extension'], ['roll_chest', 'wall_angel'], ['thoracic_extension', 'doorway_pec'], ['wall_angel', 'roll_chest']];
 
 /**
  * The pre-workout warm-up, about 5 minutes: chin tucks every time, the other moves rotating with `turn`
  * (the number of days trained so far). Standing first, then kneeling and floor, so you only get down once.
  */
 export function buildWarmup(turn: number): MobilityStep[] {
-  const n = Math.max(0, Math.floor(turn)) % 3;
-  const find = (id: string) => WARMUP_DRILLS.find((i) => i.id === id) ?? byId(id);
+  const n = Math.max(0, Math.floor(turn));
+  const find = (id: string) => [...WARMUP_DRILLS, ...ROLL_ITEMS].find((i) => i.id === id) ?? byId(id);
   const order = { stand: 0, kneel: 1, floor: 2 } as const;
-  const items = ['chin_tuck', ...UPPER_PAIRS[n]!, ...HIP_PAIRS[n]!].map(find);
+  const items = ['chin_tuck', ...UPPER_PAIRS[n % UPPER_PAIRS.length]!, ...HIP_PAIRS[n % HIP_PAIRS.length]!].map(find);
   return expand(items.sort((a, b) => order[a.pos] - order[b.pos]));
 }
+
+const roll = (id: string, name: string, seconds: number, sides: 1 | 2, area: MobilityItem['area'], cue: string): MobilityItem =>
+  ({ id, name, cue, seconds, sides, area, targets: [], pos: 'floor', evidence: 'weak-moderate' });
+
+/** Rolling with household things (no foam roller needed), on demand from the Fascia page. See docs/FASCIA.md. */
+export const ROLL_ITEMS: MobilityItem[] = [
+  roll('roll_quads', 'Roll: front of thigh', 40, 2, 'hips', 'Sit on a chair. Press the ball into the top of one thigh with your hand and roll it slowly from the hip to just above the knee.'),
+  roll('roll_hams', 'Roll: back of thigh', 40, 2, 'hips', 'Sit on a hard chair with a tennis ball under one thigh. Move the ball to a new spot every few seconds, staying clear of the back of the knee.'),
+  { ...roll('roll_glutes', 'Roll: glutes', 30, 2, 'hips', 'Stand side-on to a wall with a tennis ball between your buttock and the wall. Move slowly in small circles, easing off any sharp or tingling spot.'), pos: 'stand' },
+  { ...roll('roll_upper_back', 'Roll: upper back', 60, 1, 'thoracic', 'Back to a wall with a tennis ball beside your spine, between the shoulder blades. Bend and straighten your knees to roll. Swap sides halfway. Stay off the spine and lower back.'), pos: 'stand' },
+  { ...roll('roll_chest', 'Ball chest massage', 20, 2, 'chest', 'Put the ball between a wall and your upper chest, near the front of the shoulder. Lean in lightly and breathe slowly. Stay off the collarbone and armpit.'), targets: ['rounded'], pos: 'stand' },
+];
+
+export const buildRoll = (): MobilityStep[] => expand(ROLL_ITEMS);
 
 export const mobilityMinutes = (steps: MobilityStep[]) => Math.max(1, Math.round(steps.reduce((n, s) => n + s.seconds, 0) / 60));
 

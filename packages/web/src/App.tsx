@@ -6,7 +6,8 @@ import { Progress } from '@/components/Progress';
 import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
 import { Mobility } from '@/components/Mobility';
-import { buildDailyStretch, buildRibFlare } from '@plateline/engine';
+import { FasciaPage } from '@/components/FasciaPage';
+import { buildDailyStretch, buildRibFlare, buildRoll, mobilityMinutes } from '@plateline/engine';
 // the posture check pulls in the pose model loader: keep it out of the first-load bundle
 const PostureCheck = lazy(() => import('@/components/PostureCheck').then((m) => ({ default: m.PostureCheck })));
 import { PosturePage } from '@/components/PosturePage';
@@ -25,7 +26,7 @@ import { clearActiveWorkout, loadText, type Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page' | 'stretch' | 'ribs';
+type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page' | 'stretch' | 'ribs' | 'fascia' | 'roll';
 
 const ACTIVE_KEY = 'plateline.activeWorkout.v1';
 function loadActiveWorkout(): { current: string; short: boolean; startedAt: number } | null {
@@ -82,6 +83,9 @@ export default function App() {
   useReminders(profile, plan);
 
   const ribSteps = useMemo(buildRibFlare, []);
+  // the daily stretch and rib flare open from Train or from Stretch & fascia, and go back there
+  const [routineFrom, setRoutineFrom] = useState<'program' | 'fascia'>('program');
+  const rollSteps = useMemo(buildRoll, []);
 
   // daily stretch: same set all day, reshuffled on request
   const [shuffle, setShuffle] = useState(0);
@@ -103,7 +107,7 @@ export default function App() {
     moves: [...new Set(stretchSteps.map((s) => AREA[s.item.targets[0]!]))],
     doneToday: stretchDone,
     streak: stretchStreak,
-    onStart: () => setView('stretch'),
+    onStart: () => { setRoutineFrom('program'); setView('stretch'); },
     onShuffle: () => { haptic(10); setShuffle((n) => n + 1); },
   };
 
@@ -158,7 +162,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'ribs' || view === 'settings' || view === 'posture-page' ||
+    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'ribs' || view === 'fascia' || view === 'roll' || view === 'settings' || view === 'posture-page' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -190,6 +194,12 @@ export default function App() {
         fromPopRef.current = false;
       }
       else if (view === 'posture-page') setView(postureFrom);
+      else if (view === 'roll' || ((view === 'stretch' || view === 'ribs') && routineFrom === 'fascia')) {
+        setView('fascia');
+        window.history.pushState({ platelineSub: true }, ''); // the Fascia page is itself one step in
+        pushedRef.current = true;
+        fromPopRef.current = false;
+      }
       else if (view === 'stretch' || view === 'ribs') setView('program');
       else if (view === 'workout') {
         if (workoutBack.current?.()) { // still training: stay, and catch the next back press too
@@ -247,13 +257,18 @@ export default function App() {
         finishLabel="Done"
         onFinish={() => {
           updateProfile((p) => ({ stretchDays: p.stretchDays.includes(todayIso) ? p.stretchDays : [...p.stretchDays, todayIso].slice(-60) }));
-          setView('program');
+          setView(routineFrom);
         }}
-        onExit={() => setView('program')}
+        onExit={() => setView(routineFrom)}
       />
     );
   } else if (effectiveView === 'ribs') {
-    subView = <Mobility steps={ribSteps} label="Rib flare" finishScreen finishLabel="Done" onFinish={() => setView('program')} onExit={() => setView('program')} />;
+    subView = <Mobility steps={ribSteps} label="Rib flare" finishScreen finishLabel="Done" onFinish={() => setView(routineFrom)} onExit={() => setView(routineFrom)} />;
+  } else if (effectiveView === 'fascia') {
+    const from = (v: View) => () => { setRoutineFrom('fascia'); setView(v); };
+    subView = <FasciaPage stretch={stretchCard} rollMinutes={mobilityMinutes(rollSteps)} onBack={() => setView('program')} onStretch={from('stretch')} onRoll={() => setView('roll')} onRibFlare={from('ribs')} />;
+  } else if (effectiveView === 'roll') {
+    subView = <Mobility steps={rollSteps} label="Rolling" finishScreen finishLabel="Done" onFinish={() => setView('fascia')} onExit={() => setView('fascia')} />;
   } else if (effectiveView === 'posture') subView = <Suspense fallback={<div className="p-5"><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-4 h-40" /></div>}><PostureCheck onExit={() => setView('posture-page')} /></Suspense>;
 
   return (
@@ -280,7 +295,8 @@ export default function App() {
               swap={swap}
               sync={sync}
               stretch={stretchCard}
-              onRibFlare={() => setView('ribs')}
+              onRibFlare={() => { setRoutineFrom('program'); setView('ribs'); }}
+              onFascia={() => setView('fascia')}
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => openPosture('program') } : undefined}
             />
           </div>
