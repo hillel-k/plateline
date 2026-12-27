@@ -14,8 +14,8 @@ app says only what studies support.
 
 ## Plan
 
-1. **Fascia page and a 5-minute roll (built).** Plain explanation, then quads, hamstrings, glutes and upper back, using
-   a tennis ball and a rolling pin or bottle. The studies mostly used foam rollers, so expect similar or smaller effects.
+1. **Fascia page and a 5-minute roll (built).** Plain explanation, then quads, hamstrings, glutes, upper back and chest, all
+   with a ball. The chest massage is also in the warm-up rotation; it rests on a few community reports, not studies. The studies mostly used foam rollers, so expect similar or smaller effects.
 2. **3D figures for the rolling positions.** The roll routine is text cues only until then.
 3. **Spring work (tendons and elastic recoil).** Low pogo hops and skipping, 2 days a week, starting very small and
    only with no joint or tendon pain. This is tendon training; evidence that it changes fascia itself is limited, so
