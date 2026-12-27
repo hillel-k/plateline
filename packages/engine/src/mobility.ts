@@ -259,6 +259,19 @@ export function buildWarmup(turn: number): MobilityStep[] {
   return expand(items.sort((a, b) => order[a.pos] - order[b.pos]));
 }
 
+const roll = (id: string, name: string, seconds: number, sides: 1 | 2, area: MobilityItem['area'], cue: string): MobilityItem =>
+  ({ id, name, cue, seconds, sides, area, targets: [], pos: 'floor', evidence: 'weak-moderate' });
+
+/** Foam rolling, on demand from the Fascia page. See docs/FASCIA.md. */
+export const ROLL_ITEMS: MobilityItem[] = [
+  roll('roll_quads', 'Roll: front of thigh', 45, 2, 'hips', 'Face down, roller under one thigh. Roll slowly between hip and just above the knee. Firm but comfortable pressure.'),
+  roll('roll_hams', 'Roll: back of thigh', 45, 2, 'hips', 'Sit with the roller under one thigh, hands behind you. Roll slowly from the seat to just above the knee.'),
+  roll('roll_glutes', 'Roll: glutes', 30, 2, 'hips', 'Sit on the roller and lean toward one side. Roll slowly over the buttock, easing off any sharp or tingling spot.'),
+  roll('roll_upper_back', 'Roll: upper back', 60, 1, 'thoracic', 'Lie with the roller across your upper back, knees bent, head supported. Roll between shoulder blades and base of the neck, not the lower back.'),
+];
+
+export const buildRoll = (): MobilityStep[] => expand(ROLL_ITEMS);
+
 export const mobilityMinutes = (steps: MobilityStep[]) => Math.max(1, Math.round(steps.reduce((n, s) => n + s.seconds, 0) / 60));
 
 export interface ActiveMobilityPhase {

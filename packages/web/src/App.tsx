@@ -6,7 +6,8 @@ import { Progress } from '@/components/Progress';
 import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
 import { Mobility } from '@/components/Mobility';
-import { buildDailyStretch, buildRibFlare } from '@plateline/engine';
+import { FasciaPage } from '@/components/FasciaPage';
+import { buildDailyStretch, buildRibFlare, buildRoll, mobilityMinutes } from '@plateline/engine';
 // the posture check pulls in the pose model loader: keep it out of the first-load bundle
 const PostureCheck = lazy(() => import('@/components/PostureCheck').then((m) => ({ default: m.PostureCheck })));
 import { PosturePage } from '@/components/PosturePage';
@@ -25,7 +26,7 @@ import { clearActiveWorkout, loadText, type Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page' | 'stretch' | 'ribs';
+type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page' | 'stretch' | 'ribs' | 'fascia' | 'roll';
 
 const ACTIVE_KEY = 'plateline.activeWorkout.v1';
 function loadActiveWorkout(): { current: string; short: boolean; startedAt: number } | null {
@@ -82,6 +83,7 @@ export default function App() {
   useReminders(profile, plan);
 
   const ribSteps = useMemo(buildRibFlare, []);
+  const rollSteps = useMemo(buildRoll, []);
 
   // daily stretch: same set all day, reshuffled on request
   const [shuffle, setShuffle] = useState(0);
@@ -158,7 +160,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'ribs' || view === 'settings' || view === 'posture-page' ||
+    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'ribs' || view === 'fascia' || view === 'roll' || view === 'settings' || view === 'posture-page' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -190,6 +192,12 @@ export default function App() {
         fromPopRef.current = false;
       }
       else if (view === 'posture-page') setView(postureFrom);
+      else if (view === 'roll') {
+        setView('fascia');
+        window.history.pushState({ platelineSub: true }, ''); // the Fascia page is itself one step in
+        pushedRef.current = true;
+        fromPopRef.current = false;
+      }
       else if (view === 'stretch' || view === 'ribs') setView('program');
       else if (view === 'workout') {
         if (workoutBack.current?.()) { // still training: stay, and catch the next back press too
@@ -254,6 +262,10 @@ export default function App() {
     );
   } else if (effectiveView === 'ribs') {
     subView = <Mobility steps={ribSteps} label="Rib flare" finishScreen finishLabel="Done" onFinish={() => setView('program')} onExit={() => setView('program')} />;
+  } else if (effectiveView === 'fascia') {
+    subView = <FasciaPage minutes={mobilityMinutes(rollSteps)} onBack={() => setView('program')} onRoll={() => setView('roll')} />;
+  } else if (effectiveView === 'roll') {
+    subView = <Mobility steps={rollSteps} label="Foam roll" finishScreen finishLabel="Done" onFinish={() => setView('fascia')} onExit={() => setView('fascia')} />;
   } else if (effectiveView === 'posture') subView = <Suspense fallback={<div className="p-5"><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-4 h-40" /></div>}><PostureCheck onExit={() => setView('posture-page')} /></Suspense>;
 
   return (
@@ -281,6 +293,7 @@ export default function App() {
               sync={sync}
               stretch={stretchCard}
               onRibFlare={() => setView('ribs')}
+              onFascia={() => setView('fascia')}
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => openPosture('program') } : undefined}
             />
           </div>

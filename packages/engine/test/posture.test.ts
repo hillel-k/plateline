@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, buildRibFlare, buildWarmup, RIB_FLARE_ITEMS, mobilityPhaseAt, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
+import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, buildRibFlare, buildRoll, buildWarmup, RIB_FLARE_ITEMS, mobilityPhaseAt, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
 
 describe('posture emphasis', () => {
   const gym = PRESETS.bands_starter!;
@@ -138,6 +138,14 @@ describe('rotating warm-up', () => {
     expect(new Set([0, 1, 2].flatMap(ids))).toEqual(new Set(['chin_tuck', 'doorway_pec', 'thoracic_extension', 'wall_angel', 'hip_flexor', 'dead_bug', 'glute_bridge']));
     expect(ids(1)).not.toEqual(ids(0));
     expect(ids(3)).toEqual(ids(0));
+  });
+});
+
+describe('foam roll', () => {
+  it('does both legs and sides in about 5 minutes', () => {
+    const steps = buildRoll();
+    expect(steps).toHaveLength(7);
+    expect(steps.reduce((n, s) => n + s.seconds, 0)).toBe(300);
   });
 });
 
