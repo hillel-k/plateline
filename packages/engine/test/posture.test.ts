@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
+import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, buildRibFlare, RIB_FLARE_ITEMS, mobilityPhaseAt, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
 
 describe('posture emphasis', () => {
   const gym = PRESETS.bands_starter!;
@@ -100,6 +100,27 @@ describe('mobility routine', () => {
   });
   it('items have honest evidence labels and cues', () => {
     for (const i of MOBILITY_ITEMS) { expect(['weak', 'weak-moderate']).toContain(i.evidence); expect(i.cue.length).toBeGreaterThan(20); }
+  });
+});
+
+describe('rib flare routine', () => {
+  it('runs both drills twice, each after a setup step', () => {
+    expect(buildRibFlare().map((s) => s.item.id)).toEqual([
+      'rib_setup_child', 'rib_child_pose', 'rib_child_pose', 'rib_setup_seated', 'rib_seated_reach', 'rib_seated_reach',
+    ]);
+  });
+  it('gives 5 to 10 whole breaths per set, starting on the exhale', () => {
+    for (const s of buildRibFlare().filter((x) => x.item.phases)) {
+      const first = mobilityPhaseAt(s.item.phases, 0, s.seconds)!;
+      expect(first.phase.action).toMatch(/^Exhale/);
+      expect(first.totalCycles).toBeGreaterThanOrEqual(5);
+      expect(first.totalCycles).toBeLessThanOrEqual(10);
+      expect(s.seconds % 11).toBe(0);
+    }
+  });
+  it('stays out of the warm-up and daily stretch', () => {
+    const rib = new Set(RIB_FLARE_ITEMS.map((i) => i.id));
+    expect(MOBILITY_ITEMS.some((i) => rib.has(i.id))).toBe(false);
   });
 });
 

@@ -43,6 +43,8 @@ export interface IKFamily {
   props?: [Vec3, Vec3][];
   /** the first prop is a bar the hands hold */
   onBar?: boolean;
+  /** Breathing drills: seconds per cycle and the share of it spent going a → b (the rest returns), instead of an even 2.8 s rep. */
+  breath?: { seconds: number; out: number };
   label: [string, string];
 }
 
@@ -91,6 +93,23 @@ function rowPose(shoulderY: number): IKPose {
 const line = (y: number, z: number, half = 0.45): [Vec3, Vec3] => [[-half, y, z], [half, y, z]];
 /** A bench or box seen from the side: its top surface and two legs. */
 const bench = (y: number, z0: number, z1: number): [Vec3, Vec3][] => [[[0, y, z0], [0, y, z1]], [[0, 0, z0], [0, y, z0]], [[0, 0, z1], [0, y, z1]]];
+
+/** A pillow seen from the side, drawn either side of the body so it shows from the usual angles. */
+function pillow(y0: number, y1: number, z0: number, z1: number, half = 0.24): [Vec3, Vec3][] {
+  const corners = (x: number): Vec3[] => [[x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0]];
+  const l = corners(half), r = corners(-half);
+  return [0, 1, 2, 3].flatMap((i): [Vec3, Vec3][] => [[l[i]!, l[(i + 1) % 4]!], [r[i]!, r[(i + 1) % 4]!], [l[i]!, r[i]!]]);
+}
+
+/** Kneeling, hips rocked back to the heels, chest over a pillow, forearms reaching past the knees. `spine` rounds the back. */
+const childPose = (spine: number): IKPose =>
+  mirrored([0, 0.27, -0.19], [0.2, 0.05, 0.5], [0.5, -1, 0], { pitch: 1.36, spine, foot: [0.11, 0.08, -0.26], knee: [0.1, -0.3, 1] });
+
+/** Sitting with feet flat, folded a little over a pillow, arms reaching forward with soft elbows. */
+const seatedReach = (spine: number): IKPose =>
+  mirrored([0, 0.53, 0], [0.14, 0.86, 0.78], [0.4, -1, 0], { pitch: 0.55, spine, foot: [0.13, 0.08, 0.44], knee: [0.05, 1, 1] });
+
+const BREATH = { seconds: 11, out: 7 / 11 };
 
 /** Lying on the back with the head toward -z, knees bent and feet on the floor. */
 const supine = (hipY: number, hand: Side, elbow: Side, pitch = -FLAT): IKPose =>
@@ -254,6 +273,14 @@ export const IK_FAMILIES: Record<string, IKFamily> = {
     kind: 'ik', label: ['Hold', 'Low back down'], cam: [1.9, 0.5, 0.6],
     a: mirrored([0, 0.12, 0], [0.18, 0.34, -0.93], [0.5, 1, 0], { pitch: -FLAT, spine: 0.22, foot: [0.1, 0.34, 0.84], knee: [0.05, 1, 0] }),
     b: mirrored([0, 0.12, 0], [0.18, 0.38, -0.91], [0.5, 1, 0], { pitch: -FLAT, spine: 0.26, foot: [0.1, 0.38, 0.83], knee: [0.05, 1, 0] }),
+  },
+  ribchild: {
+    kind: 'ik', label: ['Inhale into your back', 'Exhale, ribs down'], cam: [1.9, 0.5, 0.5], breath: BREATH,
+    props: pillow(0.14, 0.25, -0.06, 0.2), a: childPose(0.05), b: childPose(0.17),
+  },
+  ribseated: {
+    kind: 'ik', label: ['Inhale into your back', 'Exhale, ribs down'], cam: [1.9, 0.35, 0.7], breath: BREATH,
+    props: [...bench(0.45, -0.2, 0.16), ...pillow(0.58, 0.7, 0.04, 0.24)], a: seatedReach(0.18), b: seatedReach(0.3),
   },
   squat: {
     kind: 'ik',
@@ -479,6 +506,8 @@ const MAP: Record<string, string[]> = {
   donkey: ['band_glute_kickback'],
   hamcurl: ['band_leg_curl'],
   // Mobility IDs
+  ribchild: ['rib_setup_child', 'rib_child_pose'],
+  ribseated: ['rib_setup_seated', 'rib_seated_reach'],
   catcow: ['cat_camel'],
   chintuck: ['chin_tuck'],
   openbook: ['open_book'],

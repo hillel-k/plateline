@@ -8,6 +8,8 @@ import { tts, useTtsMuted } from '@/lib/tts';
 import { useKeepScreenOn, useWakeLock } from '@/lib/wakeLock';
 import { clearWorkoutNotification, showWorkoutNotification, updateMediaSession } from '@/lib/workoutNotify';
 import { ExerciseVisual } from '@/components/ExerciseVisual';
+import { hasPose } from '@/components/PoseLazy';
+import { MEDIA_OF } from '@/lib/exerciseMedia';
 import { cn } from '@/lib/utils';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -267,12 +269,19 @@ export function Mobility({
             </div>
           )}
 
-          <div className="mt-3 [@media(max-height:600px)]:hidden">
-            <ExerciseVisual id={step.item.id} name={step.item.name} compact />
-          </div>
+          {(hasPose(step.item.id) || MEDIA_OF[step.item.id]) && (
+            <div className="mt-3 [@media(max-height:600px)]:hidden">
+              <ExerciseVisual id={step.item.id} name={step.item.name} compact />
+            </div>
+          )}
         </div>
 
-        <p className="mt-3 text-sm leading-relaxed [@media(max-height:600px)]:hidden">{step.item.cue}</p>
+        <p className={cn('mt-3 text-sm leading-relaxed', (hasPose(step.item.id) || MEDIA_OF[step.item.id]) && '[@media(max-height:600px)]:hidden')}>{step.item.cue}</p>
+        {step.item.video && (
+          <a href={step.item.video} target="_blank" rel="noreferrer" onClick={() => { if (running) pause(); }} className="mt-1 inline-block py-1 text-sm text-muted-foreground underline underline-offset-4">
+            Watch the demo (Conor Harris, YouTube)
+          </a>
+        )}
 
         <div className="mt-3 flex items-center justify-between gap-3 border-t py-3 text-sm text-muted-foreground">
           <span className="min-w-0 line-clamp-2">
