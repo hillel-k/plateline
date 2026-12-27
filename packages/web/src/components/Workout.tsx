@@ -7,7 +7,6 @@ import { EffortPicker, RepsStepper, rirToEffort } from '@/components/Bits';
 import { cn } from '@/lib/utils';
 import { ladderTable, lastTimeText, loadText, nextTime, useWorkout, type Run } from '@/lib/useWorkout';
 import type { DemoExercise } from '@/lib/demo';
-import { getProfile } from '@/lib/profile';
 import { soundCues } from '@/lib/sound';
 import { haptic } from '@/lib/haptics';
 import { tts, useTtsMuted } from '@/lib/tts';
@@ -22,6 +21,8 @@ import {
 } from '@/lib/workoutNotify';
 import { ExerciseSheet } from '@/components/ExerciseSheet';
 import { Mobility } from '@/components/Mobility';
+import { buildWarmup } from '@plateline/engine';
+import { getProfile } from '@/lib/profile';
 import { MuscleMap } from '@/components/MuscleMap';
 import { ExerciseVisual } from '@/components/ExerciseVisual';
 import type { SwapApi } from '@/lib/swap';
@@ -140,6 +141,8 @@ function FixPanel({ run, rx, onApply, onFree }: { run: Run; rx: Extract<Prescrip
 
 export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit, swap, startedAt, backRef }: { /** set while the workout is open: handles the phone's back button, true if the workout stays */ backRef?: { current: (() => boolean) | null }; name: string; defs: DemoExercise[]; sessionKey?: string; warmUp?: boolean; onSave?: (runs: Run[]) => void; onExit: (runs: Run[] | null) => void; swap?: SwapApi; startedAt?: number }) {
   const w = useWorkout(defs, sessionKey, warmUp);
+  // rotates with the number of days trained; fixed once the workout is open
+  const [warmUpSteps] = useState(() => buildWarmup(new Set(Object.values(getProfile().history).flat().map((h) => h.d)).size));
   const [sheet, setSheet] = useState(false);
   const origin = useRef<Record<number, string>>({});
   const { run, rx, done } = w;
@@ -304,7 +307,7 @@ export function Workout({ name, defs, sessionKey, warmUp = false, onSave, onExit
     );
   }
   if (!w.warmUpDone && !anyLogged) {
-    return <Mobility minutes={5} workoutName={name} onFinish={w.finishWarmUp} onSkip={w.finishWarmUp} onExit={() => onExit(null)} />;
+    return <Mobility steps={warmUpSteps} workoutName={name} onFinish={w.finishWarmUp} onSkip={w.finishWarmUp} onExit={() => onExit(null)} />;
   }
 
   const entry = run.lattice[Math.min(loadIdx, run.lattice.length - 1)]!;
