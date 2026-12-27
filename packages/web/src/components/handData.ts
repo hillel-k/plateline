@@ -16,14 +16,14 @@ const PALMS: Record<Exclude<Palm, 'neutral'>, string> = {
     'back_squat leg_press deadlift band_rdl db_rdl band_good_morning barbell_row band_bent_over_row',
   under: 'chin_up band_curl db_curl db_incline_curl rib_setup_seated rib_seated_reach',
   front: 'wall_angel band_wall_slide reverse_snow_angel doorway_pec prone_w_raise superman back_extension_floor prone_swimmer',
-  down: 'band_pull_apart band_face_pull suspension_face_pull band_w_pull band_lateral_raise db_lateral_raise band_reverse_fly db_reverse_fly db_chest_supported_reverse_fly',
+  down: 'fig_wall_sit_reach band_pull_apart band_face_pull suspension_face_pull band_w_pull band_lateral_raise db_lateral_raise band_reverse_fly db_reverse_fly db_chest_supported_reverse_fly',
   fly: 'band_chest_fly db_chest_fly',
 };
 
 /** Hands on the floor (or a bench or box), or open and straight. */
 const FLAT = 'push_up incline_push_up feet_elevated_push_up close_grip_push_up diamond_push_up archer_push_up scap_push_up pike_push_up elevated_pike_push_up ' +
   'side_plank_hip_raise rkc_plank bird_dog cat_camel band_glute_kickback glute_bridge banded_glute_bridge frog_pump single_leg_glute_bridge sliding_leg_curl db_leg_curl ' +
-  'reverse_crunch hollow_body_hold bicycle_crunch dead_bug prone_y_raise prone_t_raise prone_w_raise prone_swimmer prone_cobra superman back_extension_floor reverse_snow_angel rib_setup_child rib_child_pose fig_all_fours_ball fig_inchworm_reach';
+  'reverse_crunch hollow_body_hold bicycle_crunch dead_bug prone_y_raise prone_t_raise prone_w_raise prone_swimmer prone_cobra superman back_extension_floor reverse_snow_angel rib_setup_child rib_child_pose fig_all_fours_ball fig_inchworm_reach fig_wall_sit_reach';
 
 /** Exercises with a band or weight that the hands do not hold. */
 const EMPTY = 'band_leg_curl band_hip_thrust band_wall_slide';

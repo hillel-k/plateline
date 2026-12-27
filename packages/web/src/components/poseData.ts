@@ -19,6 +19,8 @@ export interface IKPose {
   hipRoll?: number;
   /** Additional spine pitch in radians (+ = flex forward, - = arch back). */
   spinePitch?: number;
+  /** Upper-body twist in radians (+ = chest turns toward +x). */
+  spineYaw?: number;
   /** World-space left & right hand targets. */
   handL: Vec3;
   handR: Vec3;
@@ -424,53 +426,62 @@ const still = (label: string): [string, string] => ['Inhale', `Exhale · ${label
 type Figure = Omit<IKFamily, 'kind'>;
 /** A breathing position: the same pose, with the back rounding a little on the exhale. */
 const breathing = (label: string, cam: Vec3, props: [Vec3, Vec3][], pose: (s: number) => IKPose, spine = 0): Figure =>
-  ({ label: still(label), cam, props, breath: SLOW, a: pose(spine), b: pose(spine + 0.1) });
+  ({ label: still(label), cam, props, breath: SLOW, a: pose(spine), b: pose(spine + 0.08) });
 const moving = (label: [string, string], cam: Vec3, props: [Vec3, Vec3][], a: IKPose, b: IKPose): Figure => ({ label, cam, props, a, b });
 
-const sideLegs: [Vec3, Vec3] = [[0, 0, 1], [0, 0, 1]];
-/** Lying on one side facing +z. `left` puts the left side down (head toward +x). */
-const onSide = (left: boolean, handL: Vec3, handR: Vec3, footL: Vec3, footR: Vec3, spine = 0): IKPose =>
-  joints([[0, 0.18, 0], handL, handR, footL, footR], { roll: left ? -FLAT : FLAT, spine, kneeL: sideLegs[0], kneeR: sideLegs[1], elbowL: [0, 0, 1], elbowR: [0, 0, 1] });
+/** The twelve edges of a box from its two opposite corners. */
+function box([x0, y0, z0]: Vec3, [x1, y1, z1]: Vec3): [Vec3, Vec3][] {
+  const ys = [y0, y1].flatMap((y): [Vec3, Vec3][] => [[[x0, y, z0], [x1, y, z0]], [[x1, y, z0], [x1, y, z1]], [[x1, y, z1], [x0, y, z1]], [[x0, y, z1], [x0, y, z0]]]);
+  return [...ys, ...[[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]): [Vec3, Vec3] => [[x!, y0, z!], [x!, y1, z!]])];
+}
+
+/** Lying on the left side facing +z, head toward +x: the top (right) limbs are drawn second in each pair. */
+const onLeft = (handL: Vec3, handR: Vec3, footL: Vec3, footR: Vec3, o: { spine?: number; twist?: number; elbowL?: Vec3; elbowR?: Vec3; kneeL?: Vec3; kneeR?: Vec3 } = {}): IKPose => ({
+  ...joints([[0, 0.18, 0], handL, handR, footL, footR], { roll: -FLAT, spine: o.spine, kneeL: o.kneeL ?? [0, 0, 1], kneeR: o.kneeR ?? [0, 0, 1], elbowL: o.elbowL ?? [0, 0, 1], elbowR: o.elbowR ?? [0, 1, 0] }),
+  spineYaw: o.twist ?? 0,
+});
 
 /**
  * General positions an imported routine can show by naming one (`figure` in its file). The names describe the position,
  * not any particular program.
  */
 export const FIGURES: Record<string, Figure> = {
-  wall_sit_reach: breathing('reach', [1.9, 0.4, 0.5], wall(-0.53), (s) => mirrored([0, 0.11, -0.36], [0.17, 0.56, 0.22], [0.4, -1, 0], { spine: s, foot: [0.12, 0.08, 0.2], knee: [0.05, 1, 0.3] }), 0.2),
-  side_lying_scissor: breathing('slide', [0.2, 1.3, 1.5], [...sideWall(0.55), ...ball([0.02, 0.2, 0.42], 0.1)],
-    (s) => onSide(false, [-0.2, 0.3, 0.2], [-0.72, 0.05, 0.12], [0.44, 0.3, 0.46], [0.44, 0.09, 0.46], s)),
-  all_fours_ball: breathing('push back', [1.9, 0.4, 0.3], [...wall(-0.76), ...ball([0, 0.48, -0.55], 0.2)],
-    (s) => mirrored([0, 0.51, -0.18], [0.2, 0.05, 0.32], [0.6, 0, -1], { pitch: 1.45, spine: s, foot: [0.11, 0.08, -0.62], knee: [0.05, -1, 0.6] })),
-  hemi_extension: moving(['Leg raised', 'Lower a little'], [1.9, 0.5, 0.3], [...bench(0.44, -0.85, 0.2), ...ball([0.12, 0.54, 0.24], 0.07)],
-    joints([[0, 0.55, 0], [0.07, 0.68, -0.14], [-0.07, 0.68, -0.14], [0.11, 1.38, 0.12], [-0.11, 0.22, 0.5]], { pitch: -FLAT, kneeL: [0.1, 0, 1], kneeR: [-0.1, 1, 0.5] }),
-    joints([[0, 0.55, 0], [0.07, 0.68, -0.14], [-0.07, 0.68, -0.14], [0.11, 1.28, 0.42], [-0.11, 0.22, 0.5]], { pitch: -FLAT, kneeL: [0.1, 0, 1], kneeR: [-0.1, 1, 0.5] })),
-  hooklying_band: breathing('knees out', [1.8, 0.8, 0.8], [...bench(0.18, 0.45, 0.72), [[-0.17, 0.47, 0.34], [0.17, 0.47, 0.34]]],
-    (s) => mirrored([0, 0.11, 0.1], [0.2, 0.2, 0.06], [1, 0, 0], { pitch: -FLAT, spine: s, foot: [0.13, 0.27, 0.56], knee: [0.3, 1, 0.1] })),
-  lat_stretch: breathing('hips back', [1.9, 0.3, 0.6], [post(0.2, 0.62, 1.7)],
-    (s) => joints([[0, 0.84, -0.22], [0.2, 1.08, 0.6], [-0.27, 0.72, 0.02], [0.12, 0.08, 0.12], [-0.12, 0.08, -0.3]], { pitch: 0.75, spine: s })),
-  seated_box_reach: breathing('elbows down', [1.9, 0.35, 0.5], [...bench(0.45, -0.22, 0.14), ...bench(0.76, 0.34, 0.7)],
-    (s) => mirrored([0, 0.53, 0], [0.14, 1.04, 0.57], [0.1, -1, 0], { pitch: 0.22, spine: s, foot: [0.13, 0.08, 0.44], knee: [0.05, 1, 1] }), 0.15),
-  kneeling_crossover: moving(['Reach one way', 'Sit and breathe'], [1.2, 0.5, 1.6], [],
-    joints([[0, 0.27, -0.1], [0.2, 0.78, 0.45], [-0.3, 0.5, -0.55], [0.11, 0.09, -0.22], [-0.11, 0.09, -0.22]], { kneeL: [0.05, -0.4, 1], kneeR: [-0.05, -0.4, 1], elbowR: [-1, 0, 0] }),
-    joints([[0, 0.27, -0.1], [0.5, 0.75, 0.3], [-0.45, 0.4, -0.42], [0.11, 0.09, -0.22], [-0.11, 0.09, -0.22]], { kneeL: [0.05, -0.4, 1], kneeR: [-0.05, -0.4, 1], elbowR: [-1, 0, 0] })),
-  ninety_ninety: breathing('hips lift', [1.9, 0.6, 0.5], [...wall(0.52), ...ball([0, 0.52, 0.02], 0.09)],
-    (s) => mirrored([0, 0.11, 0], [0.09, 0.25, -0.3], [1, 0, 0], { pitch: -FLAT, spine: s, foot: [0.14, 0.54, 0.43], knee: [0.05, 1, -0.3] })),
-  side_lying_leg_lift: breathing('hold', [0.2, 0.9, 1.9], bench(0.2, -0.95, -0.7).map(([a, b]): [Vec3, Vec3] => [[a[2], a[1], 0], [b[2], b[1], 0]]),
-    (s) => onSide(true, [0.75, 0.05, 0.14], [0.12, 0.34, 0.14], [-0.42, 0.08, 0.34], [-0.84, 0.28, 0], s)),
-  side_lying_reach: moving(['Arms long', 'Roll forward'], [0.3, 1.3, 1.6], ball([-0.12, 0.08, 0.36], 0.08),
-    onSide(true, [0.5, 0.06, 0.52], [0.5, 0.2, 0.52], [-0.85, 0.09, -0.06], [-0.36, 0.14, 0.44]),
-    onSide(true, [0.5, 0.06, 0.52], [0.36, 0.34, 0.54], [-0.85, 0.09, -0.06], [-0.4, 0.12, 0.42], 0.25)),
-  wall_stride: breathing('press the foot', [1.9, 0.6, 0.5], wall(0.6),
-    (s) => joints([[0, 0.11, 0.05], [0.08, 0.56, -0.12], [-0.08, 0.56, -0.12], [0.12, 0.48, 0.52], [-0.12, 0.5, 0.06]], { pitch: -FLAT, spine: s, kneeL: [0.1, 1, -0.2], kneeR: [-0.1, 1, -1], elbowL: [1, 0, 0], elbowR: [-1, 0, 0] })),
-  side_lying_knee: breathing('hold', [0.2, 1.3, 1.5], sideWall(-0.55),
-    (s) => onSide(true, [0.75, 0.05, 0.14], [0.12, 0.32, 0.18], [-0.44, 0.09, 0.46], [-0.44, 0.3, 0.46], s)),
-  inchworm_reach: moving(['Hips high', 'Reach to the leg'], [1.9, 0.4, 0.8], [],
-    mirrored([0, 0.82, -0.28], [0.23, 0.05, 0.34], [0.8, 0.2, -0.5], { pitch: 2.15, foot: [0.1, 0.08, -0.62], knee: [0.05, 0, 1] }),
-    { ...mirrored([0, 0.82, -0.28], [0.23, 0.05, 0.34], [0.8, 0.2, -0.5], { pitch: 2.15, foot: [0.1, 0.08, -0.62], knee: [0.05, 0, 1] }), handR: [0.06, 0.32, -0.28] }),
-  supported_lunge: moving(['Upright', 'Shift forward'], [1.9, 0.3, 0.8], [...bench(0.42, 0.2, 0.55), post(0.4, 0.2, 1.3)],
-    joints([[0, 0.62, -0.1], [0.4, 0.98, 0.2], [-0.27, 0.6, -0.08], [0.11, 0.5, 0.34], [-0.11, 0.1, -0.55]], { kneeR: [-0.05, -1, 0.6] }),
-    joints([[0, 0.6, 0.06], [0.4, 0.98, 0.22], [-0.27, 0.58, 0.08], [0.11, 0.5, 0.34], [-0.11, 0.1, -0.55]], { pitch: 0.12, kneeR: [-0.05, -1, 0.6] })),
+  wall_sit_reach: breathing('reach', [1, 0.3, 0.35], wall(-0.53),
+    (s) => mirrored([0, 0.11, -0.36], [0.2, 0.46, 0.36], [0.3, -1, 0], { spine: s, foot: [0.13, 0.08, 0.2], knee: [0.05, 1, 0.3] }), 0.22),
+  side_lying_scissor: breathing('slide', [1, 0.85, 0.12], [...sideWall(-0.56), ...ball([-0.02, 0.18, 0.43], 0.11)],
+    (s) => onLeft([0.72, 0.06, 0.12], [0.12, 0.2, 0.3], [-0.45, 0.1, 0.43], [-0.45, 0.34, 0.4], { spine: s, elbowL: [0, 0, 1], elbowR: [0.3, 1, 0] })),
+  all_fours_ball: breathing('push back', [1, 0.2, 0.18], [...wall(-0.78), ...ball([0, 0.42, -0.5], 0.27)],
+    (s) => mirrored([0, 0.51, -0.16], [0.21, 0.05, 0.34], [0.6, 0, -1], { pitch: 1.42, spine: s, foot: [0.11, 0.1, -0.62], knee: [0.05, -1, 0.6] })),
+  hemi_extension: moving(['Leg raised', 'Lower a little'], [1, 0.18, 0.02], [...bench(0.46, -0.85, 0.36), ...ball([-0.11, 0.55, 0.36], 0.085), ...ball([0.11, 0.55, 0.36], 0.085)],
+    joints([[0, 0.58, 0], [0.06, 0.73, -0.12], [-0.06, 0.73, -0.12], [0.11, 1.32, 0.38], [-0.11, 0.2, 0.55]], { pitch: -FLAT, kneeL: [0.1, 0.3, 1], kneeR: [-0.1, 1, 0.6], elbowL: [1, -0.3, 0], elbowR: [-1, -0.3, 0] }),
+    joints([[0, 0.58, 0], [0.06, 0.73, -0.12], [-0.06, 0.73, -0.12], [0.11, 1.16, 0.58], [-0.11, 0.2, 0.55]], { pitch: -FLAT, kneeL: [0.1, 0.3, 1], kneeR: [-0.1, 1, 0.6], elbowL: [1, -0.3, 0], elbowR: [-1, -0.3, 0] })),
+  hooklying_band: breathing('knees out', [-1, 0.4, 0.12], [...box([-0.26, 0, 0.46], [0.26, 0.17, 0.74]), [[-0.17, 0.47, 0.33], [0.17, 0.47, 0.33]]],
+    (s) => mirrored([0, 0.11, 0.1], [0.14, 0.22, 0.02], [1, 0.2, 0], { pitch: -FLAT, spine: s, foot: [0.12, 0.27, 0.57], knee: [0.12, 1, 0.1] })),
+  lat_stretch: breathing('hips back', [-1, 0.12, 0.12], [post(-0.18, 0.6, 1.75)],
+    (s) => joints([[0, 0.86, -0.18], [0.27, 0.78, 0.0], [-0.18, 1.24, 0.6], [0.12, 0.08, 0.14], [-0.12, 0.08, -0.26]], { pitch: 0.45, spine: s, elbowR: [-0.3, -1, 0] })),
+  seated_box_reach: breathing('elbows down', [1, 0.14, 0.14], [...bench(0.45, -0.22, 0.12), [[0, 0.45, -0.22], [0, 1.05, -0.26]], ...box([-0.32, 0, 0.23], [0.32, 0.76, 0.66])],
+    (s) => mirrored([0, 0.53, 0], [0.15, 1.04, 0.47], [0.1, -1, 0.5], { pitch: 0.06, spine: s, foot: [0.13, 0.08, 0.42], knee: [0.05, 1, 1] }), 0.1),
+  kneeling_crossover: moving(['Turn and reach', 'Sit and breathe'], [-1, 0.22, 0.2], [],
+    { ...joints([[0, 0.28, -0.1], [0.12, 0.77, 0.66], [-0.3, 0.2, -0.42], [0.11, 0.09, -0.22], [-0.11, 0.09, -0.22]], { kneeL: [0.05, -0.4, 1], kneeR: [-0.05, -0.4, 1], elbowL: [0, -1, 0], elbowR: [-1, 0, -0.3] }), spineYaw: -0.7 },
+    { ...joints([[0, 0.28, -0.1], [0.15, 0.72, 0.6], [-0.3, 0.22, -0.4], [0.11, 0.09, -0.22], [-0.11, 0.09, -0.22]], { spine: 0.08, kneeL: [0.05, -0.4, 1], kneeR: [-0.05, -0.4, 1], elbowL: [0, -1, 0], elbowR: [-1, 0, -0.3] }), spineYaw: -0.5 }),
+  ninety_ninety: breathing('hips lift', [0.06, 0.8, -1], [...wall(0.52), ...ball([0, 0.53, 0.04], 0.1)],
+    (s) => mirrored([0, 0.11, 0], [0.05, 0.27, -0.16], [1, 0, 0], { pitch: -FLAT, spine: s, foot: [0.17, 0.56, 0.43], knee: [0.02, 1, -0.3] })),
+  side_lying_leg_lift: breathing('hold', [0.12, 0.6, 1], [...box([-1.02, 0, -0.14], [-0.68, 0.2, 0.2]), ...box([0.62, 0, -0.08], [0.78, 0.09, 0.1]), ...box([0.08, 0, -0.08], [0.26, 0.07, 0.14])],
+    (s) => onLeft([0.72, 0.05, 0.48], [0.1, 0.38, 0.08], [-0.66, 0.08, 0.34], [-0.83, 0.3, 0.02], { spine: s, elbowL: [0, 0, 1], elbowR: [0.2, 1, 0] })),
+  side_lying_reach: moving(['Arms long', 'Roll forward'], [0.15, 0.42, 1], box([0.02, 0, 0.2], [0.26, 0.14, 0.4]),
+    onLeft([0.98, 0.05, 0.2], [0.76, 0.36, 0.2], [-0.86, 0.09, -0.06], [-0.46, 0.09, 0.42], { elbowL: [0, -1, 0], elbowR: [-0.6, 1, 0.3], kneeR: [0.3, 0, 1] }),
+    onLeft([0.98, 0.05, 0.2], [0.74, 0.22, 0.36], [-0.86, 0.09, -0.06], [-0.46, 0.09, 0.42], { spine: 0.15, twist: 0.2, elbowL: [0, -1, 0], elbowR: [-0.6, 1, 0.3], kneeR: [0.3, 0, 1] })),
+  wall_stride: breathing('press the foot', [-1, 0.55, -0.25], wall(0.6),
+    (s) => joints([[0, 0.11, 0.05], [0.07, 0.56, -0.08], [-0.07, 0.56, -0.08], [0.1, 0.5, 0.08], [-0.13, 0.5, 0.52]], { pitch: -FLAT, spine: s, kneeL: [0.1, 1, -1], kneeR: [-0.1, 1, -0.2], elbowL: [1, -0.3, 0], elbowR: [-1, -0.3, 0] })),
+  side_lying_knee: breathing('hold', [1, 0.8, 0.42], [...sideWall(-0.56), ...box([0.12, 0, -0.1], [0.3, 0.07, 0.14])],
+    (s) => onLeft([0.72, 0.06, 0.12], [0.08, 0.36, 0.06], [-0.45, 0.1, 0.43], [-0.45, 0.34, 0.4], { spine: s, elbowL: [0, 0, 1], elbowR: [0, 1, -0.4] })),
+  inchworm_reach: (() => {
+    const down = mirrored([0, 0.84, -0.26], [0.23, 0.05, 0.36], [0.8, 0.2, -0.5], { pitch: 2.3, foot: [0.13, 0.08, -0.62], knee: [0.05, 0, 1] });
+    return moving(['Reach to the leg', 'Both hands down'], [-1, 0.25, 0.35], [], { ...down, handR: [0.1, 0.22, -0.52] }, down);
+  })(),
+  supported_lunge: moving(['Upright', 'Shift forward'], [1, 0.25, 0.35], [...box([0.0, 0.34, 0.12], [0.24, 0.42, 0.72]), post(0.06, 0.16, 0.34), post(0.18, 0.68, 0.34), post(-0.24, 0.6, 1.55)],
+    joints([[0, 0.66, -0.12], [0.29, 0.52, -0.14], [-0.24, 1.08, 0.42], [0.12, 0.5, 0.3], [-0.11, 0.1, -0.62]], { kneeL: [0.15, 0.5, 1], kneeR: [-0.05, -1, 0.6], elbowR: [-0.3, -1, 0] }),
+    joints([[0, 0.63, 0.04], [0.29, 0.5, 0.02], [-0.24, 1.06, 0.48], [0.12, 0.5, 0.3], [-0.11, 0.1, -0.62]], { pitch: 0.08, kneeL: [0.15, 0.5, 1], kneeR: [-0.05, -1, 0.6], elbowR: [-0.3, -1, 0] })),
 };
 
 export const CLIP_FAMILIES: Record<string, { clip: string; cam?: Vec3; label: [string, string] }> = {

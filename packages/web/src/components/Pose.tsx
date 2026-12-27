@@ -326,7 +326,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           hips.rotation.set(lerp(a.hipPitch ?? 0, b.hipPitch ?? 0, k), 0, lerp(a.hipRoll ?? 0, b.hipRoll ?? 0, k));
         }
         if (spine) {
-          spine.rotation.set(lerp(a.spinePitch ?? 0, b.spinePitch ?? 0, k), 0, 0);
+          spine.rotation.set(lerp(a.spinePitch ?? 0, b.spinePitch ?? 0, k), lerp(a.spineYaw ?? 0, b.spineYaw ?? 0, k), 0);
         }
         model.updateMatrixWorld(true);
 
