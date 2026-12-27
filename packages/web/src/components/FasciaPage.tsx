@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Sparkles, Waves, Wind } from 'lucide-react';
+import { ChevronDown, ChevronRight, Sparkles, Waves, Wind } from 'lucide-react';
 import { MOBILITY_ITEMS, RIB_FLARE_ITEMS, ROLL_ITEMS, type MobilityItem } from '@plateline/engine';
 import { ExerciseVisual } from '@/components/ExerciseVisual';
 import { hasPose } from '@/components/PoseLazy';
@@ -26,10 +26,9 @@ function Start({ icon: Icon, name, detail, onClick }: { icon: typeof Waves; name
 }
 
 /** Stretch and fascia: routines to start, then every move. Evidence and sources are in docs/FASCIA.md. */
-export function FasciaPage({ stretch, rollMinutes, onBack, onStretch, onRoll, onRibFlare }: {
+export function FasciaPage({ stretch, rollMinutes, onStretch, onRoll, onRibFlare }: {
   stretch: { minutes: number; moves: string[] };
   rollMinutes: number;
-  onBack: () => void;
   onStretch: () => void;
   onRoll: () => void;
   onRibFlare: () => void;
@@ -38,8 +37,7 @@ export function FasciaPage({ stretch, rollMinutes, onBack, onStretch, onRoll, on
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="flex h-full flex-col">
-      <header className="flex shrink-0 items-center gap-1 px-3 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <button onClick={onBack} aria-label="Back" className="p-2 text-muted-foreground"><ChevronLeft className="size-5" /></button>
+      <header className="shrink-0 px-5 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <h1 className="text-2xl font-bold tracking-tight">Stretch &amp; fascia</h1>
       </header>
       <main className="flex-1 overflow-y-auto px-5 pb-6">

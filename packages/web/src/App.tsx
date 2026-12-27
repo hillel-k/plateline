@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChartNoAxesColumn, Dumbbell } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumn, Dumbbell, Sparkles } from 'lucide-react';
 import { Program } from '@/components/Program';
 import { Exercises } from '@/components/Exercises';
 import { Progress } from '@/components/Progress';
@@ -48,11 +48,12 @@ function saveActiveWorkout(v: { current: string; short: boolean; startedAt: numb
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
   const tabs: [View, string, typeof Dumbbell][] = [
     ['program', 'Train', Dumbbell],
+    ['fascia', 'Stretch', Sparkles],
     ['progress', 'Progress', ChartNoAxesColumn],
     ['exercises', 'Exercises', BookOpen],
   ];
   return (
-    <nav className="relative z-10 grid shrink-0 grid-cols-3 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
+    <nav className="relative z-10 grid shrink-0 grid-cols-4 border-t bg-background pb-[max(0.25rem,env(safe-area-inset-bottom))] text-center text-sm">
       {tabs.map(([v, label, Icon]) => (
         <button key={v} onClick={() => { haptic(10); go(v); }} aria-current={view === v ? 'page' : undefined} className={cn('flex flex-col items-center gap-1 py-2.5 text-xs transition-colors', view === v ? 'font-semibold' : 'text-muted-foreground')}>
           <Icon className={cn('size-5 transition-transform', view === v && 'scale-110')} strokeWidth={view === v ? 2.25 : 1.75} />
@@ -162,7 +163,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'ribs' || view === 'fascia' || view === 'roll' || view === 'settings' || view === 'posture-page' ||
+    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'ribs' || view === 'roll' || view === 'settings' || view === 'posture-page' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -196,9 +197,6 @@ export default function App() {
       else if (view === 'posture-page') setView(postureFrom);
       else if (view === 'roll' || ((view === 'stretch' || view === 'ribs') && routineFrom === 'fascia')) {
         setView('fascia');
-        window.history.pushState({ platelineSub: true }, ''); // the Fascia page is itself one step in
-        pushedRef.current = true;
-        fromPopRef.current = false;
       }
       else if (view === 'stretch' || view === 'ribs') setView('program');
       else if (view === 'workout') {
@@ -217,11 +215,13 @@ export default function App() {
 
   const activeWorkoutDef = view === 'workout' && current ? plan.workouts.find((x) => x.id === current) : undefined;
   const effectiveView: View = view === 'workout' && !activeWorkoutDef ? 'program' : view;
-  const showTabs = profile.onboarded && !sync.gate && (effectiveView === 'program' || effectiveView === 'exercises' || effectiveView === 'progress');
+  const showTabs = profile.onboarded && !sync.gate && (effectiveView === 'program' || effectiveView === 'exercises' || effectiveView === 'progress' || effectiveView === 'fascia');
   const goTab = (v: View) => {
     if (v === 'exercises') setSelectedExercise(null);
     setView(v);
   };
+
+  const openRoutine = (v: 'stretch' | 'ribs') => { setRoutineFrom('fascia'); setView(v); };
 
   if (sync.gate) {
     return (
@@ -264,9 +264,6 @@ export default function App() {
     );
   } else if (effectiveView === 'ribs') {
     subView = <Mobility steps={ribSteps} label="Rib flare" finishScreen finishLabel="Done" onFinish={() => setView(routineFrom)} onExit={() => setView(routineFrom)} />;
-  } else if (effectiveView === 'fascia') {
-    const from = (v: View) => () => { setRoutineFrom('fascia'); setView(v); };
-    subView = <FasciaPage stretch={stretchCard} rollMinutes={mobilityMinutes(rollSteps)} onBack={() => setView('program')} onStretch={from('stretch')} onRoll={() => setView('roll')} onRibFlare={from('ribs')} />;
   } else if (effectiveView === 'roll') {
     subView = <Mobility steps={rollSteps} label="Rolling" finishScreen finishLabel="Done" onFinish={() => setView('fascia')} onExit={() => setView('fascia')} />;
   } else if (effectiveView === 'posture') subView = <Suspense fallback={<div className="p-5"><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-4 h-40" /></div>}><PostureCheck onExit={() => setView('posture-page')} /></Suspense>;
@@ -296,7 +293,6 @@ export default function App() {
               sync={sync}
               stretch={stretchCard}
               onRibFlare={() => { setRoutineFrom('program'); setView('ribs'); }}
-              onFascia={() => setView('fascia')}
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => openPosture('program') } : undefined}
             />
           </div>
@@ -306,6 +302,10 @@ export default function App() {
           <div className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', effectiveView !== 'progress' && 'hidden')}>
             <Progress plan={plan} profile={profile} onPosture={() => openPosture('progress')} />
           </div>
+          {/* mounted only while shown, so an open 3D guide doesn't keep running behind another tab */}
+          {effectiveView === 'fascia' && (
+            <FasciaPage stretch={stretchCard} rollMinutes={mobilityMinutes(rollSteps)} onStretch={() => openRoutine('stretch')} onRoll={() => setView('roll')} onRibFlare={() => openRoutine('ribs')} />
+          )}
         </div>
       )}
       {showTabs && <TabBar view={effectiveView} go={goTab} />}
