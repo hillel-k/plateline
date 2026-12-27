@@ -10,6 +10,8 @@
 
 export type Vec3 = [number, number, number];
 
+export type Aim = [Vec3, Vec3];
+
 export interface IKPose {
   /** World-space hip position (rest = [0, 0.95, 0]). */
   hipPos: Vec3;
@@ -21,6 +23,12 @@ export interface IKPose {
   spinePitch?: number;
   /** Upper-body twist in radians (+ = chest turns toward +x). */
   spineYaw?: number;
+  /** Which way a foot points: [toes, sole], in world space. Without it the foot follows the shin. */
+  footDirL?: Aim;
+  footDirR?: Aim;
+  /** Which way a hand points: [fingers, palm], in world space. Without it the rig picks from the grip. */
+  handDirL?: Aim;
+  handDirR?: Aim;
   /** World-space left & right hand targets. */
   handL: Vec3;
   handR: Vec3;
@@ -483,6 +491,44 @@ export const FIGURES: Record<string, Figure> = {
     joints([[0, 0.66, -0.12], [0.29, 0.52, -0.14], [-0.24, 1.08, 0.42], [0.12, 0.5, 0.3], [-0.11, 0.1, -0.62]], { kneeL: [0.15, 0.5, 1], kneeR: [-0.05, -1, 0.6], elbowR: [-0.3, -1, 0] }),
     joints([[0, 0.63, 0.04], [0.29, 0.5, 0.02], [-0.24, 1.06, 0.48], [0.12, 0.5, 0.3], [-0.11, 0.1, -0.62]], { pitch: 0.08, kneeL: [0.15, 0.5, 1], kneeR: [-0.05, -1, 0.6], elbowR: [-0.3, -1, 0] })),
 };
+
+type Dirs = [footL?: Aim, footR?: Aim, handL?: Aim, handR?: Aim];
+const FLOOR_FOOT: Aim = [[0, 0, 1], [0, -1, 0]];
+/** Sole flat on a wall beyond the feet of someone on their back. */
+const ON_WALL: Aim = [[0, 1, 0], [0, 0, 1]];
+/** Sole flat on a wall past the feet of someone lying on their side. */
+const SIDE_WALL: Aim = [[0, 0, 1], [-1, 0, 0]];
+const TOES_DOWN: Aim = [[0, -1, 0], [0, 0, -1]];
+const DOWN: Vec3 = [0, -1, 0];
+const UP: Vec3 = [0, 1, 0];
+const bellyL: Aim = [[-1, 0, 0.1], DOWN];
+const bellyR: Aim = [[1, 0, 0.1], DOWN];
+const floorHand: Aim = [[0, 0, 1], DOWN];
+const underHead: Aim = [[0, 0, -1], UP];
+const onHip: Aim = [[-0.3, -0.2, 1], DOWN];
+const FIGURE_DIRS: Record<string, Dirs> = {
+  wall_sit_reach: [FLOOR_FOOT, FLOOR_FOOT, floorHand, floorHand],
+  side_lying_scissor: [SIDE_WALL, SIDE_WALL, underHead, [[-0.3, -1, 0], [0, 0, -1]]],
+  all_fours_ball: [TOES_DOWN, TOES_DOWN, floorHand, floorHand],
+  hemi_extension: [[[0, 0.4, -0.9], [0, 0.9, 0.4]], [[0, -0.2, 1], DOWN], bellyL, bellyR],
+  hooklying_band: [FLOOR_FOOT, FLOOR_FOOT, bellyL, bellyR],
+  lat_stretch: [FLOOR_FOOT, FLOOR_FOOT, [[0, -1, 0], [-1, 0, 0]], [[0, 0, 1], [1, 0, 0]]],
+  seated_box_reach: [FLOOR_FOOT, FLOOR_FOOT, [[0, 1, 0], [0, 0, -1]], [[0, 1, 0], [0, 0, -1]]],
+  kneeling_crossover: [[[0, 0, -1], UP], [[0, 0, -1], UP], [[0, 0, 1], DOWN], [[0, -1, -0.2], [1, 0, 0]]],
+  ninety_ninety: [ON_WALL, ON_WALL, bellyL, bellyR],
+  side_lying_leg_lift: [SIDE_WALL, [[0, -0.3, 1], [-1, 0, 0]], [[0, 0, 1], UP], onHip],
+  side_lying_reach: [SIDE_WALL, SIDE_WALL, [[1, 0, 0], UP], [[1, 0, -0.5], DOWN]],
+  wall_stride: [ON_WALL, ON_WALL, [[-1, 0, 0.3], [0, 0, 1]], [[1, 0, 0.3], [0, 0, 1]]],
+  side_lying_knee: [SIDE_WALL, SIDE_WALL, underHead, onHip],
+  inchworm_reach: [FLOOR_FOOT, FLOOR_FOOT, floorHand, floorHand],
+  supported_lunge: [FLOOR_FOOT, TOES_DOWN, [[0, -1, 0], [-1, 0, 0]], [[0, 0, 1], [1, 0, 0]]],
+};
+for (const [name, [footDirL, footDirR, handDirL, handDirR]] of Object.entries(FIGURE_DIRS)) {
+  const f = FIGURES[name]!;
+  for (const pose of [f.a, f.b]) Object.assign(pose, { footDirL, footDirR, handDirL, handDirR });
+}
+// the reaching hand turns back toward the feet
+FIGURES.inchworm_reach!.a = { ...FIGURES.inchworm_reach!.a, handDirR: [[0.2, -0.3, -1], DOWN] };
 
 export const CLIP_FAMILIES: Record<string, { clip: string; cam?: Vec3; label: [string, string] }> = {
   bridge: { clip: 'glute-bridge', cam: [1.8, 0.45, 1.0], label: ['Lie down', 'Hips up'] },

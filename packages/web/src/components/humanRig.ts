@@ -391,9 +391,13 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
         turnWorld(collar, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1).applyQuaternion(torso), sign * lift));
 
         // where the palm should face, and the fingers point
-        const resting = hand.shape === 'flat' && from('hand').y < hand.support + 0.2;
+        const aim = src.get(`hand${side}`)!.userData.aim as [number[], number[]] | undefined;
+        const resting = !aim && hand.shape === 'flat' && from('hand').y < hand.support + 0.2;
         let fingers = along.clone(), palm: THREE.Vector3;
-        if (resting) {
+        if (aim) {
+          fingers = new THREE.Vector3().fromArray(aim[0]).normalize();
+          palm = square(new THREE.Vector3().fromArray(aim[1]), fingers);
+        } else if (resting) {
           // bearing weight the fingers point toward the head, lying at rest they follow the forearm
           const head = new THREE.Vector3(0, 1, 0).applyQuaternion(torso);
           fingers = (Math.abs(along.y) > 0.6 ? head : along.clone()).setY(0);
@@ -433,7 +437,7 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
         const now = bone.getWorldQuaternion(new THREE.Quaternion());
         const f = g.fingers.clone().applyQuaternion(now);
         turnWorld(bone, new THREE.Quaternion().setFromUnitVectors(f, fingers));
-        if (resting) {
+        if (resting || aim) {
           const p = square(g.palm.clone().applyQuaternion(bone.getWorldQuaternion(_q)), fingers);
           const down = square(palm, fingers);
           turnWorld(bone, new THREE.Quaternion().setFromAxisAngle(fingers, Math.atan2(new THREE.Vector3().crossVectors(p, down).dot(fingers), p.dot(down))));

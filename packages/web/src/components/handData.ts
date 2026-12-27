@@ -23,7 +23,7 @@ const PALMS: Record<Exclude<Palm, 'neutral'>, string> = {
 /** Hands on the floor (or a bench or box), or open and straight. */
 const FLAT = 'push_up incline_push_up feet_elevated_push_up close_grip_push_up diamond_push_up archer_push_up scap_push_up pike_push_up elevated_pike_push_up ' +
   'side_plank_hip_raise rkc_plank bird_dog cat_camel band_glute_kickback glute_bridge banded_glute_bridge frog_pump single_leg_glute_bridge sliding_leg_curl db_leg_curl ' +
-  'reverse_crunch hollow_body_hold bicycle_crunch dead_bug prone_y_raise prone_t_raise prone_w_raise prone_swimmer prone_cobra superman back_extension_floor reverse_snow_angel rib_setup_child rib_child_pose fig_all_fours_ball fig_inchworm_reach fig_wall_sit_reach';
+  'reverse_crunch hollow_body_hold bicycle_crunch dead_bug prone_y_raise prone_t_raise prone_w_raise prone_swimmer prone_cobra superman back_extension_floor reverse_snow_angel rib_setup_child rib_child_pose fig_all_fours_ball fig_inchworm_reach fig_wall_sit_reach fig_hemi_extension fig_hooklying_band fig_ninety_ninety fig_seated_box_reach';
 
 /** Exercises with a band or weight that the hands do not hold. */
 const EMPTY = 'band_leg_curl band_hip_thrust band_wall_slide';

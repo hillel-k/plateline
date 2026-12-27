@@ -106,7 +106,7 @@ const _b = new THREE.Vector3();
 export function flattenFeet(bones: Map<string, THREE.Bone>) {
   for (const s of ['L', 'R']) {
     const foot = bones.get(`foot${s}`), knee = bones.get(`knee${s}`);
-    if (!foot || !knee || !foot.parent) continue;
+    if (!foot || !knee || !foot.parent || foot.userData.aimed) continue;
     foot.getWorldPosition(_a);
     knee.getWorldPosition(_b);
     const shinUp = Math.abs(_b.y - _a.y) / Math.max(0.01, _b.distanceTo(_a));
