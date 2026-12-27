@@ -13,6 +13,8 @@ export interface CustomMove {
   sets: number;
   /** seconds out and in, for breathing drills */
   breath?: [number, number];
+  /** name of a built-in 3D position to show */
+  figure?: string;
   /** https link to a demonstration */
   video?: string;
 }
@@ -28,6 +30,7 @@ function parseMove(raw: unknown): CustomMove | null {
   if (!name) return null;
   const b = m.breath;
   const video = text(m.video, 300);
+  const figure = text(m.figure, 40);
   return {
     name,
     cue: text(m.cue, 600),
@@ -35,6 +38,7 @@ function parseMove(raw: unknown): CustomMove | null {
     sides: m.sides === 2 ? 2 : 1,
     sets: int(m.sets, 1, 10, 1),
     ...(Array.isArray(b) && b.length === 2 ? { breath: [int(b[0], 1, 30, 5), int(b[1], 1, 30, 5)] as [number, number] } : {}),
+    ...(/^[a-z0-9_]+$/.test(figure) ? { figure } : {}),
     ...(video.startsWith('https://') ? { video } : {}),
   };
 }
@@ -55,7 +59,7 @@ export function parseRoutines(raw: unknown): CustomRoutine[] {
 export function buildCustom(routine: CustomRoutine): MobilityStep[] {
   return routine.moves.flatMap((m, n) => {
     const item: MobilityItem = {
-      id: `custom:${routine.id}:${n}`, name: m.name, cue: m.cue, seconds: m.seconds, sides: m.sides,
+      id: m.figure ? `fig_${m.figure}` : `custom:${routine.id}:${n}`, name: m.name, cue: m.cue, seconds: m.seconds, sides: m.sides,
       area: 'thoracic', targets: [], pos: 'floor', evidence: 'weak', video: m.video,
       phases: m.breath && [{ action: 'Exhale', seconds: m.breath[0], kind: 'work' }, { action: 'Inhale', seconds: m.breath[1], kind: 'rest' }],
     };

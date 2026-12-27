@@ -7,7 +7,7 @@ import { createHuman, loadHuman } from '@/components/humanRig';
 import { handSpec } from '@/components/handData';
 import { buildBody, flattenFeet, type MuscleLoad } from '@/components/bodyRig';
 import { cn } from '@/lib/utils';
-import { POSE_OF, hasPose, type Vec3, type IKPose, type IKFamily, type ClipEntry, type PoseSpec, IK_FAMILIES, CLIP_FAMILIES, BAND_OF, BAND_NOTE } from '@/components/poseData';
+import { type Aim, POSE_OF, hasPose, type Vec3, type IKPose, type IKFamily, type ClipEntry, type PoseSpec, IK_FAMILIES, CLIP_FAMILIES, BAND_OF, BAND_NOTE } from '@/components/poseData';
 
 
 type Viewpoint = '3/4' | 'side' | 'front' | 'top';
@@ -305,12 +305,24 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         span(t0!, hL, aL); span(t1!, hR, aR);
       };
 
+      /** Turn a foot so its toes and sole face the given ways. */
+      const aimFoot = (foot: THREE.Bone, a: Aim, b: Aim, k: number) => {
+        const toe = new THREE.Vector3(...lerpV3(a[0], b[0], k)).normalize();
+        const up = new THREE.Vector3(...lerpV3(a[1], b[1], k)).negate();
+        up.addScaledVector(toe, -up.dot(toe)).normalize();
+        const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, toe), up, toe));
+        foot.parent!.updateWorldMatrix(true, false);
+        foot.quaternion.copy(foot.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+        foot.userData.aimed = true;
+      };
       const applyIK = (k: number) => {
         if (!model || spec.kind !== 'ik') return;
         bones.forEach((bn, nm) => {
           const r = rest.get(nm)!;
           bn.quaternion.copy(r.q);
           bn.position.copy(r.p);
+          delete bn.userData.aim;
+          delete bn.userData.aimed;
         });
 
         // with a halfway pose the motion runs a → m → b, so hands can follow an arc
@@ -326,7 +338,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           hips.rotation.set(lerp(a.hipPitch ?? 0, b.hipPitch ?? 0, k), 0, lerp(a.hipRoll ?? 0, b.hipRoll ?? 0, k));
         }
         if (spine) {
-          spine.rotation.set(lerp(a.spinePitch ?? 0, b.spinePitch ?? 0, k), 0, 0);
+          spine.rotation.set(lerp(a.spinePitch ?? 0, b.spinePitch ?? 0, k), lerp(a.spineYaw ?? 0, b.spineYaw ?? 0, k), 0);
         }
         model.updateMatrixWorld(true);
 
@@ -339,6 +351,12 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           solveTwoBoneIK(armR, elbowR, handR, lerpV3(a.handR, b.handR, k), lerpV3(a.elbowPoleR, b.elbowPoleR, k));
         }
 
+        const aimHand = (hand: THREE.Bone | undefined, x?: Aim, y?: Aim) => {
+          if (hand && x && y) hand.userData.aim = [lerpV3(x[0], y[0], k), lerpV3(x[1], y[1], k)];
+        };
+        aimHand(handL, a.handDirL, b.handDirL);
+        aimHand(handR, a.handDirR, b.handDirR);
+
         if (a.footL && b.footL && a.footR && b.footR) {
           const legL = bones.get('legL'), kneeL = bones.get('kneeL'), footL = bones.get('footL');
           const legR = bones.get('legR'), kneeR = bones.get('kneeR'), footR = bones.get('footR');
@@ -348,6 +366,8 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
           if (legR && kneeR && footR) {
             solveTwoBoneIK(legR, kneeR, footR, lerpV3(a.footR, b.footR, k), lerpV3(a.kneePoleR ?? [-0.2, 0.1, 1], b.kneePoleR ?? [-0.2, 0.1, 1], k));
           }
+          if (footL && a.footDirL && b.footDirL) aimFoot(footL, a.footDirL, b.footDirL, k);
+          if (footR && a.footDirR && b.footDirR) aimFoot(footR, a.footDirR, b.footDirR, k);
         }
       };
 
