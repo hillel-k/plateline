@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChartNoAxesColumn, Dumbbell, Sparkles } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumn, Dumbbell } from 'lucide-react';
+import { StretchIcon } from '@/components/StretchIcon';
 import { Program } from '@/components/Program';
 import { Exercises } from '@/components/Exercises';
 import { Progress } from '@/components/Progress';
@@ -48,7 +49,7 @@ function saveActiveWorkout(v: { current: string; short: boolean; startedAt: numb
 function TabBar({ view, go }: { view: View; go: (v: View) => void }) {
   const tabs: [View, string, typeof Dumbbell][] = [
     ['program', 'Train', Dumbbell],
-    ['fascia', 'Stretch', Sparkles],
+    ['fascia', 'Stretch', StretchIcon],
     ['progress', 'Progress', ChartNoAxesColumn],
     ['exercises', 'Exercises', BookOpen],
   ];
