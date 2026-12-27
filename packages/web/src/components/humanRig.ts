@@ -258,6 +258,11 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
     const upper = between(`upper_arm${side}`, `forearm${side}`), fore = between(`forearm${side}`, `hand${side}`);
     return [side, { upper, fore, upperHinge: square(HINGE, upper), foreHinge: square(HINGE, fore) }];
   }));
+  const legRest = new Map(grip.map(({ side }) => {
+    const upper = between(`thigh${side}`, `shin${side}`), lower = between(`shin${side}`, `foot${side}`);
+    const hinge = new THREE.Vector3(1, 0, 0);
+    return [side, { upper, lower, upperHinge: square(hinge, upper), lowerHinge: square(hinge, lower) }];
+  }));
   // rest of the wrist, to tell how far the hand has turned from the forearm, and of the collarbones
   const wristRest = new Map(grip.map(({ side }) => [side, tb.get(`hand${side}`)!.quaternion.clone()]));
   const collarRest = new Map(grip.map(({ side }) => [side, tb.get(`shoulder${side}`)!.quaternion.clone()]));
@@ -347,6 +352,34 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
     return out.copy(worldPos(tb.get(`hand${side}`)!)).lerp(knuckle, 0.7);
   }
 
+  /**
+   * Which way the two bones of a limb must point for this body's own end joint to land on the source rig's, bending the
+   * same way. The body's limbs differ a little in length and placement from the source's, so copying directions alone
+   * leaves hands and feet short of what they should touch.
+   */
+  function reach(bones: [string, string, string], from: [string, string, string]) {
+    const [a, b, c] = bones.map((n) => worldPos(tb.get(n)!)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const [root0, mid, end] = from.map((n) => worldPos(src.get(n)!)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+    const l1 = a.distanceTo(b), l2 = b.distanceTo(c);
+    const dir = end.clone().sub(a);
+    const d = THREE.MathUtils.clamp(dir.length(), Math.abs(l1 - l2) + 0.005, l1 + l2 - 0.001);
+    dir.normalize();
+    const bend = square(mid.clone().sub(root0.clone().add(end).multiplyScalar(0.5)), dir);
+    const cos = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    const first = dir.clone().multiplyScalar(cos).addScaledVector(bend, Math.sqrt(1 - cos * cos)).normalize();
+    const second = a.clone().addScaledVector(dir, d).sub(a.clone().addScaledVector(first, l1)).normalize();
+    return { first, second, hinge: new THREE.Vector3().crossVectors(bend, first).normalize() };
+  }
+
+  /** keep the pelvis where the source rig's hips are */
+  function seat() {
+    root.updateMatrixWorld(true);
+    const want = _v.copy(worldPos(src.get('legL')!)).add(worldPos(src.get('legR')!)).multiplyScalar(0.5);
+    const have = _w.copy(worldPos(tb.get('thighL')!)).add(worldPos(tb.get('thighR')!)).multiplyScalar(0.5);
+    root.position.add(want.sub(have));
+    root.updateMatrixWorld(true);
+  }
+
   return {
     root,
     /** world position of one of the human's bones, for things that attach to it (the band) */
@@ -368,6 +401,7 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
         const target = sq.multiply(restS.get(s)!.clone().invert()).multiply(restT.get(t)!);
         setWorld(tb.get(t)!, target.clone());
       }
+      seat(); // limbs that must reach something are solved from where this body's shoulders and hips are
       // Arms: the elbow only hinges, and the wrist only turns as far as a forearm can, so no joint is ever twisted
       // the wrong way round, whatever roll the source rig happens to have.
       for (const g of grip) {
@@ -389,9 +423,14 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
         const raised = upper.clone().applyQuaternion(untorso).angleTo(new THREE.Vector3(0, -1, 0));
         const lift = Math.min(0.3, Math.max(0, (raised - 1.2) * 0.2)); // the collarbone rises with a high arm
         turnWorld(collar, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1).applyQuaternion(torso), sign * lift));
+        const aim = src.get(`hand${side}`)!.userData.aim as [number[], number[]] | undefined;
+        if (aim) { // a pose that says where its hands go: put them exactly there
+          const solved = reach([`upper_arm${side}`, `forearm${side}`, `hand${side}`], [`arm${side}`, `elbow${side}`, `hand${side}`]);
+          upper.copy(solved.first);
+          along.copy(solved.second);
+        }
 
         // where the palm should face, and the fingers point
-        const aim = src.get(`hand${side}`)!.userData.aim as [number[], number[]] | undefined;
         const resting = !aim && hand.shape === 'flat' && from('hand').y < hand.support + 0.2;
         let fingers = along.clone(), palm: THREE.Vector3;
         if (aim) {
@@ -443,12 +482,19 @@ export function createHuman(tpl: Template, src: Map<string, THREE.Bone>, dark: b
           turnWorld(bone, new THREE.Quaternion().setFromAxisAngle(fingers, Math.atan2(new THREE.Vector3().crossVectors(p, down).dot(fingers), p.dot(down))));
         }
       }
-      // keep the pelvis where the source rig's hips are
-      root.updateMatrixWorld(true);
-      const want = _v.copy(wp(src.get('legL')!)).add(wp(src.get('legR')!)).multiplyScalar(0.5);
-      const have = _w.copy(wp(tb.get('thighL')!)).add(wp(tb.get('thighR')!)).multiplyScalar(0.5);
-      root.position.add(want.sub(have));
-      root.updateMatrixWorld(true);
+      // Legs that must reach something (a wall, a step, the floor) are solved the same way, the foot keeping its angle.
+      seat();
+      for (const { side } of grip) {
+        if (!src.get(`foot${side}`)!.userData.aimed) continue;
+        const foot = tb.get(`foot${side}`)!;
+        const angle = foot.getWorldQuaternion(new THREE.Quaternion());
+        const rest = legRest.get(side)!;
+        const { first, second, hinge } = reach([`thigh${side}`, `shin${side}`, `foot${side}`], [`leg${side}`, `knee${side}`, `foot${side}`]);
+        setWorld(tb.get(`thigh${side}`)!, frameTurn(rest.upper, rest.upperHinge, first, square(hinge, first)).multiply(restT.get(`thigh${side}`)!));
+        setWorld(tb.get(`shin${side}`)!, frameTurn(rest.lower, rest.lowerHinge, second, square(hinge, second)).multiply(restT.get(`shin${side}`)!));
+        setWorld(foot, angle);
+      }
+      seat();
       if (bar) { // hanging from, or pulling to, a fixed bar: the hands stay on it and the body follows
         const held = holdPoint('L', new THREE.Vector3()).add(holdPoint('R', new THREE.Vector3())).multiplyScalar(0.5);
         root.position.x += bar.x - held.x;
