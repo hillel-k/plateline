@@ -351,16 +351,19 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         }
       };
 
+      const breath = spec.kind === 'ik' ? spec.breath : undefined;
+      const period = breath?.seconds ?? 2.8;
+      const turn = breath?.out ?? 0.5;
+
       const applyFrame = (tSec: number) => {
         if (spec.kind === 'clip' && mixer) {
           mixer.setTime(tSec);
         } else {
-          const t = (tSec / 2.8) % 1;
-          const k = ease(t < 0.5 ? t * 2 : (1 - t) * 2);
-          applyIK(k);
+          const t = (tSec / period) % 1;
+          applyIK(ease(t < turn ? t / turn : (1 - t) / (1 - turn)));
         }
         flattenFeet(bones);
-        bodyTick(spec.kind === 'clip' ? (tSec % clipDur) / clipDur : (tSec / 2.8) % 1);
+        bodyTick(spec.kind === 'clip' ? (tSec % clipDur) / clipDur : (tSec / period) % 1);
         syncLines();
       };
 
@@ -368,7 +371,7 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
       const computePoseBox = () => {
         const box = new THREE.Box3();
         const v = new THREE.Vector3();
-        const dur = spec.kind === 'clip' ? clipDur : 2.8;
+        const dur = spec.kind === 'clip' ? clipDur : period;
         for (let i = 0; i < 8; i++) {
           applyFrame((dur * i) / 8);
           model!.updateMatrixWorld(true);
@@ -427,8 +430,9 @@ export function Pose({ id, compact = false }: { id: string; compact?: boolean })
         const elapsedSec = (now - start) / 1000;
         applyFrame(elapsedSec);
         renderer.render(scene, cam);
-        const frac = spec.kind === 'clip' ? (elapsedSec % clipDur) / clipDur : ((elapsedSec / 2.8) % 1);
-        setPhase(frac < 0.25 || frac >= 0.75 ? 0 : 1);
+        const frac = spec.kind === 'clip' ? (elapsedSec % clipDur) / clipDur : ((elapsedSec / period) % 1);
+        // a breathing drill names the whole exhale and inhale; a rep names whichever end the figure is nearer
+        setPhase(breath ? (frac < turn ? 1 : 0) : frac < 0.25 || frac >= 0.75 ? 0 : 1);
         raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
@@ -507,7 +511,7 @@ export function ExerciseAnimationStage({ id, name }: { id: string; name: string 
   const [view, setView] = useState<Viewpoint>('3/4');
 
   if (hasPose(id)) {
-    return <Pose id={id} compact />;
+    return <Pose key={id} id={id} compact />;
   }
 
   return (

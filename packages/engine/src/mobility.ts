@@ -33,6 +33,8 @@ export interface MobilityItem {
   /** Lower = earlier in a short routine. */
   rank?: number;
   evidence: 'weak' | 'weak-moderate';
+  /** link to someone else's demonstration of the move */
+  video?: string;
 }
 
 export const MOBILITY_ITEMS: MobilityItem[] = [
@@ -195,6 +197,35 @@ export function buildDailyStretch(seed: number, minutes = 5): MobilityStep[] {
   chosen.sort((a, b) => POS_ORDER[a.pos] - POS_ORDER[b.pos]);
   return expand(chosen);
 }
+
+/** Long soft mouth exhale, then a quiet nose inhale. */
+const RIB_BREATH: MobilityPhase[] = [
+  { action: 'Exhale through mouth', seconds: 7, kind: 'work' },
+  { action: 'Inhale through nose', seconds: 4, kind: 'rest' },
+];
+const ribSetup = (id: string, name: string, cue: string): MobilityItem =>
+  ({ id, name, cue, seconds: 20, sides: 1, area: 'thoracic', targets: ['apt'], pos: 'floor', evidence: 'weak' });
+/** 2 sets of 6 breaths. */
+const ribBreathing = (id: string, name: string, cue: string): MobilityItem =>
+  ({ id, name, cue, seconds: 66, sides: 1, rounds: 2, area: 'thoracic', targets: ['apt'], pos: 'floor', phases: RIB_BREATH, evidence: 'weak' });
+
+/**
+ * Breathing drills for flared lower ribs, after Conor Harris's method, in our own wording. Done on demand, so they are
+ * kept out of MOBILITY_ITEMS (the warm-up and daily stretch pool).
+ */
+const demo = (at: number) => `https://www.youtube.com/watch?v=EXr2mM-diEI&t=${at}s`;
+
+const RIB_FLARE_MOVES: MobilityItem[] = [
+  ribSetup('rib_setup_child', "Set up: child's pose", 'Fold a pillow in half and put it under your lowest ribs and belly. Rock your hips back toward your heels, with a foam roller between them if that is more comfortable.'),
+  ribBreathing('rib_child_pose', "Child's pose breathing", 'Head neutral, elbows near your knees (or wider with hands joined). Exhale softly to lower your ribs and feel your side abs. Keep a little of that tension and inhale quietly into your back, neck relaxed.'),
+  ribSetup('rib_setup_seated', 'Set up: seated reach', 'Sit with feet flat (on a step if needed), knees and hips about 90 degrees. Wedge a folded pillow between your lowest ribs and thighs.'),
+  ribBreathing('rib_seated_reach', 'Seated forward reach', 'Reach forward, elbows bent, palms facing you, head between your hands. Stay slightly folded with even weight on both sit bones. Do not sit up or arch as you inhale.'),
+];
+
+/** Each move links to the part of the video that shows it. */
+export const RIB_FLARE_ITEMS: MobilityItem[] = RIB_FLARE_MOVES.map((i) => ({ ...i, video: demo(i.id.includes('child') ? 220 : 342) }));
+
+export const buildRibFlare = (): MobilityStep[] => expand(RIB_FLARE_ITEMS);
 
 export const mobilityMinutes = (steps: MobilityStep[]) => Math.max(1, Math.round(steps.reduce((n, s) => n + s.seconds, 0) / 60));
 
