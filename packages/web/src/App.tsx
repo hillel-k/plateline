@@ -265,7 +265,7 @@ export default function App() {
   } else if (effectiveView === 'fascia') {
     subView = <FasciaPage minutes={mobilityMinutes(rollSteps)} onBack={() => setView('program')} onRoll={() => setView('roll')} />;
   } else if (effectiveView === 'roll') {
-    subView = <Mobility steps={rollSteps} label="Foam roll" finishScreen finishLabel="Done" onFinish={() => setView('fascia')} onExit={() => setView('fascia')} />;
+    subView = <Mobility steps={rollSteps} label="Rolling" finishScreen finishLabel="Done" onFinish={() => setView('fascia')} onExit={() => setView('fascia')} />;
   } else if (effectiveView === 'posture') subView = <Suspense fallback={<div className="p-5"><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-4 h-40" /></div>}><PostureCheck onExit={() => setView('posture-page')} /></Suspense>;
 
   return (

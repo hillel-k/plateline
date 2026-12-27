@@ -141,7 +141,7 @@ describe('rotating warm-up', () => {
   });
 });
 
-describe('foam roll', () => {
+describe('rolling routine', () => {
   it('does both legs and sides in about 5 minutes', () => {
     const steps = buildRoll();
     expect(steps).toHaveLength(7);

@@ -376,7 +376,7 @@ export function Program({ onFascia, onRibFlare, plan, profile, days, onStart, on
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold tracking-tight">Fascia</div>
-                <div className="mt-0.5 truncate text-xs text-muted-foreground">Foam rolling and what it can do</div>
+                <div className="mt-0.5 truncate text-xs text-muted-foreground">Self-massage and what it can do</div>
               </div>
               <ChevronRight className="size-4 text-muted-foreground" />
             </button>

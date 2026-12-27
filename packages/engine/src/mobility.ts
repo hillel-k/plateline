@@ -216,7 +216,7 @@ const ribBreathing = (id: string, name: string, cue: string): MobilityItem =>
 const demo = (at: number) => `https://www.youtube.com/watch?v=EXr2mM-diEI&t=${at}s`;
 
 const RIB_FLARE_MOVES: MobilityItem[] = [
-  ribSetup('rib_setup_child', "Set up: child's pose", 'Fold a pillow in half and put it under your lowest ribs and belly. Rock your hips back toward your heels, with a foam roller between them if that is more comfortable.'),
+  ribSetup('rib_setup_child', "Set up: child's pose", 'Fold a pillow in half and put it under your lowest ribs and belly. Rock your hips back toward your heels, with a cushion between them if that is more comfortable.'),
   ribBreathing('rib_child_pose', "Child's pose breathing", 'Head neutral, elbows near your knees (or wider with hands joined). Exhale softly to lower your ribs and feel your side abs. Keep a little of that tension and inhale quietly into your back, neck relaxed.'),
   ribSetup('rib_setup_seated', 'Set up: seated reach', 'Sit with feet flat (on a step if needed), knees and hips about 90 degrees. Wedge a folded pillow between your lowest ribs and thighs.'),
   ribBreathing('rib_seated_reach', 'Seated forward reach', 'Reach forward, elbows bent, palms facing you, head between your hands. Stay slightly folded with even weight on both sit bones. Do not sit up or arch as you inhale.'),
@@ -262,12 +262,12 @@ export function buildWarmup(turn: number): MobilityStep[] {
 const roll = (id: string, name: string, seconds: number, sides: 1 | 2, area: MobilityItem['area'], cue: string): MobilityItem =>
   ({ id, name, cue, seconds, sides, area, targets: [], pos: 'floor', evidence: 'weak-moderate' });
 
-/** Foam rolling, on demand from the Fascia page. See docs/FASCIA.md. */
+/** Rolling with household things (no foam roller needed), on demand from the Fascia page. See docs/FASCIA.md. */
 export const ROLL_ITEMS: MobilityItem[] = [
-  roll('roll_quads', 'Roll: front of thigh', 45, 2, 'hips', 'Face down, roller under one thigh. Roll slowly between hip and just above the knee. Firm but comfortable pressure.'),
-  roll('roll_hams', 'Roll: back of thigh', 45, 2, 'hips', 'Sit with the roller under one thigh, hands behind you. Roll slowly from the seat to just above the knee.'),
-  roll('roll_glutes', 'Roll: glutes', 30, 2, 'hips', 'Sit on the roller and lean toward one side. Roll slowly over the buttock, easing off any sharp or tingling spot.'),
-  roll('roll_upper_back', 'Roll: upper back', 60, 1, 'thoracic', 'Lie with the roller across your upper back, knees bent, head supported. Roll between shoulder blades and base of the neck, not the lower back.'),
+  roll('roll_quads', 'Roll: front of thigh', 45, 2, 'hips', 'Sit on a chair. Using a rolling pin or a firm, full bottle, roll slowly along the top of one thigh, from the hip to just above the knee.'),
+  roll('roll_hams', 'Roll: back of thigh', 45, 2, 'hips', 'Sit on a hard chair with a tennis ball under one thigh. Move the ball to a new spot every few seconds, staying clear of the back of the knee.'),
+  { ...roll('roll_glutes', 'Roll: glutes', 30, 2, 'hips', 'Stand side-on to a wall with a tennis ball between your buttock and the wall. Move slowly in small circles, easing off any sharp or tingling spot.'), pos: 'stand' },
+  { ...roll('roll_upper_back', 'Roll: upper back', 60, 1, 'thoracic', 'Back to a wall with a tennis ball beside your spine, between the shoulder blades. Bend and straighten your knees to roll. Swap sides halfway. Stay off the spine and lower back.'), pos: 'stand' },
 ];
 
 export const buildRoll = (): MobilityStep[] => expand(ROLL_ITEMS);

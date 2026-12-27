@@ -14,11 +14,13 @@ export function FasciaPage({ minutes, onBack, onRoll }: { minutes: number; onBac
         <button onClick={onRoll} className="mt-4 flex w-full items-center gap-3.5 rounded-xl border bg-card p-4 text-left active:bg-muted/50">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted"><Waves className="size-5 text-foreground" /></div>
           <div className="min-w-0 flex-1">
-            <div className="text-sm font-semibold tracking-tight">Foam roll</div>
+            <div className="text-sm font-semibold tracking-tight">Self-massage roll</div>
             <div className="mt-0.5 text-xs text-muted-foreground">{minutes} min · Quads · Hamstrings · Glutes · Upper back</div>
           </div>
           <ChevronRight className="size-4 text-muted-foreground" />
         </button>
+
+        <p className="mt-2 text-xs text-muted-foreground">You need a tennis ball, and a rolling pin or a firm water bottle.</p>
 
         <h2 className="mt-6 text-sm text-muted-foreground">What rolling can do</h2>
         <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
