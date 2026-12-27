@@ -8,7 +8,7 @@ import { Settings } from '@/components/Settings';
 import { Workout } from '@/components/Workout';
 import { Mobility } from '@/components/Mobility';
 import { FasciaPage } from '@/components/FasciaPage';
-import { buildDailyStretch, buildRibFlare, buildRoll, mobilityMinutes } from '@plateline/engine';
+import { buildDailyStretch, buildRibFlare, buildRoll, buildCustom, mobilityMinutes } from '@plateline/engine';
 // the posture check pulls in the pose model loader: keep it out of the first-load bundle
 const PostureCheck = lazy(() => import('@/components/PostureCheck').then((m) => ({ default: m.PostureCheck })));
 import { PosturePage } from '@/components/PosturePage';
@@ -27,7 +27,7 @@ import { clearActiveWorkout, loadText, type Run } from '@/lib/useWorkout';
 import type { SwapApi } from '@/lib/swap';
 import { cn } from '@/lib/utils';
 
-type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page' | 'stretch' | 'ribs' | 'fascia' | 'roll';
+type View = 'gym' | 'program' | 'exercises' | 'progress' | 'settings' | 'workout' | 'posture' | 'posture-page' | 'stretch' | 'ribs' | 'fascia' | 'roll' | 'custom';
 
 const ACTIVE_KEY = 'plateline.activeWorkout.v1';
 function loadActiveWorkout(): { current: string; short: boolean; startedAt: number } | null {
@@ -88,6 +88,9 @@ export default function App() {
   // the daily stretch and rib flare open from Train or from Stretch & fascia, and go back there
   const [routineFrom, setRoutineFrom] = useState<'program' | 'fascia'>('program');
   const rollSteps = useMemo(buildRoll, []);
+  const [routineId, setRoutineId] = useState('');
+  const customRoutine = profile.routines.find((r) => r.id === routineId);
+  const customSteps = useMemo(() => (customRoutine ? buildCustom(customRoutine) : []), [customRoutine]);
 
   // daily stretch: same set all day, reshuffled on request
   const [shuffle, setShuffle] = useState(0);
@@ -164,7 +167,7 @@ export default function App() {
 
   // Android back-button / edge-swipe navigation for sub-views & detail pages
   const isPushed = profile.onboarded && !sync.gate && (
-    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'ribs' || view === 'roll' || view === 'settings' || view === 'posture-page' ||
+    view === 'gym' || view === 'workout' || view === 'posture' || view === 'stretch' || view === 'ribs' || view === 'roll' || view === 'custom' || view === 'settings' || view === 'posture-page' ||
     (view === 'exercises' && selectedExercise !== null)
   );
   const pushedRef = useRef(false);
@@ -196,7 +199,7 @@ export default function App() {
         fromPopRef.current = false;
       }
       else if (view === 'posture-page') setView(postureFrom);
-      else if (view === 'roll' || ((view === 'stretch' || view === 'ribs') && routineFrom === 'fascia')) {
+      else if (view === 'roll' || view === 'custom' || ((view === 'stretch' || view === 'ribs') && routineFrom === 'fascia')) {
         setView('fascia');
       }
       else if (view === 'stretch' || view === 'ribs') setView('program');
@@ -267,6 +270,8 @@ export default function App() {
     subView = <Mobility steps={ribSteps} label="Rib flare" finishScreen finishLabel="Done" onFinish={() => setView(routineFrom)} onExit={() => setView(routineFrom)} />;
   } else if (effectiveView === 'roll') {
     subView = <Mobility steps={rollSteps} label="Rolling" finishScreen finishLabel="Done" onFinish={() => setView('fascia')} onExit={() => setView('fascia')} />;
+  } else if (effectiveView === 'custom' && customSteps.length) {
+    subView = <Mobility steps={customSteps} label="Routine" finishScreen finishLabel="Done" onFinish={() => setView('fascia')} onExit={() => setView('fascia')} />;
   } else if (effectiveView === 'posture') subView = <Suspense fallback={<div className="p-5"><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-4 h-40" /></div>}><PostureCheck onExit={() => setView('posture-page')} /></Suspense>;
 
   return (
@@ -305,7 +310,7 @@ export default function App() {
           </div>
           {/* mounted only while shown, so an open 3D guide doesn't keep running behind another tab */}
           {effectiveView === 'fascia' && (
-            <FasciaPage stretch={stretchCard} rollMinutes={mobilityMinutes(rollSteps)} onStretch={() => openRoutine('stretch')} onRoll={() => setView('roll')} onRibFlare={() => openRoutine('ribs')} />
+            <FasciaPage stretch={stretchCard} rollMinutes={mobilityMinutes(rollSteps)} onStretch={() => openRoutine('stretch')} onRoll={() => setView('roll')} onRibFlare={() => openRoutine('ribs')} routines={profile.routines} onRoutine={(id) => { setRoutineId(id); setView('custom'); }} />
           )}
         </div>
       )}

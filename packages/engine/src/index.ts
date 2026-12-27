@@ -14,6 +14,7 @@ export * from './presets';
 export * from './baseline';
 export * from './generate';
 export * from './mobility';
+export * from './routines';
 export * from './swap';
 export * from './postureCheck';
 export * from './postureTrend';
