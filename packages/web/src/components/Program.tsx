@@ -1,6 +1,6 @@
 import { SyncBadge } from '@/components/SyncBadge';
 import type { SyncApi } from '@/lib/sync';
-import { Check, ChevronLeft, ChevronRight, Clock, ListChecks, PersonStanding, Settings as SettingsIcon, Shuffle, Sparkles, TrendingUp, Waves, Wind, Zap } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clock, ListChecks, PersonStanding, Settings as SettingsIcon, Shuffle, Sparkles, TrendingUp, Wind, Zap } from 'lucide-react';
 import { MuscleMap } from '@/components/MuscleMap';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer';
@@ -65,7 +65,7 @@ function WorkoutDetail({ w, plan, swap, onStart, doneToday }: { w: PlanWorkout; 
   );
 }
 
-export function Program({ onFascia, onRibFlare, plan, profile, days, onStart, onProgress, onPosture, onSettings, swap, sync, stretch }: { onFascia?: () => void; onRibFlare?: () => void; stretch?: StretchCard; plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onProgress: () => void; onPosture?: () => void; onSettings: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
+export function Program({ onRibFlare, plan, profile, days, onStart, onProgress, onPosture, onSettings, swap, sync, stretch }: { onRibFlare?: () => void; stretch?: StretchCard; plan: Plan; profile?: Profile; days: number; onStart: (id: string, short?: boolean) => void; onProgress: () => void; onPosture?: () => void; onSettings: () => void; swap?: SwapApi; posture?: PostureProp; sync?: Pick<SyncApi, 'user' | 'status' | 'error'> }) {
   const { block, cycle, next, workouts } = plan;
   const c = block[cycle - 1]!;
   const { today, doneToday, sessions, scheduled } = plan;
@@ -362,21 +362,6 @@ export function Program({ onFascia, onRibFlare, plan, profile, days, onStart, on
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold tracking-tight">Rib flare breathing</div>
                 <div className="mt-0.5 truncate text-xs text-muted-foreground">5 min · Child&apos;s pose · Seated reach</div>
-              </div>
-              <ChevronRight className="size-4 text-muted-foreground" />
-            </button>
-          </section>
-        )}
-
-        {onFascia && (
-          <section className="animate-rise mt-3" style={{ ["--i" as string]: 7 }} aria-label="Stretch and fascia">
-            <button onClick={onFascia} className="flex w-full items-center gap-3.5 rounded-xl border bg-card p-4 text-left active:bg-muted/50">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-                <Waves className="size-5 text-foreground" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold tracking-tight">Stretch &amp; fascia</div>
-                <div className="mt-0.5 truncate text-xs text-muted-foreground">Routines and all exercises</div>
               </div>
               <ChevronRight className="size-4 text-muted-foreground" />
             </button>
