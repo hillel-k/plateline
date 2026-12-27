@@ -1,3 +1,4 @@
+import { parseRoutines } from '@plateline/engine';
 import type { Profile } from './profile';
 
 /** Combines two copies of one profile that each changed since they last agreed, so no logged work is lost. */
@@ -41,6 +42,19 @@ export function mergeProfiles(newer: Profile, older: Profile): Profile {
     routines: union(newer.routines ?? [], older.routines ?? [], (r) => r.id),
     stretchDays: union(newer.stretchDays, older.stretchDays, String).sort().slice(-60),
   };
+}
+
+/** Adds the server's default routines when that file is new to this account; null when there is nothing to do. */
+export function withDefaults(p: Pick<Profile, 'routines' | 'defaultRoutines'>, raw: unknown): Pick<Profile, 'routines' | 'defaultRoutines'> | null {
+  const incoming = parseRoutines(raw);
+  if (!incoming.length) return null;
+  const text = JSON.stringify(incoming);
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = (Math.imul(hash, 31) + text.charCodeAt(i)) | 0;
+  const version = `${text.length}:${hash >>> 0}`;
+  if (version === p.defaultRoutines) return null;
+  const ids = new Set(incoming.map((r) => r.id));
+  return { routines: [...p.routines.filter((r) => !ids.has(r.id)), ...incoming], defaultRoutines: version };
 }
 
 export interface SyncMark { user: string; at: number }

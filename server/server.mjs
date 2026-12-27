@@ -139,6 +139,12 @@ async function api(req, res, url) {
       } catch { fail(ip); return json(res, 401, { error: 'Passkey sign-in failed' }); }
     }
   }
+  // Routines the owner keeps on their own server (DATA/routines.json), for signed-in users only: never in the app itself.
+  if (url.pathname === '/api/routines' && req.method === 'GET') {
+    if (!verify((req.headers.authorization ?? '').replace(/^Bearer /, ''))) return json(res, 401, { error: 'Sign in again' });
+    try { return json(res, 200, JSON.parse(fs.readFileSync(path.join(DATA, 'routines.json'), 'utf8'))); }
+    catch { return json(res, 200, null); }
+  }
   if (url.pathname === '/api/data') {
     const user = verify((req.headers.authorization ?? '').replace(/^Bearer /, ''));
     if (!user) return json(res, 401, { error: 'Sign in again' });

@@ -96,6 +96,8 @@ export interface Profile {
   stretchDays: string[];
   /** routines imported from a file; private to this account */
   routines: CustomRoutine[];
+  /** which version of the server's default routines was last added, so a removed one stays removed */
+  defaultRoutines: string;
   /** workout reminder notification at a set time on training days */
   reminders: { on: boolean; time: string };
 }
@@ -124,6 +126,7 @@ export const DEFAULT_PROFILE: Profile = {
   postureWeekly: true,
   stretchDays: [],
   routines: [],
+  defaultRoutines: '',
   reminders: { on: false, time: '18:00' },
 };
 

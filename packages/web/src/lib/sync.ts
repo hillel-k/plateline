@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getProfile, migrateProfile, onProfileChange, replaceProfile, type Profile } from './profile';
-import { mergeProfiles, syncStep, type SyncMark } from './merge';
+import { updateProfile, getProfile, migrateProfile, onProfileChange, replaceProfile, type Profile } from './profile';
+import { withDefaults, mergeProfiles, syncStep, type SyncMark } from './merge';
 
 const AUTH = 'plateline.auth';
 const AT = 'plateline.at';
@@ -79,6 +79,9 @@ export function useSync(): SyncApi {
         write(MARK, JSON.stringify({ user, at }));
       }
       setStatus('saved');
+      // outside the applying guard, so anything added is saved to the account like any other change
+      const added = withDefaults(getProfile(), await call('/api/routines', token).catch(() => null));
+      if (added) updateProfile(added);
     } catch (e) {
       if ((e as { status?: number }).status === 401) { writeAuth({ skipped: true }); setAuth({ skipped: true }); setError('Signed out. Sign in again to keep saving.'); }
       else setStatus('waiting for connection');

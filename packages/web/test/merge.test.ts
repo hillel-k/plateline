@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeProfiles, syncStep } from '../src/lib/merge';
+import { mergeProfiles, syncStep, withDefaults } from '../src/lib/merge';
 import type { Profile } from '../src/lib/profile';
 
 const base = { onboarded: true, exp: null, maxReps: {}, week: 0, completed: [], doneOn: {}, history: {}, states: {}, strength: {}, recent: [], postureChecks: [], stretchDays: [] } as unknown as Profile;
@@ -32,5 +32,15 @@ describe('choosing a sync step', () => {
     expect(syncStep({ ...o, user: 'b' })).toBe('pull');
     expect(syncStep({ ...o, onboarded: false, localAt: 11 })).toBe('push');
     expect(syncStep({ ...o, user: 'b', remoteAt: null })).toBe('push');
+  });
+});
+
+describe('default routines from the server', () => {
+  const file = { routines: [{ id: 'a', name: 'A', moves: [{ name: 'x' }] }] };
+  it('adds a new file once, and leaves a removed routine removed', () => {
+    const added = withDefaults({ routines: [], defaultRoutines: '' }, file)!;
+    expect(added.routines.map((r) => r.id)).toEqual(['a']);
+    expect(withDefaults({ ...added, routines: [] }, file)).toBeNull();
+    expect(withDefaults({ routines: [], defaultRoutines: '' }, null)).toBeNull();
   });
 });

@@ -54,3 +54,9 @@ Settings, Export saves a JSON file of everything (numbers only, no photos). Ther
 5. Optional: put Cloudflare Access (one-time email code) in front of the hostname. Set the session length to the maximum, otherwise the installed app will show a Cloudflare page when the session expires. The manifest link already sends credentials so installing keeps working behind Access.
 
 What the server does: scrypt password hashing, 10 failed sign-ins per 15 minutes per address, signed 90-day tokens, strict CSP, HSTS over https, no third-party requests. Data lives in `/DATA/AppData/plateline/data`: back that folder up.
+
+## Default routines
+
+To have your own routines appear without importing them on each device, save the routine file as
+`/DATA/AppData/plateline/data/routines.json` (the data folder). Signed-in users get them the next time the app
+syncs. The file stays on your server: don't commit a program you bought to the repository.
