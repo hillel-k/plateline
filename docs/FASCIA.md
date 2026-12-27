@@ -14,7 +14,7 @@ app says only what studies support.
 
 ## Plan
 
-1. **Fascia page and a 5-minute roll (built).** Plain explanation, then quads, hamstrings, glutes, upper back and chest, all
+1. **Stretch and fascia page and a 5-minute roll (built).** Plain explanation, then quads, hamstrings, glutes, upper back and chest, all
    with a ball. The chest massage is also in the warm-up rotation; it rests on a few community reports, not studies. The studies mostly used foam rollers, so expect similar or smaller effects.
 2. **3D figures for the rolling positions.** The roll routine is text cues only until then.
 3. **Spring work (tendons and elastic recoil).** Low pogo hops and skipping, 2 days a week, starting very small and

@@ -83,6 +83,8 @@ export default function App() {
   useReminders(profile, plan);
 
   const ribSteps = useMemo(buildRibFlare, []);
+  // the daily stretch and rib flare open from Train or from Stretch & fascia, and go back there
+  const [routineFrom, setRoutineFrom] = useState<'program' | 'fascia'>('program');
   const rollSteps = useMemo(buildRoll, []);
 
   // daily stretch: same set all day, reshuffled on request
@@ -105,7 +107,7 @@ export default function App() {
     moves: [...new Set(stretchSteps.map((s) => AREA[s.item.targets[0]!]))],
     doneToday: stretchDone,
     streak: stretchStreak,
-    onStart: () => setView('stretch'),
+    onStart: () => { setRoutineFrom('program'); setView('stretch'); },
     onShuffle: () => { haptic(10); setShuffle((n) => n + 1); },
   };
 
@@ -192,7 +194,7 @@ export default function App() {
         fromPopRef.current = false;
       }
       else if (view === 'posture-page') setView(postureFrom);
-      else if (view === 'roll') {
+      else if (view === 'roll' || ((view === 'stretch' || view === 'ribs') && routineFrom === 'fascia')) {
         setView('fascia');
         window.history.pushState({ platelineSub: true }, ''); // the Fascia page is itself one step in
         pushedRef.current = true;
@@ -255,15 +257,16 @@ export default function App() {
         finishLabel="Done"
         onFinish={() => {
           updateProfile((p) => ({ stretchDays: p.stretchDays.includes(todayIso) ? p.stretchDays : [...p.stretchDays, todayIso].slice(-60) }));
-          setView('program');
+          setView(routineFrom);
         }}
-        onExit={() => setView('program')}
+        onExit={() => setView(routineFrom)}
       />
     );
   } else if (effectiveView === 'ribs') {
-    subView = <Mobility steps={ribSteps} label="Rib flare" finishScreen finishLabel="Done" onFinish={() => setView('program')} onExit={() => setView('program')} />;
+    subView = <Mobility steps={ribSteps} label="Rib flare" finishScreen finishLabel="Done" onFinish={() => setView(routineFrom)} onExit={() => setView(routineFrom)} />;
   } else if (effectiveView === 'fascia') {
-    subView = <FasciaPage minutes={mobilityMinutes(rollSteps)} onBack={() => setView('program')} onRoll={() => setView('roll')} />;
+    const from = (v: View) => () => { setRoutineFrom('fascia'); setView(v); };
+    subView = <FasciaPage stretch={stretchCard} rollMinutes={mobilityMinutes(rollSteps)} onBack={() => setView('program')} onStretch={from('stretch')} onRoll={() => setView('roll')} onRibFlare={from('ribs')} />;
   } else if (effectiveView === 'roll') {
     subView = <Mobility steps={rollSteps} label="Rolling" finishScreen finishLabel="Done" onFinish={() => setView('fascia')} onExit={() => setView('fascia')} />;
   } else if (effectiveView === 'posture') subView = <Suspense fallback={<div className="p-5"><Skeleton className="h-8 w-1/2" /><Skeleton className="mt-4 h-40" /></div>}><PostureCheck onExit={() => setView('posture-page')} /></Suspense>;
@@ -292,7 +295,7 @@ export default function App() {
               swap={swap}
               sync={sync}
               stretch={stretchCard}
-              onRibFlare={() => setView('ribs')}
+              onRibFlare={() => { setRoutineFrom('program'); setView('ribs'); }}
               onFascia={() => setView('fascia')}
               posture={profile.postureWeekly ? { due: (() => { const d = daysSincePostureCheck(profile); return d === null || d >= POSTURE_INTERVAL_DAYS; })(), days: daysSincePostureCheck(profile), onStart: () => openPosture('program') } : undefined}
             />

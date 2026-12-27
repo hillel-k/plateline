@@ -369,14 +369,14 @@ export function Program({ onFascia, onRibFlare, plan, profile, days, onStart, on
         )}
 
         {onFascia && (
-          <section className="animate-rise mt-3" style={{ ["--i" as string]: 7 }} aria-label="Fascia">
+          <section className="animate-rise mt-3" style={{ ["--i" as string]: 7 }} aria-label="Stretch and fascia">
             <button onClick={onFascia} className="flex w-full items-center gap-3.5 rounded-xl border bg-card p-4 text-left active:bg-muted/50">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
                 <Waves className="size-5 text-foreground" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold tracking-tight">Fascia</div>
-                <div className="mt-0.5 truncate text-xs text-muted-foreground">Self-massage and what it can do</div>
+                <div className="text-sm font-semibold tracking-tight">Stretch &amp; fascia</div>
+                <div className="mt-0.5 truncate text-xs text-muted-foreground">Routines and all exercises</div>
               </div>
               <ChevronRight className="size-4 text-muted-foreground" />
             </button>
