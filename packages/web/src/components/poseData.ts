@@ -103,7 +103,7 @@ function pillow(y0: number, y1: number, z0: number, z1: number, half = 0.24): [V
 
 /** Kneeling, hips rocked back to the heels, chest over a pillow, forearms reaching past the knees. `spine` rounds the back. */
 const childPose = (spine: number): IKPose =>
-  mirrored([0, 0.27, -0.19], [0.18, 0.05, 0.62], [0.5, -1, 0], { pitch: 1.36, spine, foot: [0.11, 0.08, -0.26], knee: [0.1, -0.3, 1] });
+  mirrored([0, 0.27, -0.19], [0.2, 0.05, 0.5], [0.5, -1, 0], { pitch: 1.36, spine, foot: [0.11, 0.08, -0.26], knee: [0.1, -0.3, 1] });
 
 /** Sitting with feet flat, folded a little over a pillow, arms reaching forward with soft elbows. */
 const seatedReach = (spine: number): IKPose =>
