@@ -227,6 +227,38 @@ export const RIB_FLARE_ITEMS: MobilityItem[] = RIB_FLARE_MOVES.map((i) => ({ ...
 
 export const buildRibFlare = (): MobilityStep[] => expand(RIB_FLARE_ITEMS);
 
+const byId = (id: string) => MOBILITY_ITEMS.find((i) => i.id === id)!;
+
+/** Warm-up only: kept out of MOBILITY_ITEMS so the daily stretch stays stretch-only. Ids match the shared exercise guides. */
+export const WARMUP_DRILLS: MobilityItem[] = [
+  {
+    id: 'dead_bug', name: 'Dead bug', area: 'hips', targets: ['apt'], pos: 'floor', seconds: 70, sides: 1, evidence: 'weak',
+    cue: 'On your back, arms up, hips and knees bent. Reach one arm back and lower the opposite heel, then switch sides. Stop before your lower back arches or your ribs lift.',
+    phases: [{ action: 'Exhale & reach', seconds: 4, kind: 'work' }, { action: 'Inhale & return', seconds: 3, kind: 'rest' }],
+  },
+  {
+    id: 'glute_bridge', name: 'Glute bridge', area: 'hips', targets: ['apt'], pos: 'floor', seconds: 56, sides: 1, evidence: 'weak',
+    cue: 'On your back, knees bent, feet flat. Press through your feet and squeeze your glutes until shoulders, hips and knees line up. Pause, then lower.',
+    phases: [{ action: 'Exhale & lift', seconds: 3, kind: 'work' }, { action: 'Pause', seconds: 1, kind: 'work' }, { action: 'Inhale & lower', seconds: 3, kind: 'rest' }],
+  },
+];
+
+/** Two of three hip and core moves, and two of three upper-body moves. Each comes up in two warm-ups out of three. */
+const HIP_PAIRS = [['hip_flexor', 'dead_bug'], ['glute_bridge', 'hip_flexor'], ['dead_bug', 'glute_bridge']];
+const UPPER_PAIRS = [['doorway_pec', 'thoracic_extension'], ['wall_angel', 'doorway_pec'], ['thoracic_extension', 'wall_angel']];
+
+/**
+ * The pre-workout warm-up, about 5 minutes: chin tucks every time, the other moves rotating with `turn`
+ * (the number of days trained so far). Standing first, then kneeling and floor, so you only get down once.
+ */
+export function buildWarmup(turn: number): MobilityStep[] {
+  const n = Math.max(0, Math.floor(turn)) % 3;
+  const find = (id: string) => WARMUP_DRILLS.find((i) => i.id === id) ?? byId(id);
+  const order = { stand: 0, kneel: 1, floor: 2 } as const;
+  const items = ['chin_tuck', ...UPPER_PAIRS[n]!, ...HIP_PAIRS[n]!].map(find);
+  return expand(items.sort((a, b) => order[a.pos] - order[b.pos]));
+}
+
 export const mobilityMinutes = (steps: MobilityStep[]) => Math.max(1, Math.round(steps.reduce((n, s) => n + s.seconds, 0) / 60));
 
 export interface ActiveMobilityPhase {

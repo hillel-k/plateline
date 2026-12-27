@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, buildRibFlare, RIB_FLARE_ITEMS, mobilityPhaseAt, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
+import { SEED_EXERCISES, availableExercises, buildDailyStretch, buildMobility, buildRibFlare, buildWarmup, RIB_FLARE_ITEMS, mobilityPhaseAt, generateProgram, programIsFeasible, MOBILITY_ITEMS, PRESETS } from '../src';
 
 describe('posture emphasis', () => {
   const gym = PRESETS.bands_starter!;
@@ -121,6 +121,23 @@ describe('rib flare routine', () => {
   it('stays out of the warm-up and daily stretch', () => {
     const rib = new Set(RIB_FLARE_ITEMS.map((i) => i.id));
     expect(MOBILITY_ITEMS.some((i) => rib.has(i.id))).toBe(false);
+  });
+});
+
+describe('rotating warm-up', () => {
+  const ids = (turn: number) => [...new Set(buildWarmup(turn).map((s) => s.item.id))];
+  it('stays within 5 minutes and always covers hips, upper body and neck', () => {
+    for (let turn = 0; turn < 3; turn++) {
+      const steps = buildWarmup(turn);
+      expect(steps.reduce((n, s) => n + s.seconds, 0)).toBeLessThanOrEqual(5 * 60);
+      expect(ids(turn)).toHaveLength(5);
+      for (const t of ['apt', 'rounded', 'neck'] as const) expect(steps.some((s) => s.item.targets.includes(t))).toBe(true);
+    }
+  });
+  it('rotates through every move in three training days, then repeats', () => {
+    expect(new Set([0, 1, 2].flatMap(ids))).toEqual(new Set(['chin_tuck', 'doorway_pec', 'thoracic_extension', 'wall_angel', 'hip_flexor', 'dead_bug', 'glute_bridge']));
+    expect(ids(1)).not.toEqual(ids(0));
+    expect(ids(3)).toEqual(ids(0));
   });
 });
 
