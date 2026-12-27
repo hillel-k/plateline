@@ -1,3 +1,4 @@
+import { parseRoutines, type CustomRoutine } from '@plateline/engine';
 import { useEffect, useState } from 'react';
 import type { Experience, ExerciseState, WallAngelScore } from '@plateline/engine';
 import { PRESET_SELECTIONS, type Selection } from './gym';
@@ -93,6 +94,8 @@ export interface Profile {
   postureWeekly: boolean;
   /** days (yyyy-mm-dd) the daily stretch was finished; newest last, kept to the last 60 */
   stretchDays: string[];
+  /** routines imported from a file; private to this account */
+  routines: CustomRoutine[];
   /** workout reminder notification at a set time on training days */
   reminders: { on: boolean; time: string };
 }
@@ -120,6 +123,7 @@ export const DEFAULT_PROFILE: Profile = {
   postureChecks: [],
   postureWeekly: true,
   stretchDays: [],
+  routines: [],
   reminders: { on: false, time: '18:00' },
 };
 
@@ -146,6 +150,7 @@ export function migrateProfile(raw: unknown): Profile {
     completed: Array.isArray(p.completed) ? p.completed : [],
     recent: Array.isArray(p.recent) ? p.recent : [],
     postureChecks: Array.isArray(p.postureChecks) ? p.postureChecks : [],
+    routines: parseRoutines(p.routines),
     stretchDays: Array.isArray(p.stretchDays) ? p.stretchDays.filter((d) => typeof d === 'string').slice(-60) : [],
   };
 }

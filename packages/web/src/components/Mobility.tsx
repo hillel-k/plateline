@@ -279,7 +279,7 @@ export function Mobility({
         <p className={cn('mt-3 text-sm leading-relaxed', (hasPose(step.item.id) || MEDIA_OF[step.item.id]) && '[@media(max-height:600px)]:hidden')}>{step.item.cue}</p>
         {step.item.video && (
           <a href={step.item.video} target="_blank" rel="noreferrer" onClick={() => { if (running) pause(); }} className="mt-1 inline-block py-1 text-sm text-muted-foreground underline underline-offset-4">
-            Watch the demo (Conor Harris, YouTube)
+            Watch the demo (YouTube)
           </a>
         )}
 

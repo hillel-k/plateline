@@ -101,13 +101,13 @@ function pillow(y0: number, y1: number, z0: number, z1: number, half = 0.24): [V
   return [0, 1, 2, 3].flatMap((i): [Vec3, Vec3][] => [[l[i]!, l[(i + 1) % 4]!], [r[i]!, r[(i + 1) % 4]!], [l[i]!, r[i]!]]);
 }
 
-/** Kneeling, hips rocked back to the heels, chest over a pillow, forearms reaching past the knees. `spine` rounds the back. */
+/** Kneeling, hips rocked back to the heels, belly over a pillow, elbows touching the knees, forearms forward. `spine` rounds the back. */
 const childPose = (spine: number): IKPose =>
-  mirrored([0, 0.27, -0.19], [0.2, 0.05, 0.5], [0.5, -1, 0], { pitch: 1.36, spine, foot: [0.11, 0.08, -0.26], knee: [0.1, -0.3, 1] });
+  mirrored([0, 0.25, -0.21], [0.15, 0.05, 0.5], [0, -1, 0], { pitch: 1.36, spine, foot: [0.14, 0.08, -0.27], knee: [0.12, -0.3, 1] });
 
-/** Sitting with feet flat, folded a little over a pillow, arms reaching forward with soft elbows. */
+/** Sitting with feet flat, slouched over a pillow, bent arms resting over it and reaching forward, head looking between the hands. */
 const seatedReach = (spine: number): IKPose =>
-  mirrored([0, 0.53, 0], [0.14, 0.86, 0.78], [0.4, -1, 0], { pitch: 0.55, spine, foot: [0.13, 0.08, 0.44], knee: [0.05, 1, 1] });
+  mirrored([0, 0.53, 0], [0.13, 0.74, 0.8], [0.15, -1, 0], { pitch: 0.55, spine, foot: [0.13, 0.08, 0.44], knee: [0.05, 1, 1] });
 
 const BREATH = { seconds: 11, out: 7 / 11 };
 
@@ -280,7 +280,7 @@ export const IK_FAMILIES: Record<string, IKFamily> = {
   },
   ribseated: {
     kind: 'ik', label: ['Inhale into your back', 'Exhale, ribs down'], cam: [1.9, 0.35, 0.7], breath: BREATH,
-    props: [...bench(0.45, -0.2, 0.16), ...pillow(0.58, 0.7, 0.04, 0.24)], a: seatedReach(0.18), b: seatedReach(0.3),
+    props: [...bench(0.45, -0.2, 0.16), ...pillow(0.58, 0.7, 0.04, 0.24)], a: seatedReach(0.3), b: seatedReach(0.42),
   },
   squat: {
     kind: 'ik',

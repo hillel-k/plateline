@@ -216,14 +216,14 @@ const ribBreathing = (id: string, name: string, cue: string): MobilityItem =>
 const demo = (at: number) => `https://www.youtube.com/watch?v=EXr2mM-diEI&t=${at}s`;
 
 const RIB_FLARE_MOVES: MobilityItem[] = [
-  ribSetup('rib_setup_child', "Set up: child's pose", 'Fold a pillow in half and put it under your lowest ribs and belly. Rock your hips back toward your heels, with a cushion between them if that is more comfortable.'),
-  ribBreathing('rib_child_pose', "Child's pose breathing", 'Head neutral, elbows near your knees (or wider with hands joined). Exhale softly to lower your ribs and feel your side abs. Keep a little of that tension and inhale quietly into your back, neck relaxed.'),
-  ribSetup('rib_setup_seated', 'Set up: seated reach', 'Sit with feet flat (on a step if needed), knees and hips about 90 degrees. Wedge a folded pillow between your lowest ribs and thighs.'),
-  ribBreathing('rib_seated_reach', 'Seated forward reach', 'Reach forward, elbows bent, palms facing you, head between your hands. Stay slightly folded with even weight on both sit bones. Do not sit up or arch as you inhale.'),
+  ribSetup('rib_setup_child', "Set up: child's pose", 'Fold a pillow (or another soft object) under your lower ribs and belly and go into child\'s pose. Rock your hips back toward your heels as far as you can while staying relaxed. A roll or cushion between hips and feet is fine.'),
+  ribBreathing('rib_child_pose', "Child's pose breathing", 'Head neutral, elbows by your knees with the inner elbows lightly touching them (or wider with hands together). Exhale softly and long through your mouth. Close it, tongue on the roof of your mouth, and inhale slowly and silently through your nose into your back.'),
+  ribSetup('rib_setup_seated', 'Set up: seated reach', 'Sit with feet flat (on a step if needed), knees and hips about 90 degrees, weight even on both sit bones. Wedge a folded pillow between your lowest ribs and the tops of your thighs.'),
+  ribBreathing('rib_seated_reach', 'Seated forward reach', 'Rest bent arms over the pillow, palms facing you, and reach forward to open your back. Look between your hands. Sigh out until you feel your side abs, hold that lightly and inhale quietly through your nose. Stay slouched; do not sit up or arch.'),
 ];
 
 /** Each move links to the part of the video that shows it. */
-export const RIB_FLARE_ITEMS: MobilityItem[] = RIB_FLARE_MOVES.map((i) => ({ ...i, video: demo(i.id.includes('child') ? 220 : 342) }));
+export const RIB_FLARE_ITEMS: MobilityItem[] = RIB_FLARE_MOVES.map((i) => ({ ...i, video: demo(i.id.includes('child') ? 220 : 334) }));
 
 export const buildRibFlare = (): MobilityStep[] => expand(RIB_FLARE_ITEMS);
 

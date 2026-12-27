@@ -38,6 +38,7 @@ export function mergeProfiles(newer: Profile, older: Profile): Profile {
     strength,
     recent: union(newer.recent, older.recent, (r) => `${r.date}|${r.name}|${r.sets}|${r.minutes}`).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '')).slice(0, 60),
     postureChecks: union(newer.postureChecks, older.postureChecks, (c) => c.date).sort((a, b) => a.date.localeCompare(b.date)),
+    routines: union(newer.routines ?? [], older.routines ?? [], (r) => r.id),
     stretchDays: union(newer.stretchDays, older.stretchDays, String).sort().slice(-60),
   };
 }

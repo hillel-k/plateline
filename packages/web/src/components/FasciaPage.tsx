@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronRight, Sparkles, Waves, Wind } from 'lucide-react';
-import { MOBILITY_ITEMS, RIB_FLARE_ITEMS, ROLL_ITEMS, type MobilityItem } from '@plateline/engine';
+import { MOBILITY_ITEMS, RIB_FLARE_ITEMS, ROLL_ITEMS, type CustomRoutine, type MobilityItem } from '@plateline/engine';
+import { MyRoutines } from '@/components/MyRoutines';
 import { ExerciseVisual } from '@/components/ExerciseVisual';
 import { hasPose } from '@/components/PoseLazy';
 import { MEDIA_OF } from '@/lib/exerciseMedia';
@@ -26,12 +27,14 @@ function Start({ icon: Icon, name, detail, onClick }: { icon: typeof Waves; name
 }
 
 /** Stretch and fascia: routines to start, then every move. Evidence and sources are in docs/FASCIA.md. */
-export function FasciaPage({ stretch, rollMinutes, onStretch, onRoll, onRibFlare }: {
+export function FasciaPage({ stretch, rollMinutes, onStretch, onRoll, onRibFlare, routines, onRoutine }: {
   stretch: { minutes: number; moves: string[] };
   rollMinutes: number;
   onStretch: () => void;
   onRoll: () => void;
   onRibFlare: () => void;
+  routines: CustomRoutine[];
+  onRoutine: (id: string) => void;
 }) {
   // one open at a time, so only one 3D figure is ever running
   const [open, setOpen] = useState<string | null>(null);
@@ -46,6 +49,8 @@ export function FasciaPage({ stretch, rollMinutes, onStretch, onRoll, onRibFlare
           <Start icon={Waves} name="Ball massage" detail={`${rollMinutes} min · Thighs · Glutes · Upper back · Chest`} onClick={onRoll} />
           <Start icon={Wind} name="Rib flare breathing" detail="5 min · Child's pose · Seated reach" onClick={onRibFlare} />
         </div>
+
+        <MyRoutines routines={routines} onStart={onRoutine} />
 
         {GROUPS.map((g) => (
           <section key={g.title}>
